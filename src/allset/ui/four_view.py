@@ -371,6 +371,7 @@ def default(space, role, scene):
         space.shading.use_scene_world = False
         space.shading.studiolight_background_alpha = 1.0
         space.overlay.show_look_dev = True
+        space.shading.use_studiolight_view_rotation = True  # tnt: HDRI fixed in world like Blender's startup view (spheres turn with the camera)
     rv3d = space.region_3d
     if rv3d is None:
         return
