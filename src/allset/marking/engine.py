@@ -353,6 +353,8 @@ class Session:
             return self.result
         self.move(x, y, t)
         held = t - self.t0 if held is None else held
+        if self._moving_mark(t):
+            return self._mark_result(x, y)
         item, opt = self.hover
         if len(self.stack) == 1 and t - self.t0 < self.params.mark_time and (
                 (item is not None and item.kind == "list")
@@ -391,6 +393,46 @@ class Session:
             self._click_mode(t)   # released on a list row's submenu: keep it open to pick from
             return None
         # nothing there, or a radial submenu that didn't open (no rest on it): nothing runs, the menu closes (Maya)
+        return self._cancel()
+
+    def _moving_mark(self, t):
+        """A flick: released on the top menu before it is drawn, outside the dead zone, after a stroke the pointer
+        moved along (two or more places outside the dead zone, not one jump)."""
+        if len(self.stack) != 1 or self.params.quick_gestures or self.visible(t):
+            return False
+        ox, oy = self.press
+        dead = self.params.dead
+        if math.hypot(self.pos[0] - ox, self.pos[1] - oy) < dead:
+            return False
+        places = {p for p in self.trail if math.hypot(p[0] - ox, p[1] - oy) >= dead}
+        return len(places) >= 2
+
+    def _mark_result(self, x, y):
+        """What a flick runs, like Maya: only the radial items, by the direction of the stroke (list rows and option
+        boxes it ends on are never picked, however quick it is). A radial submenu item runs its own item in the same
+        direction; a second stroke of at least ``radius`` beyond the item's box centre picks in that submenu that
+        way (a zig-zag mark), a shorter hook at the end of the flick doesn't. The item is the one in the direction
+        where the stroke first reached ``radius`` (the release point for a shorter stroke)."""
+        dx, dy = self._rel(x, y)
+        stroke = [self._rel(*p) for p in self.trail[1:]] + [(dx, dy)]
+        first = next((p for p in stroke if math.hypot(*p) >= self.params.radius), (dx, dy))
+        item = self.layout.nearest_radial(*first)
+        if item is None or not item.enabled:
+            return self._cancel()
+        if item.sub is None:
+            return self._finish(item, False)
+        r = item.rect
+        ux, uy = _UNIT[item.key]
+        reach = (r[0] + r[2]) / 2 * ux + (r[1] + r[3]) / 2 * uy
+        corner = next((p for p in stroke if p[0] * ux + p[1] * uy >= reach), None)
+        way = item.key
+        if corner is not None and math.hypot(dx - corner[0], dy - corner[1]) >= self.params.radius:
+            # the second stroke of a zig-zag mark, from where the stroke passed the item's box centre
+            way = direction(dx - corner[0], dy - corner[1], self.params.dead) or item.key
+        self._push(item, self.center)
+        leaf = self.layout.radial.get(way)
+        if leaf is not None and leaf.sub is None:
+            return self._finish(leaf, False)
         return self._cancel()
 
     def _click_mode(self, t):

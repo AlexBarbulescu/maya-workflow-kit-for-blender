@@ -7,10 +7,16 @@
 - moving the view (tumble, track, dolly, zoom, the view's own clip planes and focal length) moves the camera, as
   Maya's view tools move the panel's camera.
 
-Undo follows Maya, where camera moves are not undoable (Undoable Movements off) while attribute edits are: an undo
-or redo that takes back or brings back a transform edit (Attribute Editor, Channel Box, a command) sets the camera's
-place on the views; any other place it brings back (one a view move put there, saved with a later undo step) gives
-way to the view's own, so undoing anything else never moves the view.
+A view that turns to another of these cameras (persp to top, top to front ...) shows that camera: its place and
+Orthographic Width (persp: its place, rotation and Focal Length), as a Maya panel switched to a camera looks through it.
+
+Undo follows Maya, where camera moves are not undoable (Undoable Movements off) while attribute edits are, channel by
+channel: an undo (redo) that takes back (brings back) a transform edit (Attribute Editor, Channel Box, a command)
+sets only the channels that edit changed to their value before (after) it, and the camera keeps every other channel
+where the views put it; any place an undo step brings back (a view move saved with a later undo step) gives way to
+the view's own, so undoing anything else never moves the view. Which undo step the restored data is from is told by
+a counter the kit keeps on each startup camera (``SERIAL``), raised by every view move, edit, undo and redo: data
+saved before an edit carries a smaller value than data saved after it.
 
 The kit's persp / ortho views are Blender's own views (``ui/panel_cameras.py``: ``panel_camera``) and the camera
 objects (``operators/startup_cameras.py``) are hidden, so the depsgraph reports nothing for them: edits are heard
@@ -26,13 +32,17 @@ from mathutils import Matrix, Vector
 POLL = 0.1
 EPS = 1e-6
 TRANSFORM = ("loc", "rot", "ortho")      # the values view moves change (not undoable in Maya)
+SERIAL = "allset_view_serial"
+_serial = [0]      # the last value given to SERIAL (always rising, also across undo)
 
 # (scene name, startup camera name) -> camera values last seen
 _seen = {}
 # area pointer -> (startup camera name, view values) last seen
 _views = {}
-# (scene name, startup camera name) -> [{"before", "after", "applied"}]: the transform edits, oldest first, as the
-# undo stack has them (an undone one is dropped by the next edit, like the undo steps after it)
+# (scene name, startup camera name) -> [{"before", "after", "keys", "serial", "undone", "applied"}]: the transform
+# edits, oldest first, as the undo stack has them (an undone one is dropped by the next edit, like the undo steps
+# after it); before / after = the channels, keys = the indices of the channels the edit changed, serial = SERIAL
+# when it was made, undone = SERIAL given by the undo that took it back
 _edits = {}
 _EDITS_KEPT = 200
 
@@ -46,7 +56,22 @@ def _cam_values(ob):
     d = ob.data
     m = ob.matrix_basis
     return {"clip": (d.clip_start, d.clip_end), "lens": (d.lens, d.sensor_width), "ortho": d.ortho_scale,
-            "loc": tuple(m.translation), "rot": tuple(v for row in m.to_3x3() for v in row)}
+            "loc": tuple(m.translation), "rot": tuple(v for row in m.to_3x3() for v in row),
+            "chan": (*ob.location, *ob.rotation_euler, d.ortho_scale)}
+
+
+def _channels(ob, values):
+    """Set the channels (translate X Y Z, rotate X Y Z, Orthographic Width) of ``ob``."""
+    ob.location = values[:3]
+    ob.rotation_euler = values[3:6]
+    ob.data.ortho_scale = values[6]
+
+
+def _bump(ob):
+    """Raise the camera's undo-step counter (see the module notes); returns the new value."""
+    _serial[0] += 1
+    ob[SERIAL] = _serial[0]
+    return _serial[0]
 
 
 def _same(a, b):
@@ -57,10 +82,6 @@ def _same(a, b):
 
 def _changed(before, now):
     return [k for k in now if not _same(before[k], now[k])]
-
-
-def _transform(values):
-    return {k: values[k] for k in TRANSFORM}
 
 
 def _view_values(space, rv3d):
@@ -119,6 +140,25 @@ def _set_view(ob, keys, area, space, rv3d, name):
     area.tag_redraw()
 
 
+SHOW = ("clip", "lens", "ortho", "loc", "rot")      # every camera value a view shows
+
+
+def show(scene, area):
+    """A panel made or turned to show a startup camera (a four view pane) shows that camera, as in Maya."""
+    from .panel_cameras import startup_name_of
+    try:
+        space = area.spaces.active
+        rv3d = getattr(space, "region_3d", None)
+        if rv3d is None or rv3d.view_perspective == 'CAMERA':
+            return
+        name = startup_name_of(rv3d)
+        ob = _cameras(scene).get(name) if name is not None else None
+        if ob is not None:
+            _set_view(ob, SHOW, area, space, rv3d, name)
+    except (AttributeError, ReferenceError):
+        pass
+
+
 def push(scene, ob, keys):
     from ..operators import startup_cameras
     for area, space, rv3d, name in _views_of(scene, ob.get(startup_cameras.MARK)):
@@ -152,6 +192,7 @@ def _set_camera(scene, ob, space, rv3d, name):
         basis.translation = eye
     if any(abs(a - b) > EPS for ra, rb in zip(basis, ob.matrix_basis) for a, b in zip(ra, rb)):
         ob.matrix_basis = basis
+    _bump(ob)
     _seen[_key(scene, ob)] = _cam_values(ob)      # the view's own move: not an edit to send back
 
 
@@ -164,12 +205,18 @@ def _poll():
                 now = (name, _view_values(space, rv3d))
                 before = _views.get(area.as_pointer())
                 _views[area.as_pointer()] = now
-                if before is None or before[0] != name or before[1] == now[1]:
-                    continue       # first sight, or the view turned to another camera: remember only
+                if before is None or before[1] == now[1]:
+                    continue       # first sight (remember only), or no change
                 if cams is None:
                     cams = _cameras(scene)
                 ob = cams.get(name)
-                if ob is not None:
+                if ob is None:
+                    continue
+                # the view turned to this camera (Blender keeps the place and distance when it turns): show it;
+                # turned and framed at once (View Selected right after), the framing moves the camera
+                if before[0] != name and before[1][0] == now[1][0] and before[1][2] == now[1][2]:
+                    _set_view(ob, SHOW, area, space, rv3d, name)
+                else:
                     _set_camera(scene, ob, space, rv3d, name)
     except (ReferenceError, RuntimeError, AttributeError):
         pass
@@ -196,6 +243,8 @@ def _remember_all():
     try:
         for scene in bpy.data.scenes:
             remember(scene)
+            for ob in _cameras(scene).values():      # a loaded file's counters stay below the next ones
+                _serial[0] = max(_serial[0], int(ob.get(SERIAL, 0)))
     except (AttributeError, ReferenceError):     # restricted context
         pass
 
@@ -213,54 +262,76 @@ def check(scene):
         if not keys:
             continue
         if any(k in TRANSFORM for k in keys):
+            changed = tuple(i for i, (a, b) in enumerate(zip(before["chan"], now["chan"])) if not _same(a, b))
             edits = [e for e in _edits.get(key, ()) if e["applied"]]
-            edits.append({"before": _transform(before), "after": _transform(now), "applied": True})
+            # the edit's undo step is saved with the counter as it is now; later steps get a higher one
+            edits.append({"before": before["chan"], "after": now["chan"], "keys": changed,
+                          "serial": int(ob.get(SERIAL, 0)), "undone": None, "applied": True})
             _edits[key] = edits[-_EDITS_KEPT:]
+            _bump(ob)
         push(scene, ob, keys)
 
 
-def _same_transform(a, b):
-    return all(_same(a[k], b[k]) for k in TRANSFORM)
+def _has_after(e, chan):
+    return all(_same(chan[i], e["after"][i]) for i in e["keys"])
 
 
-def _undid_edit(key, values, redo):
-    """Did this undo (redo) take back (bring back) a transform edit: the camera is back at what the latest applied
-    edit started from (at what the next undone edit set)? Marks that edit."""
-    edits = _edits.get(key, ())
-    t = _transform(values)
-    if redo:
-        e = next((e for e in edits if not e["applied"]), None)
-        if e is not None and _same_transform(e["after"], t):
-            e["applied"] = True
-            return True
-        return False
-    e = next((e for e in reversed(edits) if e["applied"]), None)
-    if e is not None and _same_transform(e["before"], t):
-        e["applied"] = False
-        return True
-    return False
+def _took_back(e, chan, serial):
+    """Is the data an undo brought back from before the edit ``e`` (its undo step taken back)? Data saved before it
+    carries a lower counter, or the same one without the edit's values."""
+    return serial < e["serial"] or (serial == e["serial"] and not _has_after(e, chan))
+
+
+def _brought_back(e, chan, serial):
+    """Is the data a redo brought back from the undo step of the edit ``e`` or a later one saved before ``e`` was
+    undone?"""
+    if serial == e["serial"]:
+        return _has_after(e, chan)
+    return e["serial"] < serial and (e["undone"] is None or serial < e["undone"])
 
 
 def after_undo(scene, redo=False):
-    """Undo / redo: a transform edit it takes back or brings back goes to the views; any other transform it brings
-    back (one a view move put there) gives way to the view's own, camera moves not being undoable. Clip planes and
+    """Undo / redo: the channels of the transform edits it takes back (brings back) get their value before (after)
+    the edit; every other channel stays where the views put it, camera moves not being undoable. Clip planes and
     focal length always go to the views."""
     for ob in _cameras(scene).values():
         key = _key(scene, ob)
         now = _cam_values(ob)
         before = _seen.get(key)
-        _seen[key] = now
         if before is None:
+            _seen[key] = now
             continue
+        serial = int(ob.get(SERIAL, 0))
+        edits = _edits.get(key, ())
+        target = list(before["chan"])        # where the views have the camera
+        undone = []
+        if redo:
+            for e in edits:
+                if e["applied"]:
+                    continue
+                if not _brought_back(e, now["chan"], serial):
+                    break
+                e["applied"] = True
+                for i in e["keys"]:
+                    target[i] = e["after"][i]
+        else:
+            for e in reversed(edits):
+                if not e["applied"]:
+                    continue
+                if not _took_back(e, now["chan"], serial):
+                    break
+                e["applied"] = False
+                undone.append(e)
+                for i in e["keys"]:
+                    target[i] = e["before"][i]
+        if any(not _same(a, b) for a, b in zip(target, now["chan"])):
+            _channels(ob, target)
+        mark = _bump(ob)
+        for e in undone:
+            e["undone"] = mark
+        now = _cam_values(ob)
+        _seen[key] = now
         keys = _changed(before, now)
-        if not keys:
-            continue
-        moved = [k for k in keys if k in TRANSFORM]
-        if moved and not _undid_edit(key, now, redo):
-            for _area, space, rv3d, name in _views_of(scene, key[1]):
-                _set_camera(scene, ob, space, rv3d, name)
-                break
-            keys = [k for k in keys if k not in TRANSFORM]
         if keys:
             push(scene, ob, keys)
 
@@ -285,6 +356,11 @@ def _on_edit(*_args):
 
 
 @persistent       # undo / redo handlers: kept when a file loads
+def _before_undo(*_args):
+    _poll()        # a view move of the last moment reaches its camera first
+
+
+@persistent
 def _on_undo(*_args):
     _for_scenes(after_undo)
 
@@ -315,13 +391,16 @@ def register():
     bpy.app.handlers.load_post.append(_on_load)
     bpy.app.handlers.undo_post.append(_on_undo)
     bpy.app.handlers.redo_post.append(_on_redo)
+    bpy.app.handlers.undo_pre.append(_before_undo)
+    bpy.app.handlers.redo_pre.append(_before_undo)
     bpy.app.timers.register(_start, first_interval=0.0)
     bpy.app.timers.register(_poll, first_interval=POLL, persistent=True)
 
 
 def unregister():
     for handlers, fn in ((bpy.app.handlers.load_post, _on_load), (bpy.app.handlers.undo_post, _on_undo),
-                         (bpy.app.handlers.redo_post, _on_redo)):
+                         (bpy.app.handlers.redo_post, _on_redo), (bpy.app.handlers.undo_pre, _before_undo),
+                         (bpy.app.handlers.redo_pre, _before_undo)):
         if fn in handlers:
             handlers.remove(fn)
     for fn in (_start, _poll):

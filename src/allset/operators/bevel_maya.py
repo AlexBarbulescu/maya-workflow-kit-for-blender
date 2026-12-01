@@ -14,7 +14,8 @@
   toward the chord between the ends (1 = the arc, 0 = on the chord, -1 = mirrored), also on concave edges
   (``arc_points``). Blender's superellipse (``profile = t^2``, t = 0.5 + Depth x (sqrt(1/2) - 1/2)) stays where
   the profile runs at a slant to its edge, where two bevelled edges meet, and for Segments 1.
-- Three or more bevelled edges at a corner: one polygon through the profiles' ends (``flat_corners``).
+- Three or more bevelled edges at a corner: Blender's patch of quads through the profiles' ends (a triangle in the
+  middle for an odd step count), like Maya's Bevel, whose menu item turns Subdivide Ngons on.
 - Chamfer off: Blender's square profile keeps the original surface; the step count is Segments rounded up to an
   even number, like Maya (2 segments give the 1-segment shape, 4 the 3-segment one), so the old corner is a point.
 - Zero-length slide edges don't count, and what the bevel makes is merged within 0.0001 (Merge Vertices): the
@@ -65,10 +66,11 @@ CHAMFER = 25.0        # Chamfer Vertex: 0.25 of each edge (unit cube and 4 x 1 x
 
 
 def bevel_edges(bm, edges, fraction=0.5, offset_as_fraction=True, offset=0.2, segments=1, depth=1.0, unit=1.0,
-                edge_ids=None, chamfer=True, smoothing_angle=SMOOTHING_ANGLE, **_unused):
+                edge_ids=None, chamfer=True, smoothing_angle=SMOOTHING_ANGLE, corner_polygons=False, **_unused):
     """polyBevel3 on ``edges`` (bmesh). Returns the vertices the bevel made (empty: nothing done). ``edge_ids``
     ({BMEdge: Maya edge id}) replaces ``maya_edge_ids`` for a mesh whose Maya edge numbering the caller knows.
-    ``smoothing_angle`` (degrees) decides which new edges are hard (``set_hardness``)."""
+    ``smoothing_angle`` (degrees) decides which new edges are hard (``set_hardness``). ``corner_polygons``: a corner
+    where three or more bevelled edges meet is one polygon (Smart Bevel) instead of a patch of quads (Bevel)."""
     edges = [e for e in edges if e.is_valid and len(e.link_faces) == 2]      # like Maya: border edges stay
     ids = edge_ids if edge_ids is not None else maya_edge_ids(bm)
     pairs2 = corner_pairs(edges, ids) if chamfer and int(segments) == 1 and offset_as_fraction else {}
@@ -219,7 +221,7 @@ def bevel_edges(bm, edges, fraction=0.5, offset_as_fraction=True, offset=0.2, se
     if bseg > 1:
         for v in profile_interior(bm, elay, {f for f in ret["faces"] if f.is_valid}, bseg):
             v[ilay] = 1
-    if chamfer and bseg > 1:
+    if chamfer and bseg > 1 and corner_polygons:
         made = flat_corners(bm, made, hubs)
     near = set(made)
     for v in made:

@@ -116,6 +116,8 @@ classes += trax_clips.classes
 
 from . import poly_attribute_nodes
 classes += poly_attribute_nodes.classes
+from . import poly_mirror
+classes += poly_mirror.classes
 
 from . import color_sets_maya, normals_maya  # noqa: E402  Mesh Display normals and colour sets
 
@@ -199,6 +201,8 @@ from . import uv_loop_pick  # noqa: E402  UV Editor double-click: UV edge loop /
 classes += uv_loop_pick.classes
 from . import manip_scale  # noqa: E402  #200: Maya Scale manipulator centre / axis drag
 classes += manip_scale.classes
+from . import manip_move  # noqa: E402  #597: Move manipulator drag that takes X / C / V / J during the drag
+classes += manip_move.classes
 from . import edge_rotate  # noqa: E402  #429: Ctrl+Shift Rotate drag kept on the edges
 classes += edge_rotate.classes
 from . import edge_marquee  # noqa: E402  #438: an edge marquee picks every edge it touches

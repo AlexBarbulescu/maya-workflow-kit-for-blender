@@ -14,9 +14,9 @@ Maya's ortho cameras draw the grid in their own view plane and across the whole 
 lines in their plane over the visible span (``span_segments``), in chunks so panning rebuilds the batch rarely.
 
 Per-view state: a 3D View uses the Maya grid when Blender's floor and ortho grid are off and
-``overlay.grid_lines`` (not used by Blender 4.x, not in its UI) is 0. The grid unit is one Maya length
-(``units.maya_unit``), which ``units.grid_scale`` also makes Blender's finest perspective
-grid step, so X-hold grid snapping lands on these lines.
+``overlay.grid_lines`` (not used by Blender 4.x, not in its UI) is 0. The grid unit is a centimetre
+(``units.cm_unit``): like Maya, the grid keeps its size when the linear unit changes (12 cm wide in a metre scene).
+``units.grid_scale`` also makes it Blender's finest perspective grid step, so X-hold grid snapping lands on these lines.
 
 #101: Display > Grid ❒ = Maya's Grid Options (operators/option_windows_display.py): length and width,
 grid lines every, subdivisions, the three colours and the Display check boxes change what is drawn here
@@ -266,7 +266,7 @@ def _draw():
     from .. operators import units
     plane = _view_plane(rv3d)
     opts = settings()
-    unit = units.maya_unit(context.scene)
+    unit = units.cm_unit(context.scene)          # the Maya grid stays in cm whatever the linear unit
     span = None
     if fills_view(rv3d.view_perspective, rv3d.is_orthographic_side_view):
         # visible half width along the longer side: view_distance x 72 / lens / 2

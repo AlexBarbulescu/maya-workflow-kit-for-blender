@@ -119,6 +119,9 @@ def tabs(ob):
     out = [("T", ob.name, "transform")]
     if ob.data is not None:
         out.append(("S", ob.data.name, node_type(ob)))
+    elif shape_kind(ob) == 'IMAGE_PLANE':     # no image yet: the shape tab picks the first one (#589)
+        from ..command_line.cmds_shim import shape_name_for
+        out.append(("S", shape_name_for(ob.name), node_type(ob)))
     rec = history_record(ob)
     from ..operators import model_history
     nodes = model_history.records(ob)
@@ -185,6 +188,8 @@ def tab_target(ob, key):
     if kind == "C":
         return ob.constraints.get(key[2:])
     if kind == "S":
+        if ob.data is None and shape_kind(ob) == 'IMAGE_PLANE':
+            return ob        # an image plane with no image yet: its rows read the object
         return ob.data
     if kind == "M":
         return ob.modifiers.get(key[2:])

@@ -158,6 +158,9 @@ def _dock_into(context, window, main, side):
     except TypeError:
         return False
     copy_settings(area.spaces.active, new.spaces.active)
+    if ui_type == 'FCURVES':
+        from . import graph_handles
+        graph_handles.adopt(area.spaces.active, new.spaces.active)   # not the kit's held-off Show Handles
     maya_dock.close_window_later(window)
     frame_later(main, new, ui_type)
     return True

@@ -38,6 +38,9 @@ REPO_ID = "user_default"
 PKG_ID = "allset"
 MODULE = f"bl_ext.{REPO_ID}.{PKG_ID}"
 TIMEOUT = 300
+# --py-debug: Python's debug memory allocator (freed memory is overwritten, so a use after free fails at
+# once instead of rarely); _bootstrap.py already writes the traceback of a crash during the tests
+EXTRA_ARGS = []
 
 sys.path.insert(0, str(ROOT / "tools"))
 import blender_slots  # noqa: E402
@@ -95,7 +98,7 @@ def install(blender, zip_path, env):
 def run_test_file(blender, path, env):
     log = SANDBOX / "logs" / f"{path.stem}.log"
     out = SANDBOX / "results" / f"{path.stem}.json"
-    args = ["-b", "--factory-startup", "--python-exit-code", "1",
+    args = ["-b", "--factory-startup", "--python-exit-code", "1", *EXTRA_ARGS,
             "--python", str(TESTS / "_bootstrap.py"), "--", str(path), str(out)]
     t0 = time.time()
     try:
@@ -173,6 +176,8 @@ def main(argv=None):
                     help="blender.exe, or a version / minor of a portable build (5.3 = the newest 5.3)")
     ap.add_argument("--blenders", default="", help="comma-separated Blenders (versions or paths, e.g. 5.2,5.3): "
                                                    "run the selected files on each, one after the other")
+    ap.add_argument("--py-debug", action="store_true",
+                    help="Python debug memory allocator (slower; for rare crashes)")
     add_order_args(ap)
     args = ap.parse_args(argv)
     if args.blenders:
@@ -191,6 +196,10 @@ def main(argv=None):
 
     env = make_sandbox()
     install(args.blender, zip_path, env)
+    if args.py_debug:
+        # Blender ignores PYTHON* variables unless started with --python-use-system-env
+        env["PYTHONMALLOC"] = "debug"
+        EXTRA_ARGS.append("--python-use-system-env")
 
     pats = args.k.split(",")
     files = order(sorted(p for p in TESTS.glob("test_*.py") if any(k in p.name for k in pats)), args)

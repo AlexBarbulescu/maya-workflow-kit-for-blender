@@ -1,6 +1,7 @@
 """A stroke released very soon after the press is a mark, like Maya: it picks a radial item by its direction and never
-the list row under the release point (Ctrl+RMB: a quick S then SE stroke ending on To Face Path runs nothing, as
-To Faces is a submenu that did not open). A little later the row under the pointer runs. Engine only."""
+the list row under the release point. A pointer that jumps onto a row and is released at once runs nothing; a
+little later the row under it runs. A flick the pointer moves along never runs a row before the menu is drawn
+(#585). Engine only."""
 
 from importlib import import_module
 
@@ -39,14 +40,21 @@ def test_the_end_point_is_on_the_to_face_path_row():
     assert r[0] <= PATH[-1][0] <= r[2] and r[1] <= PATH[-1][1] <= r[3], r
 
 
-def test_a_quick_release_on_a_list_row_runs_nothing():
-    _s, res = _stroke(mm.CTRL_CONVERT, 0.095)
+def test_a_quick_jump_onto_a_list_row_runs_nothing():
+    _s, res = _stroke(mm.CTRL_CONVERT, 0.095, PATH[-1:])
     assert res is not None and res[0] == "CANCEL", res
 
 
-def test_a_later_release_on_the_row_runs_it():
-    _s, res = _stroke(mm.CTRL_CONVERT, 0.14)
+def test_a_later_jump_onto_the_row_runs_it():
+    _s, res = _stroke(mm.CTRL_CONVERT, 0.14, PATH[-1:])
     assert res is not None and res[0] == "RUN" and res[1].label == "To Face Path", res
+
+
+def test_a_flick_onto_the_row_before_the_menu_is_drawn_never_runs_it():
+    for t in (0.095, 0.14):
+        _s, res = _stroke(mm.CTRL_CONVERT, t)
+        assert res is not None and res[0] == "RUN" and res[1].label != "To Face Path", (t, res)
+        assert "To Face" in res[1].label, (t, res[1].label)
 
 
 def test_a_quick_release_on_a_row_picks_the_radial_item_of_the_mark():

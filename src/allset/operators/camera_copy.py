@@ -114,7 +114,7 @@ def make(context, space, rv3d, source, maya_naming=True):
     else:
         data = _new_data(scene)
     if settings is None or source is None or startup_cameras.is_startup(source):
-        data.display_size = unit                    # the hidden startup cameras keep Blender's 1 m size
+        data.display_size = units.cm_unit(scene)    # Locator Scale 1 (the hidden startup cameras keep Blender's 1 m)
     name = copy_name(base) if maya_naming else base
     data.name = f"{name}Shape" if maya_naming else name
     ob = bpy.data.objects.new(name, data)

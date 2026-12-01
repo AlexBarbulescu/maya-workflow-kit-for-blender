@@ -32,16 +32,20 @@ def _loop_selected(loop, uv, synced):
 def uv_points(bm, uv, loops):
     """Group ``loops`` into Maya UVs (same vertex, same coordinate), ordered by their first loop index."""
     groups = {}
+    exact = {}      # (vertex, u, v) -> its UV: a corner on exactly a UV's coordinate is that UV (no other is so near)
     for loop in sorted(loops, key=lambda l: l.index):
         p = loop[uv].uv
-        key = None
-        for k in groups.get(loop.vert.index, ()):
-            if (k[1] - p).length <= EPS:
-                key = k
-                break
+        t = (loop.vert.index, p.x, p.y)
+        key = exact.get(t)
         if key is None:
-            key = (loop.vert.index, p.copy(), [])
-            groups.setdefault(loop.vert.index, []).append(key)
+            for k in groups.get(loop.vert.index, ()):
+                if (k[1] - p).length <= EPS:
+                    key = k
+                    break
+            if key is None:
+                key = (loop.vert.index, p.copy(), [])
+                groups.setdefault(loop.vert.index, []).append(key)
+            exact[t] = key
         key[2].append(loop)
     pts = [k[2] for ks in groups.values() for k in ks]
     pts.sort(key=lambda ls: min(l.index for l in ls))

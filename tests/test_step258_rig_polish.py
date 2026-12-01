@@ -95,7 +95,8 @@ def test_root_joint_translate_keys_and_edit_mode_agree():
     shown = [float(scene.allset_joint_tx), float(scene.allset_joint_ty), float(scene.allset_joint_tz)]
     assert _close(shown, ROOT), shown
     scene.allset_joint_tz = "3"
-    assert _close(ob.data.edit_bones["joint1"].head / k, (3.0, -1.0, 3.0)), ob.data.edit_bones["joint1"].head
+    head = ob.matrix_world @ ob.data.edit_bones["joint1"].head      # the skeleton's origin sits on joint1
+    assert _close(head / k, (3.0, -1.0, 3.0)), head
     bpy.ops.object.mode_set(mode='POSE')
 
 

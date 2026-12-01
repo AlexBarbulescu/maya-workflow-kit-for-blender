@@ -384,6 +384,8 @@ class ALLSET_GGT_xform(GizmoGroup):
         editing = getattr(self, "_built_for", None) == ('TRANSLATE', True)
         if editing:
             op = "allset.pivot_translate"
+        # #597: the plain Move drag is the kit's, so X / C / V / J pressed during it snap (operators/manip_move.py)
+        kit_move = kind == 'TRANSLATE' and not editing and not groups
         for gz, role, data in self.handles:
             if kind == 'RESIZE' and role in ('AXIS', 'PLANE', 'CENTER'):
                 # #200: Maya's scale drag (operators/manip_scale.py)
@@ -405,19 +407,31 @@ class ALLSET_GGT_xform(GizmoGroup):
                     props.orient_matrix = Matrix.Identity(3) if otype in builtin else frame
             elif role == 'AXIS':
                 axes = tuple(a == data for a in 'XYZ')
-                props = gz.target_set_operator("allset.component_scale" if clamp and kind == 'RESIZE' else op)
+                if kit_move:
+                    props = gz.target_set_operator("allset.manip_move")
+                    props.mode, props.axis = 'AXIS', data
+                else:
+                    props = gz.target_set_operator("allset.component_scale" if clamp and kind == 'RESIZE' else op)
                 props.constraint_axis = axes
                 if not editing:
                     ALLSET_GGT_xform._orient(props, otype, frame)
                     props.release_confirm = True
             elif role == 'PLANE':
-                props = gz.target_set_operator('allset.live_translate' if live_move else op)
+                if kit_move and not live_move:
+                    props = gz.target_set_operator("allset.manip_move")
+                    props.mode, props.plane = 'PLANE', data
+                else:
+                    props = gz.target_set_operator('allset.live_translate' if live_move else op)
                 props.constraint_axis = PLANES[data][0]
                 if not editing:
                     ALLSET_GGT_xform._orient(props, otype, frame)
                     props.release_confirm = True
             elif role == 'CENTER':
-                props = gz.target_set_operator('allset.live_translate' if live_move else op)
+                if kit_move and not live_move:
+                    props = gz.target_set_operator("allset.manip_move")
+                    props.mode = 'CENTER'
+                else:
+                    props = gz.target_set_operator('allset.live_translate' if live_move else op)
                 if not editing:
                     props.release_confirm = True
             elif role == 'PIVOT_RING':

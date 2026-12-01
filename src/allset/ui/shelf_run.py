@@ -72,13 +72,16 @@ def _infer_shelf_requirements(kind, target="", menu_path=""):
     name = target.split(".", 1)[-1].lower()
 
     if kind == "maya_menu":
-        if "graph editor" in menu_path:
+        # An editor's own menu bar (Graph Editor > Keys > ...) runs in that editor; an item that opens the
+        # editor (Windows > Animation Editors > Graph Editor, UV > UV Editor) runs like any main-menu item (#599).
+        top = menu_path.split("/", 1)[0]
+        if top == "graph editor":
             return "GRAPH_EDITOR", "ANY", "ANY"
-        if "uv editor" in menu_path or "uv toolkit" in menu_path:
+        if top in ("uv editor", "uv toolkit"):
             return "IMAGE_EDITOR", "ANY", "ANY"
-        if any(token in menu_path for token in ("hypershade", "node editor")):
+        if top in ("hypershade", "node editor"):
             return "NODE_EDITOR", "ANY", "ANY"
-        if any(token in menu_path for token in ("dope sheet", "timeline")):
+        if top in ("dope sheet", "timeline"):
             return "DOPESHEET_EDITOR", "ANY", "ANY"
         if any(token in menu_path for token in ("edit mesh", "mesh tools", "vertex", "edge", "face")):
             # any mode: the menu item enters component mode itself (Maya: Insert Edge Loop on a selected object)

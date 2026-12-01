@@ -46,6 +46,25 @@ SPLITS = (0.5001, 0.4999)            # HORIZONTAL (new on top), VERTICAL (new on
 # new on the left. The four view's own proportions (``state["split"]``: bottom row share, top row's left share,
 # bottom row's left share) are kept across four <-> one, like Maya's panel layout keeps its pane sizes.
 
+# --- Maya's pane arrangements (Panels > Layouts) ---
+# A Maya panel layout has four panes, numbered clockwise from the top left; an arrangement shows the first ones.
+# The record keeps which role sits in each pane (``order``) and the arrangement (``config``); a role keeps its
+# settings wherever it sits. TREES: how each arrangement splits (pane number, or (direction, first, second): "H" =
+# first on top, "V" = first on the left). EDGES: the sides of the whole arrangement each pane touches.
+CONFIGS = ("vertical2", "horizontal2", "top3", "left3", "bottom3", "right3", "quad")
+TREES = {"vertical2": ("V", 0, 1), "horizontal2": ("H", 0, 1),
+         "top3": ("H", ("V", 0, 1), 2), "left3": ("V", ("H", 0, 2), 1),
+         "bottom3": ("H", 0, ("V", 2, 1)), "right3": ("V", 0, ("H", 1, 2)),
+         "quad": ("H", ("V", 0, 1), ("V", 3, 2))}
+EDGES = {"vertical2": ("LTB", "RTB"), "horizontal2": ("LRT", "LRB"),
+         "top3": ("LT", "RT", "LRB"), "left3": ("LT", "TRB", "LB"),
+         "bottom3": ("LRT", "RB", "LB"), "right3": ("LTB", "TR", "RB"),
+         "quad": ("LT", "RT", "RB", "LB")}
+COUNT = {c: len(e) for c, e in EDGES.items()}
+FOUR_ORDER = ("top", "persp", "side", "front")     # Four View: top | persp over front | side
+START_ORDER = ("persp", "side", "front", "top")    # the panes of a new scene (its arrangements start with persp)
+HISTORY = 5                                        # Previous / Next Arrangement remember the last five
+
 _SPACE_PROPS = ("lens", "clip_start", "clip_end", "use_local_camera", "lock_camera")
 _SKIP = {"rna_type"}
 
@@ -63,7 +82,22 @@ def _save_state(screen, st):
     screen[PROP] = json.dumps(st)
 
 
+def config(st):
+    """The arrangement recorded in ``st`` (a record of an older kit: the four view)."""
+    c = st.get("config")
+    return c if c in TREES else "quad"
+
+
+def order(st, fresh=FOUR_ORDER):
+    """The roles in panes 1..4 recorded in ``st`` (``fresh`` when there is none)."""
+    o = st.get("order")
+    if isinstance(o, list) and len(o) == 4 and set(o) == set(ROLES):
+        return list(o)
+    return list(fresh)
+
+
 def is_four(screen):
+    """The screen shows a layout of several panels (any arrangement)."""
     return screen is not None and bool(block(screen))
 
 
@@ -143,6 +177,38 @@ def grids(areas, gap=None):
     return out
 
 
+def _touches(r, u, tol):
+    """The sides of ``u`` the rect ``r`` lies on: a set of L / R / T / B (y up)."""
+    return {s for s, hit in (("L", abs(r[0] - u[0]) <= tol), ("R", abs(r[2] - u[2]) <= tol),
+                             ("T", abs(r[3] - u[3]) <= tol), ("B", abs(r[1] - u[1]) <= tol)) if hit}
+
+
+def shapes(areas, cfg, gap=None):
+    """Every group of ``areas`` laid out as the arrangement ``cfg``: [{pane number (0 = pane 1): area}]. The areas of
+    a group fill their rectangle (but for the borders between them) and each touches the sides its pane touches."""
+    import itertools
+    tol = border_gap() if gap is None else gap
+    want = [set(e) for e in EDGES[cfg]]
+    out = []
+    for combo in itertools.combinations(areas, COUNT[cfg]):
+        rs = [rect(a) for a in combo]
+        u = union(rs)
+        if any(overlap(rs[i], rs[j]) for i in range(len(rs)) for j in range(i + 1, len(rs))):
+            continue
+        if sum(_size(r) for r in rs) < _size(u) - 2 * tol * ((u[2] - u[0]) + (u[3] - u[1])):
+            continue
+        slots = {}
+        for a, r in zip(combo, rs):
+            got = _touches(r, u, tol)
+            i = next((i for i, w in enumerate(want) if w == got), None)
+            if i is None or i in slots:
+                break
+            slots[i] = a
+        else:
+            out.append(slots)
+    return out
+
+
 def best(candidates, recorded):
     """The candidate (a {role: area} grid, or one area) covering most of the ``recorded`` rect; None when none covers
     at least half of it (and, for one area, when less than half of the area lies inside it)."""
@@ -167,9 +233,29 @@ def block(screen):
     st = state(screen)
     if not st.get("on"):
         return {}
-    if st.get("rect"):
-        return best(grids(_areas(screen)), st["rect"]) or {}
-    return roles(screen, panes(screen))          # a record without a rect: four 3D View panels
+    return _by_role(st, _slots_on(screen, st))
+
+
+def _slots_on(screen, st):
+    """{pane number: area} of the arrangement recorded on ``screen`` ({} when it is not there)."""
+    cfg = config(st)
+    if cfg == "quad":
+        if st.get("rect"):
+            g = best(grids(_areas(screen)), st["rect"]) or {}
+        else:
+            g = roles(screen, panes(screen))         # a record without a rect: four 3D View panels
+        return {0: g["top"], 1: g["persp"], 2: g["side"], 3: g["front"]} if g else {}
+    rec = st.get("rect")
+    if not rec:
+        return {}
+    near = [a for a in _areas(screen) if overlap(rect(a), rec) * 2 > _size(rect(a))]
+    return best(shapes(near, cfg), rec) or {}
+
+
+def _by_role(st, slots):
+    """{role: area} of ``slots`` ({pane number: area}) by the recorded order."""
+    o = order(st)
+    return {o[i]: a for i, a in slots.items()}
 
 
 def single(screen):
@@ -412,6 +498,9 @@ def _place(context, role, area, saved, window=None):
             area.ui_type = want
         except (TypeError, ValueError):
             area.ui_type = 'VIEW_3D'
+        if area.type == 'OUTLINER':
+            from . import maya_outliner
+            maya_outliner.setup(area.spaces.active)
     if area.type == 'VIEW_3D':
         space = area.spaces.active
         if space.region_3d is None:
@@ -421,6 +510,8 @@ def _place(context, role, area, saved, window=None):
             apply(space, data, context.scene)
         else:
             default(space, role, context.scene)
+        from . import startup_camera_views
+        startup_camera_views.show(context.scene, area)      # a persp / top / front / side pane is that camera
         set_isolation(context, window or context.window, area, data.get("isolate"))
     area.tag_redraw()
 
@@ -448,42 +539,113 @@ def _factor(f, default):
     return f
 
 
-def proportions(placed):
-    """[bottom row share, top row's left share, bottom row's left share] of a four view {role: area}: where each
-    border lies across the panel it splits, in the terms ``screen.area_split`` takes its factor in (``enter``), so a
-    four view made again from them has the same borders. Shares of the panels' own sizes would leave out the pixels
-    of the borders and moved a border by a pixel on every Space round trip.
+def _leaves(node):
+    return [node] if isinstance(node, int) else _leaves(node[1]) + _leaves(node[2])
+
+
+def _inner(node):
+    """The splits of an arrangement tree, parent before children (first child first)."""
+    return [] if isinstance(node, int) else [node] + _inner(node[1]) + _inner(node[2])
+
+
+def _share(lo, cut, after, hi):
+    """Where the border between two panels lies, as ``screen.area_split`` takes its factor: ``lo`` .. ``cut`` the
+    first panel (px, end excluded), ``after`` .. ``hi`` the second one.
 
     An area's rect lies ``pad`` px inside its edges on every side, the window's edges too (half the gap between two
     neighbours). Blender puts a split ``round(factor * size)`` px from the split area's first edge; the share is
     taken against a size half a pixel short of that, so it rounds back to the same border."""
-    t, p, f, s = placed["top"], placed["persp"], placed["front"], placed["side"]
+    pad = max(0, (after - cut + 1) // 2)
+    v0, v1, line = lo - pad, hi - 1 + pad, cut - 1 + pad
+    return round((line - v0) / max(v1 - v0 + 0.5, 1.0), 4)
 
-    def share(lo, cut, after, hi):
-        """``lo`` .. ``cut``: the first panel (px, end excluded), ``after`` .. ``hi``: the second one."""
-        pad = max(0, (after - cut + 1) // 2)
-        v0, v1, line = lo - pad, hi - 1 + pad, cut - 1 + pad
-        return round((line - v0) / max(v1 - v0 + 0.5, 1.0), 4)
-    return [share(f.y, f.y + f.height, t.y, t.y + t.height),
-            share(t.x, t.x + t.width, p.x, p.x + p.width),
-            share(f.x, f.x + f.width, s.x, s.x + s.width)]
+
+def proportions(placed, cfg="quad", order_=FOUR_ORDER):
+    """The split factors of an arrangement {role: area}, one per split of its tree (parent first): where each border
+    lies across the panel it splits, in the terms ``screen.area_split`` takes its factor in (``enter``), so an
+    arrangement made again from them has the same borders (shares of the panels' own sizes left out the pixels of
+    the borders and moved a border by a pixel on every Space round trip). For the four view: [bottom row share, top
+    row's left share, bottom row's left share]."""
+    slot = {i: placed[r] for i, r in enumerate(order_) if r in placed}
+    out = []
+    for d, first, second in _inner(TREES[cfg]):
+        a = union(rect(slot[i]) for i in _leaves(first))
+        b = union(rect(slot[i]) for i in _leaves(second))
+        if d == "H":                              # first = top: the share runs from the bottom
+            out.append(_share(b[1], b[3], a[1], a[3]))
+        else:
+            out.append(_share(a[0], a[2], b[0], b[2]))
+    return out
 
 
 def factors(st):
-    """(HORIZONTAL factor, top row VERTICAL factor, bottom row VERTICAL factor) of the four view recorded in ``st``."""
-    y, xt, xb = (st.get("split") or [SPLITS[0], SPLITS[1], SPLITS[1]])[:3]
-    return _factor(y, SPLITS[0]), _factor(xt, SPLITS[1]), _factor(xb, SPLITS[1])
+    """The split factors of the arrangement recorded in ``st`` (``proportions``), kept off the middle and the edges;
+    even ones when none are recorded. An even split puts the new area on the side that needs no more splitting, so
+    the panel that is split again is the one that already has its size."""
+    splits = _inner(TREES[config(st)])
+    got = st.get("split") or []
+    out = []
+    for n, (d, first, second) in enumerate(splits):
+        # Blender: HORIZONTAL above 0.5 = new area on top, VERTICAL below 0.5 = new area on the left
+        if isinstance(first, int) == isinstance(second, int):
+            even = SPLITS[0] if d == "H" else SPLITS[1]
+        elif d == "H":
+            even = SPLITS[0] if isinstance(first, int) else SPLITS[1]
+        else:
+            even = SPLITS[1] if isinstance(first, int) else SPLITS[0]
+        out.append(_factor(got[n], even) if n < len(got) and got[n] is not None else even)
+    return out
+
+
+def _split_node(context, window, area, node, fs, splits):
+    """Split ``area`` into the panes of ``node``: {pane number: area} placed now, and [(area, node)] still to split
+    (an area made by this call has no size until the screen is next laid out). None when Blender refused."""
+    if isinstance(node, int):
+        return {node: area}, []
+    d, first, second = node
+    f = fs[splits.index(node)]
+    new = _split(context, window, area, 'HORIZONTAL' if d == "H" else 'VERTICAL', f)
+    if new is None:
+        return None
+    if d == "H":
+        a, b = (new, area) if f > 0.5 else (area, new)
+    else:
+        a, b = (new, area) if f < 0.5 else (area, new)
+    placed, later = {}, []
+    for part, sub in ((a, first), (b, second)):
+        if isinstance(sub, int):
+            placed[sub] = part
+        elif part.width > 1 and part.height > 1:
+            got = _split_node(context, window, part, sub, fs, splits)
+            if got is None:
+                return None
+            placed.update(got[0])
+            later += got[1]
+        else:
+            placed[_kept_leaf(sub, fs, splits)] = part      # one panel so far: the pane it keeps when split
+            later.append((part, sub))
+    return placed, later
+
+
+def _kept_leaf(node, fs, splits):
+    """The pane an area split into ``node`` stays (``screen.area_split`` keeps the area on the far side of the new
+    one)."""
+    while not isinstance(node, int):
+        d, first, second = node
+        f = fs[splits.index(node)]
+        node = second if (f > 0.5 if d == "H" else f < 0.5) else first
+    return node
 
 
 def enter(context, area, window=None, whole=None):
-    """``area`` (one panel, any editor) becomes the four view, in the proportions it had (``factors``). Returns the
-    roles placed now ({} when it can't split: always in background mode, where a split-off area stays 0 x 0).
+    """``area`` (one panel, any editor) becomes the recorded arrangement (the four view unless another one is
+    recorded), in the proportions it had (``factors``). Returns the roles placed now ({} when it can't split: always
+    in background mode, where a split-off area stays 0 x 0).
     ``whole``: the panel's rect when its own is not laid out yet (a panel joined in this call keeps its old rect until
     the screen is next laid out; splitting goes by the screen's corners, not by that rect).
 
-    Splits: ``area`` into its two rows, then the row ``area`` keeps into left / right, then the other row (the area
-    the first split made already has its size) — all in this call, so the screen never shows a half-made four view;
-    a row without a size yet is split from a timer one tick later (``_split_row_later``; pointers only, #36)."""
+    Every split is made in this call where the panel has its size, so the screen never shows a half-made layout; a
+    part without a size yet is split from a timer one tick later (``_split_later``; pointers only, #36)."""
     window = window or context.window
     screen = window.screen
     if bpy.app.background:
@@ -492,54 +654,51 @@ def enter(context, area, window=None, whole=None):
     saved = st.get("panes", {})
     single = st.get("single", "persp")
     saved[single] = {**saved.get(single, {}), **capture_area(area, window.view_layer)}
+    for role, ui_type in (st.pop("types", None) or {}).items():     # a saved layout's panels
+        saved.setdefault(role, {})["ui_type"] = ui_type
     whole = list(whole or rect(area))
-    fy, ft, fb = factors(st)
-    other = _split(context, window, area, 'HORIZONTAL', fy)
-    if other is None:
+    cfg, o = config(st), order(st)
+    tree = TREES[cfg]
+    got = _split_node(context, window, area, tree, factors(st), _inner(tree))
+    if got is None:
         return {}
-    other_is_top = fy > 0.5                       # the new area is the smaller row
-    f_now, roles_now, f_later, roles_later = ((fb, ("front", "side"), ft, ("top", "persp")) if other_is_top
-                                              else (ft, ("top", "persp"), fb, ("front", "side")))
-    new = _split(context, window, area, 'VERTICAL', f_now)
-    if new is None:
-        return {}
-    left, right = (new, area) if f_now < 0.5 else (area, new)
-    placed = {roles_now[0]: left, roles_now[1]: right, roles_later[1]: other}    # the other row: one panel so far
-    st.update(on=True, panes=saved, rect=whole)
+    slots, later = got
+    st.update(on=True, panes=saved, rect=whole, config=cfg, order=o)
     _save_state(screen, st)
-    third = _split(context, window, other, 'VERTICAL', f_later) if other.width > 1 and other.height > 1 else None
-    if third is not None:
-        placed[roles_later[0]], placed[roles_later[1]] = (third, other) if f_later < 0.5 else (other, third)
+    placed = {o[i]: a for i, a in slots.items()}
     for role, a in placed.items():
         _place(context, role, a, saved, window)
-    if third is None:
-        _split_row_later(window.as_pointer(), other.as_pointer(), f_later, roles_later)
+    for part, sub in later:
+        _split_later(window.as_pointer(), part.as_pointer(), sub, cfg)
     return placed
 
 
-def _split_row_later(win_ptr, row_ptr, factor, roles_lr, tries=20):
+def _split_later(win_ptr, part_ptr, node, cfg, tries=20):
     from .. import live_refs
 
     def tick():
-        window, row = live_refs.find_area(row_ptr, win_ptr)
-        if window is None or row is None:
+        window, part = live_refs.find_area(part_ptr, win_ptr)
+        if window is None or part is None:
             return None                                    # the window / panel went away
-        if row.width < 2 or row.height < 2:
+        if part.width < 2 or part.height < 2:
             nonlocal tries
             tries -= 1
             return 0.05 if tries > 0 else None
-        new = _split(bpy.context, window, row, 'VERTICAL', factor)
-        if new is not None:
-            left, right = (new, row) if factor < 0.5 else (row, new)
-            saved = state(window.screen).get("panes", {})
-            _place(bpy.context, roles_lr[0], left, saved, window)
-            _place(bpy.context, roles_lr[1], right, saved, window)
+        st = state(window.screen)
+        tree = TREES[cfg]
+        got = _split_node(bpy.context, window, part, node, factors(st), _inner(tree))
+        if got is not None:
+            o, saved = order(st), st.get("panes", {})
+            for i, a in got[0].items():
+                _place(bpy.context, o[i], a, saved, window)
+            for p, sub in got[1]:
+                _split_later(win_ptr, p.as_pointer(), sub, cfg)
         return None
     bpy.app.timers.register(tick, first_interval=0.0)
 
 
 def remember(screen):
-    """Keep the four panels' settings on the screen (Maya's panels keep theirs across layouts)."""
+    """Keep the panels' settings on the screen (Maya's panels keep theirs across layouts)."""
     placed = roles(screen)
     if not placed:
         return {}
@@ -551,13 +710,14 @@ def remember(screen):
             saved[role].pop("isolate", None)
     st["panes"] = saved
     st["rect"] = list(union(rect(a) for a in placed.values()))
-    st["split"] = proportions(placed)
+    st["split"] = proportions(placed, config(st), order(st))
     _save_state(screen, st)
     return placed
 
 
 def leave(context, keep=None, window=None, role=None):
-    """Back to one panel: ``keep`` (an area of the four view) or the panel of ``role`` stays. GUI only."""
+    """Back to one panel: ``keep`` (an area of the layout) or the panel of ``role`` (else pane 1's) stays. GUI
+    only."""
     window = window or context.window
     screen = window.screen
     placed = remember(screen)
@@ -567,7 +727,7 @@ def leave(context, keep=None, window=None, role=None):
         _save_state(screen, st)
         return None
     if keep is None or keep.as_pointer() not in {a.as_pointer() for a in placed.values()}:
-        keep = placed[role or "persp"]
+        keep = placed.get(role or "persp") or placed[next(r for r in order(st) if r in placed)]
     keep_role = next(r for r, a in placed.items() if a == keep)
     if bpy.app.background:           # screen.area_join crashes without a UI
         return None
@@ -575,16 +735,13 @@ def leave(context, keep=None, window=None, role=None):
     for a in placed.values():        # the panels that go away leave Isolate Select (kept in their record)
         if a != keep:
             set_isolation(context, window, a, None)
-    _join_into(context, window, placed, keep_role)
+    _join_into(context, window, placed, keep_role, config(st), order(st))
     kept = next((a for a in screen.areas if a.as_pointer() == keep_ptr), None)
     st.update(on=False, single=keep_role)
     _save_state(screen, st)
     if kept is not None:
         kept.tag_redraw()
     return kept
-
-
-ROWS = (("top", "persp"), ("front", "side"))
 
 
 def _centre(*areas):
@@ -605,20 +762,26 @@ def _join(context, window, source_xy, target_xy):
             return False
 
 
-def _join_into(context, window, placed, keep_role):
-    """The four panels back into the kept one, joined only with each other (``screen.area_close`` gave a closing
-    panel to whichever neighbour shared its edge — the Outliner / Properties column took half the viewport).
-    The other row first, then the kept panel takes its row mate, then the other row."""
-    mine = next(r for r in ROWS if keep_role in r)
-    other = next(r for r in ROWS if keep_role not in r)
-    mate = next(r for r in mine if r != keep_role)
-    k, m = placed[keep_role], placed[mate]
-    o0, o1 = placed[other[0]], placed[other[1]]
-    keep_c, mate_c = _centre(k), _centre(m)
-    other_c = _centre(o0, o1)
-    _join(context, window, _centre(o0), _centre(o1))
-    _join(context, window, keep_c, mate_c)
-    _join(context, window, keep_c, other_c)
+def _join_into(context, window, placed, keep_role, cfg="quad", order_=FOUR_ORDER):
+    """The panels back into the kept one, joined only with each other (``screen.area_close`` gave a closing
+    panel to whichever neighbour shared its edge — the Outliner / Properties column took half the viewport), along
+    the arrangement's splits from the inside out: the other side of a split is made one panel first, then the kept
+    side, then the kept panel takes the other side."""
+    slot = {i: placed[r] for i, r in enumerate(order_) if r in placed}
+    keep = order_.index(keep_role)
+
+    def centre(node):
+        return _centre(*(slot[i] for i in _leaves(node)))
+
+    def collapse(node, into):
+        if isinstance(node, int):
+            return
+        _d, first, second = node
+        mine, other = (first, second) if into in _leaves(first) else (second, first)
+        collapse(other, _leaves(other)[0])
+        collapse(mine, into)
+        _join(context, window, _centre(slot[into]), centre(other))
+    collapse(TREES[cfg], keep)
 
 
 def tap(context, area=None, window=None):
@@ -634,17 +797,27 @@ def tap(context, area=None, window=None):
     if busy(window):
         return "failed"
     screen = window.screen
+    _seed(screen)
     four = block(screen)
     if four:
         if area.as_pointer() not in {a.as_pointer() for a in four.values()}:
             return None
         if bpy.app.background:
             return "failed"          # screen.area_join needs the Blender window
-        return "single" if leave(context, keep=area, window=window) is not None else "failed"
+        st0 = state(screen)
+        cfg0, o0 = config(st0), order(st0)
+        role = next(r for r, a in four.items() if a.as_pointer() == area.as_pointer())
+        if leave(context, keep=area, window=window) is None:
+            return "failed"
+        _push_pop(screen, cfg0, o0, role)
+        return "single"
     one = single(screen)
     if area.type != 'VIEW_3D' and (one is None or one.as_pointer() != area.as_pointer()):
         return None
-    return "four" if enter(context, area, window) else "failed"
+    if not enter(context, area, window):
+        return "failed"
+    _push(screen)
+    return "four"
 
 
 def toggle(context, area=None, window=None):
@@ -668,11 +841,23 @@ def set_layout(context, window, four, area=None):
     if area is not None and area.type == 'VIEW_3D' and is_toolbox(area.spaces.active):
         area = None
     if four:
+        _seed(screen)
         placed = block(screen)
-        if placed:
+        if placed and config(state(screen)) == "quad":
             return placed
+        if placed:                        # another arrangement: Maya's Four View in its place
+            return set_arrangement(context, window, "quad", area, FOUR_ORDER)
         target = single(screen) or area
-        return (enter(context, target, window) or None) if target is not None else None
+        if target is None:
+            return None
+        st = state(screen)
+        if config(st) != "quad" or order(st) != list(FOUR_ORDER):
+            st.update(config="quad", order=list(FOUR_ORDER), split=None)
+            _save_state(screen, st)
+        placed = enter(context, target, window) or None
+        if placed:
+            _push(screen)
+        return placed
     if is_four(screen):
         kept = leave(context, window=window, role="persp")
     else:
@@ -710,6 +895,11 @@ def unfold(context, window, panel, whole=None):
     release_when_whole(window)
 
 
+def whole_on(screen):
+    """The screen shows every panel of the recorded arrangement."""
+    return len(block(screen)) == COUNT[config(state(screen))]
+
+
 def release_when_whole(window, tries=25):
     """``busy`` ends once the screen shows four whole panels again (areas changed in a call get their rects when the
     screen is next laid out, between ticks)."""
@@ -720,14 +910,14 @@ def release_when_whole(window, tries=25):
     def whole():
         win = live_refs.window(ptr)
         left[0] -= 1
-        if win is None or len(block(win.screen)) == 4 or left[0] <= 0:
+        if win is None or whole_on(win.screen) or left[0] <= 0:
             _folded.discard(ptr)
             return None
         return 0.02
     bpy.app.timers.register(whole, first_interval=0.0)
 
 
-def in_one_panel(context, window, action, keep=None):
+def in_one_panel(context, window, action, keep=None, after=None):
     """Run ``action(context, window, panel)`` with the four view folded into one panel, then open the four view again
     in that panel, with its proportions. Used for a dock beside the whole four view, never inside one of its panels.
     The folded panel gets its size on the next tick (the action sizes the dock from it), and the action and the new
@@ -746,6 +936,8 @@ def in_one_panel(context, window, action, keep=None):
             if win is not None:
                 with bpy.context.temp_override(window=win):
                     unfold(bpy.context, win, panel)
+                if after is not None:
+                    after(win.screen)
             else:
                 _folded.discard(win_ptr)
         except (ReferenceError, RuntimeError):
@@ -799,3 +991,223 @@ def collapse_all(context):
             if leave(context, window=window, role="persp") is not None:
                 n += 1
     return n
+
+
+# --- Panels > Layouts: Maya's arrangements and their history ------------------------------------------------------
+
+def _entry(st):
+    """The arrangement shown, as a history entry: [arrangement or "single", pane order, the single panel's role]."""
+    return [config(st) if st.get("on") else "single", order(st), st.get("single", "persp")]
+
+
+def _push(screen, st=None):
+    """Remember the arrangement now shown (Previous / Next Arrangement): a new one after the one shown drops those
+    that came after it, and only the last ``HISTORY`` stay."""
+    st = st or state(screen)
+    hist, i = _history(st)
+    hist = hist[:i + 1] + [_entry(st)]
+    st["hist"] = hist[-HISTORY:]
+    st["hist_i"] = len(st["hist"]) - 1
+    _save_state(screen, st)
+
+
+def _history(st):
+    """The history and the place in it (a screen with none: the panel shown, then the four view, like a new Maya
+    scene)."""
+    hist = st.get("hist")
+    if isinstance(hist, list) and hist:
+        return hist, min(max(int(st.get("hist_i", 0)), 0), len(hist) - 1)
+    now = _entry(st)
+    if now[0] == "single":
+        return [now, ["quad", list(FOUR_ORDER), now[2]]], 0
+    return [now], 0
+
+
+def _seed(screen):
+    """Keep the history as it is before the layout changes (a screen without one: ``_history``)."""
+    st = state(screen)
+    if not (isinstance(st.get("hist"), list) and st["hist"]):
+        st["hist"], st["hist_i"] = _history(st)
+        _save_state(screen, st)
+
+
+def _swap_first(o, role):
+    """Pane order with ``role`` in pane 1: it changes places with the role there."""
+    o = list(o)
+    if role in o:
+        i = o.index(role)
+        o[0], o[i] = o[i], o[0]
+    return o
+
+
+def _focused(screen, area):
+    """The panel of the layout the command came from (Maya: the panel with focus), else None."""
+    placed = block(screen)
+    if area is not None and area.as_pointer() in {a.as_pointer() for a in placed.values()}:
+        return area
+    return None
+
+
+def set_arrangement(context, window, cfg, area=None, order_=None, push=True):
+    """Panels > Layouts: show the arrangement ``cfg`` ("single" or one of ``CONFIGS``). Single Pane keeps the panel
+    the menu came from (Space brings the arrangement back); another arrangement keeps the panes in their order (from
+    one panel: that panel moves to pane 1) with even sizes. ``order_``: the pane order to use instead (history).
+    Returns the roles placed / the kept panel, None when nothing could be done (or True when the layout changes on
+    the next tick, from another arrangement)."""
+    from .toolbox import is_toolbox
+    screen = window.screen
+    if area is not None and area.type == 'VIEW_3D' and is_toolbox(area.spaces.active):
+        area = None
+    _seed(screen)
+    st = state(screen)
+    shown = block(screen)
+    if cfg == "single":
+        if not shown:
+            return single(screen) or area
+        if bpy.app.background:
+            return None
+        kept = leave(context, keep=_focused(screen, area), window=window)
+        if kept is not None and push:
+            _push(screen)
+        return kept
+    if cfg not in TREES:
+        return None
+    if shown:
+        if config(st) == cfg and (order_ is None or list(order_) == order(st)):
+            return shown
+        if bpy.app.background:
+            return None
+
+        def again(_ctx, win, _panel):
+            s = state(win.screen)
+            s.update(config=cfg, order=list(order_ or order(s)), split=None)
+            _save_state(win.screen, s)
+        done = in_one_panel(context, window, again, keep=_focused(screen, area), after=_push if push else None)
+        return True if done else None
+    target = single(screen) or area
+    if target is None:
+        return None
+    fresh = FOUR_ORDER if st.get("panes") else START_ORDER
+    o = list(order_) if order_ is not None else _swap_first(order(st, fresh), st.get("single", "persp"))
+    st.update(config=cfg, order=o, split=None)
+    _save_state(screen, st)
+    placed = enter(context, target, window) or None
+    if placed and push:
+        _push(screen)
+    return placed
+
+
+def step_history(context, window, step, area=None):
+    """Previous (``step`` -1) / Next (+1) Arrangement: the arrangement before / after the one shown, round from
+    either end. None when there is nothing to go to."""
+    screen = window.screen
+    st = state(screen)
+    hist, i = _history(st)
+    if len(hist) < 2:
+        return None
+    i = (i + step) % len(hist)
+    cfg, o, role = hist[i]
+    st.update(hist=hist, hist_i=i)
+    _save_state(screen, st)
+    if cfg == "single":
+        shown = block(screen)
+        if not shown:
+            return single(screen) or area
+        return set_arrangement(context, window, "single", shown.get(role), push=False)
+    return set_arrangement(context, window, cfg, area, order_=o, push=False)
+
+
+# --- Panels > Saved Layouts: Maya's named layouts made of panels the kit shows in a pane ----------------------
+# name -> (arrangement, [(role, editor) for panes 1..], split factors or None = even). The Hypergraph, the Hypershade
+# and the Render View are kit / Blender windows, not panes: those layouts show the panes the kit can (WINDOWS) and open
+# the windows beside them, so one click still gives the editors next to the persp view. Blender has no Relationship
+# Editor: its pane is an Outliner (sets and layers are collections there). Stereo has no pane at all (greyed).
+SAVED = {
+    "Four View": ("quad", [("top", 'VIEW_3D'), ("persp", 'VIEW_3D'), ("side", 'VIEW_3D'), ("front", 'VIEW_3D')],
+                  None),
+    "Front/Persp": ("vertical2", [("front", 'VIEW_3D'), ("persp", 'VIEW_3D')], None),
+    "Persp/Graph/Outliner": ("bottom3", [("persp", 'VIEW_3D'), ("top", 'FCURVES'), ("side", 'OUTLINER')],
+                             [0.45, 0.221]),
+    "Persp/Trax": ("horizontal2", [("persp", 'VIEW_3D'), ("top", 'NLA_EDITOR')], [0.36]),
+    "Persp/Camera Sequencer": ("horizontal2", [("persp", 'VIEW_3D'), ("top", 'SEQUENCE_EDITOR')], [0.36]),
+    "Persp/Trax/Outliner": ("bottom3", [("persp", 'VIEW_3D'), ("top", 'NLA_EDITOR'), ("side", 'OUTLINER')],
+                            [0.45, 0.221]),
+    "Persp/Graph": ("horizontal2", [("persp", 'VIEW_3D'), ("top", 'FCURVES')], [0.539]),
+    "Persp/UV Editor": ("vertical2", [("persp", 'VIEW_3D'), ("top", 'UV')], None),
+    "Script Editor/Persp": ("vertical2", [("top", 'TEXT_EDITOR'), ("persp", 'VIEW_3D')], None),
+    "Persp/Graph/Hypergraph": ("horizontal2", [("persp", 'VIEW_3D'), ("top", 'FCURVES')], [0.5]),
+    "Hypershade/Outliner/Persp": ("vertical2", [("side", 'OUTLINER'), ("persp", 'VIEW_3D')], None),
+    "Persp/Relationship Editor": ("horizontal2", [("persp", 'VIEW_3D'), ("top", 'OUTLINER')], [0.39]),
+}
+# name -> the windows a saved layout opens beside its panes (a name not in SAVED: the single persp view)
+WINDOWS = {
+    "Persp/Hypergraph": ("allset.hypergraph",),
+    "Persp/Graph/Hypergraph": ("allset.hypergraph",),
+    "Hypershade/Render/Persp": ("allset.hypershade", "render.view_show"),
+    "Hypershade/Outliner/Persp": ("allset.hypershade",),
+    "Hypershade/Persp": ("allset.hypershade",),
+    "Hypershade/Render/Persp Vertical": ("allset.hypershade", "render.view_show"),
+}
+
+
+def saved_plan(name):
+    """(arrangement, pane order, {role: editor}, split) of the saved layout ``name``; None for one the kit has not."""
+    got = SAVED.get(name)
+    if got is None:
+        return None
+    cfg, panes_, split = got
+    shown = [r for r, _t in panes_]
+    o = shown + [r for r in FOUR_ORDER if r not in shown]
+    return cfg, o, dict(panes_), split
+
+
+def set_saved(context, window, name, area=None):
+    """Panels > Saved Layouts ``name``: its arrangement, each pane showing its panel (any panel of another type comes
+    back as that editor), in the layout's sizes. Single Perspective View: ``set_layout``. Returns like
+    ``set_arrangement``."""
+    if name == "Single Perspective View":
+        return set_layout(context, window, False, area)
+    plan = saved_plan(name)
+    if plan is None:
+        return None
+    cfg, o, types, split = plan
+    from .toolbox import is_toolbox
+    screen = window.screen
+    if area is not None and area.type == 'VIEW_3D' and is_toolbox(area.spaces.active):
+        area = None
+    _seed(screen)
+    if block(screen):
+        if bpy.app.background:
+            return None
+
+        def again(_ctx, win, _panel):
+            s = state(win.screen)
+            s.update(config=cfg, order=o, split=split, types=types)
+            _save_state(win.screen, s)
+        done = in_one_panel(context, window, again, keep=_focused(screen, area), after=_push)
+        return True if done else None
+    target = single(screen) or area
+    if target is None:
+        return None
+    st = state(screen)
+    st.update(config=cfg, order=o, split=split, types=types)
+    _save_state(screen, st)
+    placed = enter(context, target, window) or None
+    if placed:
+        _push(screen)
+    return placed
+
+
+def _push_pop(screen, cfg, o, role):
+    """Space over a panel of an arrangement: the history also keeps the arrangement with that panel moved to pane 1
+    (where it goes while shown alone), just before the arrangement itself, like Maya's: Previous shows the
+    arrangement, then that one."""
+    st = state(screen)
+    hist, i = _history(st)
+    moved = _swap_first(o, role)
+    if moved != list(o) and hist and hist[i][0] == cfg:
+        hist = hist[:i] + [[cfg, moved, role]] + hist[i:]
+        drop = max(0, len(hist) - HISTORY)
+        st["hist"], st["hist_i"] = hist[drop:], i + 1 - drop
+        _save_state(screen, st)
+    _push(screen)

@@ -86,7 +86,8 @@ MAX_ROWS = max(max(len(spec.view_fields) for spec in extrude.SPECS.values()),
 BOOL_FIELDS = {f for spec in extrude.SPECS.values() for f, k in spec.kinds.items() if k == "BOOL"}
 INT_FIELDS = {f for spec in extrude.SPECS.values() for f, k in spec.kinds.items() if k == "INT"}
 RANGES = {"random": (0.0, 1.0), "fraction": (0.0, 1.0), "depth": (-1.0, 1.0), "planes": (3, 12), "optimize": (0.0, 1.0),
-          "percentage_space": (0.0, 5.0), "width": (0.0, None)}
+          "percentage_space": (0.0, 5.0), "width": (0.0, None), "merge_threshold": (0.0, None),
+          "smoothing_angle": (0.0, 180.0)}
 _ = bevel_maya
 BG = (0.22, 0.22, 0.22, 0.92)
 TITLE_BG = (0.30, 0.30, 0.30, 0.95)
@@ -240,10 +241,19 @@ def mmb_drag(context, event):
 
 
 def field_kind(rec, field):
-    """"BOOL", "INT", "ROTATION" or a number kind of row ``field`` of ``rec``."""
+    """"BOOL", "INT", "ENUM", "ROTATION" or a number kind of row ``field`` of ``rec``."""
     if is_creation(rec):
         return rec.spec.kinds[field]
+    if field in (getattr(rec.spec, "choices", None) or {}):
+        return "ENUM"
     return "BOOL" if field in BOOL_FIELDS else "INT" if field in INT_FIELDS else "NONE"
+
+
+def enum_step(rec, field, value, steps):
+    """The value ``steps`` entries on from ``value`` in a choice row's list (kept inside the list)."""
+    values = list(rec.spec.choices[field][1])
+    i = values.index(value) if value in values else 0
+    return values[max(0, min(len(values) - 1, i + steps))]
 
 
 def value_text(rec, field):
@@ -252,6 +262,9 @@ def value_text(rec, field):
             return "On" if rec.params[field] else "Off"
         return creation_inputs.format_attr(rec.node, field, rec.params[field], bpy.context.scene)
     v = rec.params[field]
+    if field in rec.spec.choices:
+        labels, values = rec.spec.choices[field]
+        return labels[values.index(v)] if v in values else str(v)
     if field in BOOL_FIELDS:
         return "On" if v else "Off"
     if field in INT_FIELDS:
@@ -499,6 +512,8 @@ class ALLSET_OT_inview_drag(bpy.types.Operator):
         dx = (event.mouse_x - self._x0) / s * in_view_settings.speed()
         start = self._start[self._field]
         kind = field_kind(self._rec, self._field)
+        if kind == "ENUM":
+            return enum_step(self._rec, self._field, start, int(round(dx / DIV_PX)))
         if kind == "INT":
             value = int(start + round(dx / DIV_PX))
             return self._rec.clamp(self._field, value) if is_creation(self._rec) else max(1, value)
@@ -650,6 +665,17 @@ class ALLSET_OT_inview_type(bpy.types.Operator):
         rec, field = self._field(context)
         if field is None:
             return {'CANCELLED'}
+        if field_kind(rec, field) == "ENUM":         # a choice row: its list to pick from
+            labels, values = rec.spec.choices[field]
+            row = self.row
+
+            def draw(menu, _context):
+                for label, value in zip(labels, values):
+                    op = menu.layout.operator("allset.inview_choice", text=label,
+                                              icon='LAYER_ACTIVE' if value == rec.params[field] else 'BLANK1')
+                    op.row, op.value = row, value
+            context.window_manager.popup_menu(draw, title=rec.spec.labels[field])
+            return {'FINISHED'}
         prop = self._prop(rec, field)
         setattr(self, prop, (int if prop != "number" else float)(rec.params[field]))
         return context.window_manager.invoke_props_dialog(self, title=f"{rec.name}: {rec.spec.labels[field]}")
@@ -670,6 +696,28 @@ class ALLSET_OT_inview_type(bpy.types.Operator):
         return res
 
 
+class ALLSET_OT_inview_choice(bpy.types.Operator):
+    """Pick this value (In-View Editor)"""
+    bl_idname = "allset.inview_choice"
+    bl_label = "In-View Editor"
+    bl_options = {'INTERNAL'}
+
+    row: IntProperty(options={'SKIP_SAVE'})
+    value: IntProperty(options={'SKIP_SAVE'})
+
+    @classmethod
+    def poll(cls, context):
+        return target(context)[1] is not None
+
+    def execute(self, context):
+        _ob, rec = target(context)
+        if rec is None or self.row >= len(rec.spec.view_fields):
+            return {'CANCELLED'}
+        res = commit(context, rec, {rec.spec.view_fields[self.row]: self.value})
+        _redraw(context)
+        return res
+
+
 def clamp(field, value):
     lo, hi = RANGES.get(field, (None, None))
     if lo is not None:
@@ -682,6 +730,7 @@ def clamp(field, value):
 classes = (ALLSET_OT_model_channel_entry, ALLSET_PG_history, ALLSET_GT_in_view_row, ALLSET_GT_in_view_title, ALLSET_GT_in_view_fan,
            ALLSET_GGT_in_view, ALLSET_GT_extrude_handle, ALLSET_GT_tc_space, ALLSET_GGT_extrude,
            ALLSET_OT_inview_drag, ALLSET_OT_inview_fan, ALLSET_OT_inview_move, ALLSET_OT_inview_type,
+           ALLSET_OT_inview_choice,
            ALLSET_OT_extrude_drag, ALLSET_OT_tc_space)
 
 

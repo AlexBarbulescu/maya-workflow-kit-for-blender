@@ -205,12 +205,12 @@ def rebase(context=None):
 
 # --- Channel Box Translate (Edit mode) -------------------------------------------------------------------------
 
-def joint_translate(eb):
+def joint_translate(eb, ob=None):
     """Maya translate of a joint in rest (Blender length, armature space): the head in the parent's Maya frame. A top
-    joint's translate is its position, in the kit's Z-up axes like every object Translate (the
-    same numbers as the Pose-mode Channel Box, ``cb_nodes.root_translate``)."""
+    joint's translate is its position through the skeleton object ``ob``'s own transform, in the kit's Z-up axes
+    like every object Translate (the same numbers as the Pose-mode Channel Box, ``cb_nodes.root_translate``)."""
     if eb.parent is None:
-        return eb.head.copy()
+        return ob.matrix_basis @ eb.head if ob is not None else eb.head.copy()
     return local_frame(eb.parent).transposed() @ (eb.head - eb.parent.head)
 
 
@@ -225,9 +225,10 @@ def set_joint_translate(ob, eb, t, preserve=False):
     Preserve Children: only the joint); every Maya frame stays."""
     from mathutils import Vector
     t = Vector(t)
-    base = Matrix.Identity(3) if eb.parent is None else local_frame(eb.parent)
-    origin = Vector((0.0, 0.0, 0.0)) if eb.parent is None else eb.parent.head
-    head = origin + base @ t
+    if eb.parent is None:
+        head = ob.matrix_basis.inverted_safe() @ t
+    else:
+        head = eb.parent.head + local_frame(eb.parent) @ t
     delta = head - eb.head
     if delta.length < 1e-9:
         return False
@@ -260,7 +261,7 @@ def _translate_get(axis):
         ob, eb = lead_joint()
         if eb is None:
             return ""
-        return cb_entry.format_value(joint_translate(eb)[axis], "LENGTH", self)
+        return cb_entry.format_value(joint_translate(eb, ob)[axis], "LENGTH", self)
     return get
 
 
@@ -270,7 +271,7 @@ def _translate_set(axis):
         ob, eb = lead_joint()
         if eb is None:
             return
-        t = joint_translate(eb)
+        t = joint_translate(eb, ob)
         try:
             t[axis] = cb_entry.parse_entry(text, t[axis], "LENGTH", self)
         except (ValueError, TypeError):

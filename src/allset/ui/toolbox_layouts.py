@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The buttons under the Tool Box's tools (``ALLSET_PT_toolbox_layouts``): Maya's quick layouts (Single
-Perspective, Four View; Front/Persp greyed), the Outliner toggle (docks an Outliner beside the column, or closes the
+Perspective, Four View, Front/Persp), the Outliner toggle (docks an Outliner beside the column, or closes the
 docked / floating one) and command Search in the main viewport; also the Tool Box toggle itself
 (``allset.toolbox_toggle``: closes the column or docks it back). Registered by ``toolbox``."""
 
@@ -22,8 +22,7 @@ class ALLSET_OT_quick_layout(bpy.types.Operator):
     layout: bpy.props.EnumProperty(items=(
         ('SINGLE', "Single Perspective View", "One perspective view (Maya quick layout 1)"),
         ('FOUR', "Four View", "Top, perspective, front and side views (Maya quick layout 2)"),
-        ('FRONT_PERSP', "Front/Persp", "Front and perspective views side by side (Maya quick layout 3): "
-                                       "not available, a Blender 3D View splits only into four"),
+        ('FRONT_PERSP', "Front/Persp", "Front and perspective views side by side (Maya quick layout 3)"),
     ))
 
     @classmethod
@@ -31,11 +30,11 @@ class ALLSET_OT_quick_layout(bpy.types.Operator):
     def description(cls, context, props):
         return {
             "SINGLE": "Single Perspective View", "FOUR": "Four View. " + view.FOUR_VIEW_NOTE,
-            "FRONT_PERSP": "Front/Persp: not available (a Blender 3D View splits only into four)"}[props.layout]
+            "FRONT_PERSP": "Front/Persp: the front and persp views side by side"}[props.layout]
 
     def execute(self, context):
         if self.layout == 'FRONT_PERSP':
-            return {'CANCELLED'}
+            return bpy.ops.allset.saved_layout(name="Front/Persp")
         from .panel_menus import main_region
         from .status_line import main_view3d
         area, _r = main_view3d(context.screen)
@@ -47,6 +46,46 @@ class ALLSET_OT_quick_layout(bpy.types.Operator):
         key = "LAYOUT_SINGLE" if self.layout == 'SINGLE' else "LAYOUT_FOUR"
         with context.temp_override(area=area, region=main_region(area)):
             return bpy.ops.allset.panel_set(key=key)
+
+
+class ALLSET_OT_saved_layout(bpy.types.Operator):
+    """Maya Panels > Saved Layouts: a named layout of panels"""
+    bl_idname = "allset.saved_layout"
+    bl_label = "Saved Layout"
+    bl_options = {'INTERNAL'}
+
+    name: bpy.props.StringProperty()
+
+    def execute(self, context):
+        from . import four_view
+        from .status_line import main_view3d
+        area = context.area
+        if area is None or (area.type == 'VIEW_3D' and is_toolbox(area.spaces.active)):
+            area = main_view3d(context.screen)[0]
+        name = self.name
+        windows = four_view.WINDOWS.get(name, ())
+        if windows and name not in four_view.SAVED:
+            name = "Single Perspective View"        # its other panels are windows: the persp view alone
+        if name == "Single Perspective View" and area is not None and area.type == 'VIEW_3D':
+            from .panel_menus import main_region
+            with context.temp_override(area=area, region=main_region(area)):
+                got = bpy.ops.allset.panel_set(key="LAYOUT_SINGLE")
+            done = 'FINISHED' in got
+        else:
+            done = four_view.set_saved(context, context.window, name, area)
+        if done:
+            open_windows(context, windows)
+        return {'FINISHED'} if done else {'CANCELLED'}
+
+
+def open_windows(context, idnames):
+    """Open the windows a saved layout has beside its panes (Hypergraph, Hypershade, Render View)."""
+    for idname in idnames:
+        mod, op = idname.split(".")
+        try:
+            getattr(getattr(bpy.ops, mod), op)('INVOKE_DEFAULT')
+        except RuntimeError as ex:      # e.g. no window to open it from: the panes are still set
+            print(f"Maya Workflow Kit: {idname} not opened: {ex}")
 
 
 def outliner_areas(screen):
@@ -332,9 +371,7 @@ class ALLSET_PT_toolbox_layouts(bpy.types.Panel):
         op = ALLSET_OT_quick_layout.bl_idname
         button(col, op, "layout:SINGLE", 'VIEW_PERSPECTIVE', text="").layout = 'SINGLE'
         button(col, op, "layout:FOUR", 'VIEW_ORTHO', text="").layout = 'FOUR'
-        sub = col.row()
-        sub.enabled = False   # Front/Persp needs a two-pane split: no Blender equivalent
-        button(sub, op, "layout:FRONT_PERSP", 'SPLIT_VERTICAL', text="").layout = 'FRONT_PERSP'
+        button(col, op, "layout:FRONT_PERSP", 'SPLIT_VERTICAL', text="").layout = 'FRONT_PERSP'
         col.separator()
         # Maya's Outliner check box: shows / hides the Outliner (pressed while one is shown)
         button(col, ALLSET_OT_toggle_outliner.bl_idname, "layout:OUTLINER", 'OUTLINER', text="",

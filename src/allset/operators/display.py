@@ -156,6 +156,7 @@ def preview_modifier(ob, create):
     mod = ob.modifiers.get(PREVIEW_MOD_NAME)
     if mod is not None and mod.type == 'SUBSURF':
         if create:
+            _match_maya_smoothing(mod)
             _ensure_shade_modifier(ob, mod)
         return mod
     if not create:
@@ -166,14 +167,28 @@ def preview_modifier(ob, create):
     mod.show_render = False  # preview only: renders unchanged
     mod.show_in_editmode = True
     mod.show_on_cage = False
+    _match_maya_smoothing(mod)
     _ensure_shade_modifier(ob, mod)
     return mod
+
+
+def _match_maya_smoothing(mod):
+    """Maya's smooth preview points: each level is one Catmull-Clark step (not pushed to the limit surface) and
+    open borders keep their corners."""
+    if mod.use_limit_surface:
+        mod.use_limit_surface = False
+    if mod.boundary_smooth != 'PRESERVE_CORNERS':
+        mod.boundary_smooth = 'PRESERVE_CORNERS'
 
 
 def set_smooth_preview(ob, level):
     mod = preview_modifier(ob, create=level > 1)
     if mod is not None:
         mod.show_viewport = level > 1
+        # 3 draws the wire and the components on the smooth surface, 2 on the cage, like Maya
+        on_cage = level == 3
+        if mod.show_on_cage != on_cage:
+            mod.show_on_cage = on_cage
         shade = ob.modifiers.get(PREVIEW_SHADE_NAME)
         if shade is not None:
             shade.show_viewport = level > 1

@@ -169,18 +169,87 @@ def s_undo_after_tumble():
           (eye(rv3d) - C["eye1"]).length < 1e-4 and C["rot1"].rotation_difference(rv3d.view_rotation).angle < 1e-4)
     check(f"persp stays where the view is (gap {(persp.location - C['eye1']).length:.5f})",
           (persp.location - C["eye1"]).length < 1e-4)
+    # a Channel Box edit of persp's translate X after the view moved, as its own undo step
+    C["x0"] = persp.location.x
+    persp.location.x += 2.0
+    C["x1"] = persp.location.x
+    bpy.ops.ed.undo_push(message="persp translate X")
+
+
+@step
+def s_x_edited():
+    rv3d = space().region_3d
+    check(f"the edit moves the view ({(eye(rv3d) - cam('persp').location).length:.5f})",
+          (eye(rv3d) - cam("persp").location).length < 1e-4)
+    rv3d.view_rotation = Quaternion((0.0, 0.0, 1.0), -0.4) @ rv3d.view_rotation      # the view tumbles again
+
+
+@step
+def s_tumbled_again():
+    rv3d = space().region_3d
+    persp = cam("persp")
+    C["loc2"], C["rot2"] = persp.location.copy(), persp.rotation_euler.copy()
+    check(f"the tumble moves persp ({(eye(rv3d) - persp.location).length:.5f})",
+          (eye(rv3d) - persp.location).length < 1e-4 and abs(persp.location.x - C["x1"]) > 1e-3)
+    area, region = view3d()
+    with bpy.context.temp_override(area=area, region=region):
+        bpy.ops.ed.undo()
+
+
+def _rot_same(a, b):
+    return max(abs(x - y) for x, y in zip(a, b)) < 1e-5
+
+
+@step
+def s_channel_undone():
+    rv3d = space().region_3d
+    persp = cam("persp")
+    loc = persp.location
+    check(f"Undo takes back only translate X (x {loc.x:.4f}, want {C['x0']:.4f}; y z {loc.y:.4f} {loc.z:.4f}, "
+          f"want {C['loc2'].y:.4f} {C['loc2'].z:.4f})",
+          abs(loc.x - C["x0"]) < 1e-4 and abs(loc.y - C["loc2"].y) < 1e-4 and abs(loc.z - C["loc2"].z) < 1e-4)
+    check(f"the tumble's rotation stays ({tuple(persp.rotation_euler)})", _rot_same(persp.rotation_euler, C["rot2"]))
+    check(f"the view shows persp ({(eye(rv3d) - loc).length:.5f})", (eye(rv3d) - loc).length < 1e-4)
+    area, region = view3d()
+    with bpy.context.temp_override(area=area, region=region):
+        bpy.ops.ed.redo()
+
+
+@step
+def s_channel_redone():
+    rv3d = space().region_3d
+    persp = cam("persp")
+    loc = persp.location
+    check(f"Redo brings back only translate X (x {loc.x:.4f}, want {C['x1']:.4f})",
+          abs(loc.x - C["x1"]) < 1e-4 and abs(loc.y - C["loc2"].y) < 1e-4 and abs(loc.z - C["loc2"].z) < 1e-4
+          and _rot_same(persp.rotation_euler, C["rot2"]))
+    check(f"the view shows persp ({(eye(rv3d) - loc).length:.5f})", (eye(rv3d) - loc).length < 1e-4)
+    top = cam("top")
+    top.location.x += 1.5          # top's place, while no view shows it
+    C["top_loc"] = top.location.copy()
+
+
+@step
+def s_top_moved():
     # the view turns to top (orthographic, looking down)
+    rv3d = space().region_3d
     rv3d.view_perspective = 'ORTHO'
     rv3d.view_rotation = Quaternion()
-    C["dist0"] = rv3d.view_distance
 
 
 @step
 def s_top_view():
     top = cam("top")
-    C["top_loc"] = top.location.copy()
-    check(f"turning the view to top leaves top's place alone ({tuple(round(v, 2) for v in top.location)})",
-          abs(space().region_3d.view_distance - C["dist0"]) < 1e-6)
+    s = space()
+    rv3d = s.region_3d
+    want = top.data.ortho_scale * s.lens / 72.0
+    check(f"turning the view to top shows top: its place ({rv3d.view_location.x:.4f} {rv3d.view_location.y:.4f}, "
+          f"top {top.location.x:.4f} {top.location.y:.4f}) and width (distance {rv3d.view_distance:.4f}, "
+          f"want {want:.4f})",
+          abs(rv3d.view_location.x - top.location.x) < 1e-4 and abs(rv3d.view_location.y - top.location.y) < 1e-4
+          and abs(rv3d.view_distance - want) < 1e-5)
+    check(f"top stays where it was ({tuple(round(v, 3) for v in top.location)})",
+          (top.location - C["top_loc"]).length < 1e-5)
     top.data.ortho_scale = 50.0 * mod("operators.units").maya_unit(bpy.context.scene)
 
 

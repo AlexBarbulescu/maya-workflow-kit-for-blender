@@ -213,6 +213,18 @@ def s_redone():
 def s_bound():
     js = mod(".operators.joint_selection")
     check(f"bound: the skeleton is skinned (joint mode {js.joint_mode(rig())})", js.joint_mode(rig()) == 'POSE')
+    # the Move manipulator of the bound pair covers the small chain, and a click on a handle selects nothing under
+    # it (#591): a click on empty space first clears the selection and the manipulator
+    x, y = at(0.92, 0.12)
+    ev('MOUSEMOVE', 'NOTHING', x=x, y=y)
+    ev('LEFTMOUSE', 'PRESS', x=x, y=y)
+    ev('LEFTMOUSE', 'RELEASE', x=x, y=y)
+
+
+@step
+def s_bound_click():
+    check(f"a click on empty space clears the selection ({[o.name for o in bpy.context.selected_objects]})",
+          not bpy.context.selected_objects)
     j2 = C["names"][1]
     x, y = screen_of(heads()[j2])
     ev('MOUSEMOVE', 'NOTHING', x=x, y=y)

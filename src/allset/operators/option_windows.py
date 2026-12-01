@@ -287,11 +287,23 @@ def store(key, values):
 
 
 def values_of(window, holder):
+    """The kept option values of ``holder`` (a window's fields as shown; ``shown_factor`` fields turned back)."""
     out = {}
     for f in window.fields:
         val = getattr(holder, f.name)
         out[f.name] = tuple(val) if f.kind.startswith("vec") or f.kind == 'angle3' else val
+        factor = getattr(f, "shown_factor", None)
+        if factor is not None:
+            out[f.name] = out[f.name] / factor()
     return out
+
+
+def shown(window, name, value):
+    """A kept option value as the window shows it: a field with ``shown_factor`` (Grid Options lengths, kept in cm)
+    is shown times that factor (in the scene's linear unit); every other value as is."""
+    f = next((f for f in window.fields if f.name == name), None)
+    factor = getattr(f, "shown_factor", None) if f is not None else None
+    return value * factor() if factor is not None else value
 
 
 def run(window, context, values):
@@ -367,7 +379,7 @@ def _reset_update(window):
     def update(self, context):
         if self.reset_now:
             for f in window.fields:
-                setattr(self, f.name, f.default)
+                setattr(self, f.name, shown(window, f.name, f.default))
             store(window.key, None)
             self.reset_now = False
     return update
@@ -390,7 +402,7 @@ def _make(window):
         for name, val in {**stored, **(_pref_values(window, prefs, stored) if prefs else {})}.items():
             if name in ann:
                 try:
-                    setattr(self, name, val)
+                    setattr(self, name, shown(window, name, val))
                 except (TypeError, ValueError):
                     pass
         from .. import preferences

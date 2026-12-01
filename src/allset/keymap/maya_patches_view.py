@@ -205,3 +205,21 @@ def patch_emulated_tumble(kd):
     for km in EMULATED_TUMBLE_KEYMAPS:
         _add(kd, km, "allset.emulated_tumble", make_event("MIDDLEMOUSE"), first=True,
              shadows=("Image Paint", "Object Mode", "Pose", "Mesh") if km == "3D View" else (km, "3D View"))
+
+
+# --- Alt navigation in front of the select tools (#399) ------------------------------------------------------
+# Maya's Alt+LMB / MMB / RMB navigate with every tool. The active tool's keymap runs before "3D View", so an Alt+mouse
+# press item another add-on or the user put there won under that tool only. ``allset.tool_nav`` goes first in the
+# select tools' keymaps and runs the kit's "3D View" navigation for the press (PASS_THROUGH when that isn't it).
+TOOL_NAV_KEYMAPS = tuple(f"3D View Tool: {tool}{fallback}" for tool in ("Tweak", "Select Box", "Select Lasso",
+                                                                        "Select Circle")
+                         for fallback in ("", " (fallback)"))
+
+
+def patch_tool_nav(kd):
+    names = set(kd.keymap_names())
+    for km in TOOL_NAV_KEYMAPS:
+        if km not in names:
+            continue
+        for button in ("LEFTMOUSE", "MIDDLEMOUSE", "RIGHTMOUSE"):
+            _add(kd, km, "allset.tool_nav", make_event(button, alt=True), first=True, shadows=(km,))

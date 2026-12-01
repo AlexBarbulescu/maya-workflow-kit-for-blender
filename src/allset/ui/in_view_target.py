@@ -184,6 +184,8 @@ def cap_frame(ob, rec):
     if is_creation(rec):
         corners = [ob.matrix_world @ Vector(c) for c in ob.bound_box]
         return sum(corners, Vector()) / len(corners), Vector((0.0, 0.0, 1.0)), 1.0
+    if getattr(rec.spec, "frame", None) is not None:
+        return rec.spec.frame(ob, rec)
     if ob.mode == 'EDIT':
         bm = bmesh.from_edit_mesh(ob.data)
         bm.verts.ensure_lookup_table()

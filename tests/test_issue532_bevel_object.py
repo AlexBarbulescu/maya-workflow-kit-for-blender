@@ -6,6 +6,7 @@
   (1, 1, 6) gets the same width on every edge instead of ends six times wider; off: on the object-space mesh.
 """
 
+import math
 from importlib import import_module
 
 import bmesh
@@ -123,7 +124,11 @@ def test_segments_keep_a_round_profile_in_the_world():
     ob, side = _cube()
     assert bpy.ops.allset.bevel(segments=3) == {'FINISHED'}
     insets = _insets(ob, side)
-    assert len(insets[0]) == 4 and all(len(i) == 4 for i in insets), insets
+    # the profile's points (equal angle steps of a quarter circle); the corner patches' inner points come on top
+    w = insets[0][-1]
+    for want in (0.0, w * (1 - math.cos(math.radians(30))), w * 0.5, w):
+        assert any(abs(want - d) < TOL for d in insets[0]), (want, insets)
+    assert all(len(i) == len(insets[0]) for i in insets), insets
     for a in (1, 2):
         assert all(abs(p - q) < TOL for p, q in zip(insets[0], insets[a])), insets
 

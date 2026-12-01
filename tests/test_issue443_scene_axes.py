@@ -145,10 +145,10 @@ def test_mirror_planes_are_scene_planes():
         parent = joints.add_joint(ob, p, parent, up=Vector((0, 0, 1)), length=0.5)
     bpy.ops.object.mode_set(mode='OBJECT')
     new = joints.mirror(ob, ["joint1"], "XY")
-    head = ob.data.bones[new[0]].head_local
+    head = ob.matrix_world @ ob.data.bones[new[0]].head_local     # world: the skeleton's origin is on joint1
     assert (head - Vector((1.0, 2.0, -3.0))).length < 1e-5, tuple(head)
     new = joints.mirror(ob, ["joint1"])                       # default XZ
-    head = ob.data.bones[new[0]].head_local
+    head = ob.matrix_world @ ob.data.bones[new[0]].head_local
     assert (head - Vector((1.0, -2.0, 3.0))).length < 1e-5, tuple(head)
 
 

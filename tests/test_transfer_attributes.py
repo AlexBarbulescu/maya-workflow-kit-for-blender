@@ -1,5 +1,5 @@
 """Mesh > Transfer Attributes (#554), like Maya: the last selected mesh takes vertex normals / positions / UV sets /
-color sets from the other selected mesh, live. Start values: Vertex position Off, Vertex normal Off, UV Sets All,
+color sets from the other selected meshes, live. Start values: Vertex position Off, Vertex normal Off, UV Sets All,
 Color Sets All, World, Closest to point. With Vertex normal On a hard-edged cube takes the smooth normals of a sphere
 around it: one normal per vertex, the sphere's normal at the closest point."""
 
@@ -43,12 +43,13 @@ def test_start_values_transfer_uvs_and_colors_not_normals():
     src, dst = _scene()
     assert bpy.ops.allset.transfer_attributes() == {'FINISHED'}
     mods = [m for m in dst.modifiers]
-    assert len(mods) == 1 and mods[0].type == 'DATA_TRANSFER', [m.type for m in mods]
-    dt = mods[0]
-    assert dt.object is src and dt.use_object_transform
-    assert set(dt.data_types_loops) == {'UV', 'COLOR_CORNER'}, dt.data_types_loops
-    assert dt.loop_mapping == 'POLYINTERP_NEAREST'
-    assert dt.layers_uv_select_src == 'ALL'
+    assert [m.type for m in mods] == ['NODES'], [m.type for m in mods]
+    hidden = dst["allset_transfer_source"]
+    assert hidden is not src and hidden.name.endswith("_transferSource")
+    assert hidden.name not in bpy.context.scene.objects        # not in the scene, kept by the target
+    assert dst.data.uv_layers.keys() == src.data.uv_layers.keys()
+    me = dst.evaluated_get(bpy.context.evaluated_depsgraph_get()).data
+    assert any(abs(d.uv.x - 0.5) > 1e-3 for d in me.uv_layers.active.data)   # the sphere's UVs
     assert not src.modifiers
     # the selection stays as it was
     assert src.select_get() and dst.select_get() and bpy.context.view_layer.objects.active is dst
@@ -96,3 +97,210 @@ def test_one_mesh_selected_is_refused():
     else:
         raise AssertionError("ran with one mesh")
     assert not dst.modifiers
+
+
+def _select(sources, target):
+    for ob in bpy.context.scene.objects:
+        ob.select_set(False)
+    for ob in (*sources, target):
+        ob.select_set(True)
+    bpy.context.view_layer.objects.active = target
+
+
+def _ev(ob):
+    bpy.context.view_layer.update()
+    return ob.evaluated_get(bpy.context.evaluated_depsgraph_get())
+
+
+def _world_points(ob):
+    ev = _ev(ob)
+    return [ev.matrix_world @ v.co for v in ev.data.vertices]
+
+
+def _clear():
+    for ob in list(bpy.data.objects):
+        bpy.data.objects.remove(ob)
+
+
+def _sphere(name, x):
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=24, ring_count=12, radius=1.0, location=(x, 0, 0))
+    ob = bpy.context.active_object
+    ob.name = name
+    return ob
+
+
+def _grid(name, size=1.0, x=0.0, cuts=4):
+    bpy.ops.mesh.primitive_grid_add(x_subdivisions=cuts, y_subdivisions=cuts, size=size, location=(x, 0, 0))
+    ob = bpy.context.active_object
+    ob.name = name
+    return ob
+
+
+def test_two_sources_each_point_takes_the_closest():
+    _clear()
+    a, b = _sphere("a", -2.0), _sphere("b", 2.0)
+    bpy.ops.mesh.primitive_grid_add(x_subdivisions=12, y_subdivisions=2, size=1.0)
+    dst = bpy.context.active_object
+    dst.scale = (6.0, 1.0, 1.0)
+    _select([a, b], dst)
+    assert bpy.ops.allset.transfer_attributes(positions='ON', uv_sets='OFF', color_sets='OFF') == {'FINISHED'}
+    assert [m.type for m in dst.modifiers] == ['NODES']
+    for p in _world_points(dst):
+        centre = Vector((-2.0 if p.x < 0 else 2.0, 0, 0))
+        assert abs((p - centre).length - 1.0) < 0.02, p
+
+
+def test_mirroring_reads_the_other_side():
+    _clear()
+    src = _sphere("src", 2.0)
+    dst = _grid("dst", 1.0, 0.0)
+    for v in dst.data.vertices:         # the target's own YZ plane is the mirror: keep its origin at x = 0
+        v.co.x -= 2.0
+    _select([src], dst)
+    assert bpy.ops.allset.transfer_attributes(positions='ON', uv_sets='OFF', color_sets='OFF',
+                                              mirroring='X') == {'FINISHED'}
+    for p in _world_points(dst):     # onto the sphere mirrored to x = -2
+        assert abs((p - Vector((-2.0, 0, 0))).length - 1.0) < 0.02, p
+
+
+def test_mirroring_uses_the_target_axes():
+    """World: the mirror plane is the target's own YZ plane; Local: both objects' own coordinates."""
+    _clear()
+    src = _sphere("src", 0.0)
+    src.location.x = 4.0
+    dst = _grid("dst", 1.0, 0.0)
+    dst.location.x = 3.0                # across the target's plane (x = 3) the sphere sits at x = 2
+    _select([src], dst)
+    bpy.ops.allset.transfer_attributes(positions='ON', uv_sets='OFF', color_sets='OFF', mirroring='X')
+    for p in _world_points(dst):
+        assert abs((p - Vector((2.0, 0, 0))).length - 1.0) < 0.02, p
+    _clear()
+    src = _sphere("src", 0.0)
+    src.location = (5.0, 0.0, 0.0)
+    dst = _grid("dst", 1.0, 0.0)
+    dst.location = (0.0, 7.0, 0.0)
+    _select([src], dst)
+    bpy.ops.allset.transfer_attributes(positions='ON', uv_sets='OFF', color_sets='OFF', sample_space='LOCAL')
+    for v in _ev(dst).data.vertices:    # in its own coordinates the target sits on the sphere
+        assert abs(v.co.length - 1.0) < 0.02, v.co
+
+
+def test_flip_uvs():
+    _clear()
+    src = _grid("src", 2.0, 0.0)
+    dst = _grid("dst", 2.0, 0.0)
+    dst.location.z = 0.01
+    uvs = {}
+    for flip in ('OFF', 'U', 'V'):
+        dst.modifiers.clear()
+        _select([src], dst)
+        assert bpy.ops.allset.transfer_attributes(uv_sets='ALL', color_sets='OFF', flip_uvs=flip) == {'FINISHED'}
+        me = _ev(dst).data
+        uvs[flip] = [tuple(d.uv) for d in me.uv_layers.active.data]
+    for (u, v), (fu, fv), (gu, gv) in zip(uvs['OFF'], uvs['U'], uvs['V']):
+        assert abs(fu - (1 - u)) < 1e-4 and abs(fv - v) < 1e-4, (u, v, fu, fv)
+        assert abs(gu - u) < 1e-4 and abs(gv - (1 - v)) < 1e-4, (u, v, gu, gv)
+
+
+def _two_color_grid(name):
+    ob = _grid(name, 2.0, 0.0, cuts=3)
+    me = ob.data
+    attr = me.color_attributes.new("Col", 'FLOAT_COLOR', 'CORNER')
+    me.color_attributes.active_color = attr
+    for p in me.polygons:
+        red = p.center.x < -0.3
+        for li in p.loop_indices:
+            attr.data[li].color = (1.0, 0.0, 0.0, 1.0) if red else (0.0, 0.0, 1.0, 1.0)
+    return ob
+
+
+def test_color_borders_preserve_and_ignore():
+    for borders in ('PRESERVE', 'IGNORE'):
+        _clear()
+        src = _two_color_grid("src")
+        dst = _grid("dst", 2.0, 0.0, cuts=3)
+        dst.location.z = 0.01
+        _select([src], dst)
+        assert bpy.ops.allset.transfer_attributes(uv_sets='OFF', color_sets='ALL',
+                                                  color_borders=borders) == {'FINISHED'}
+        me = _ev(dst).data
+        col = me.color_attributes["Col"]
+        per = {}
+        for loop in me.loops:
+            per.setdefault(loop.vertex_index, set()).add(tuple(round(x, 3) for x in col.data[loop.index].color))
+        split = [v for v, cs in per.items() if len(cs) > 1]
+        if borders == 'PRESERVE':
+            assert split, per           # the red | blue border stays a hard border
+        else:
+            assert not split, per       # one color per point
+
+
+def test_component_reads_through_uvs():
+    _clear()
+    src = _grid("src", 1.0, 0.0)
+    for v in src.data.vertices:
+        v.co.z = v.co.x                 # a slope
+    for d in src.data.uv_layers.active.data:
+        d.uv.x = 1.0 - d.uv.x           # UVs mirrored in U
+    dst = _grid("dst", 1.0, 0.0)
+    dst.location.y = 4.0
+    _select([src], dst)
+    assert bpy.ops.allset.transfer_attributes(positions='ON', uv_sets='OFF', color_sets='OFF',
+                                              sample_space='COMPONENT') == {'FINISHED'}
+    for v, rest in zip(_ev(dst).data.vertices, dst.data.vertices):   # the source point at the same UV
+        assert abs(v.co.x + rest.co.x) < 1e-4 and abs(v.co.z - v.co.x) < 1e-4, (v.co, rest.co)
+    src.data.uv_layers.remove(src.data.uv_layers[0])
+    dst.modifiers.clear()
+    _select([src], dst)
+    try:
+        bpy.ops.allset.transfer_attributes(positions='ON', sample_space='COMPONENT')
+    except RuntimeError as ex:
+        assert "has no UVs" in str(ex), ex
+    else:
+        raise AssertionError("Component ran without UVs")
+
+
+def test_topology_positions_by_number():
+    _clear()
+    src = _grid("src", 1.0, 0.0)
+    for v in src.data.vertices:
+        v.co.z = v.index * 0.01
+    src.location.x = 5.0
+    dst = _grid("dst", 1.0, 0.0)
+    _select([src], dst)
+    assert bpy.ops.allset.transfer_attributes(positions='ON', uv_sets='OFF', color_sets='OFF',
+                                              sample_space='TOPOLOGY') == {'FINISHED'}
+    me = _ev(dst).data
+    for v, s in zip(me.vertices, src.data.vertices):
+        assert (v.co - s.co).length < 1e-5, (v.index, v.co, s.co)
+    _clear()
+    src = _grid("src", 1.0, 0.0, cuts=3)
+    for v in src.data.vertices:
+        v.co.z = 1.0
+    dst = _grid("dst", 1.0, 0.0)
+    _select([src], dst)
+    bpy.ops.allset.transfer_attributes(positions='ON', uv_sets='OFF', color_sets='OFF', sample_space='TOPOLOGY')
+    assert all(abs(v.co.z) < 1e-6 for v in _ev(dst).data.vertices)   # a different point count: unchanged
+
+
+def test_bent_quads_split_along_the_shorter_diagonal():
+    _clear()
+    me = bpy.data.meshes.new("src")
+    me.from_pydata([(-0.9, -0.9, 0), (0.5, -0.5, 0), (-0.5, 0.5, 0), (0.9, 0.9, 0.3)], [], [(0, 1, 3, 2)])
+    src = bpy.data.objects.new("src", me)
+    bpy.context.collection.objects.link(src)
+    dst = _grid("dst", 0.2, 0.0, cuts=2)
+    dst.location.z = 0.2
+    _select([src], dst)
+    bpy.ops.allset.transfer_attributes(positions='ON', uv_sets='OFF', color_sets='OFF')
+    for p in _world_points(dst):        # split along the shorter 1-2 diagonal: flat half, then the 1-2-3 plane
+        assert abs(p.z - max(0.0, (p.x + p.y) / 6.0)) < 1e-4, p
+
+
+def test_hidden_source_goes_with_the_target():
+    src, dst = _scene()
+    bpy.ops.allset.transfer_attributes(positions='ON', uv_sets='OFF', color_sets='OFF')
+    name = dst["allset_transfer_source"].name
+    bpy.data.objects.remove(dst)
+    bpy.data.orphans_purge(do_recursive=True)     # what saving and opening the file again does
+    assert name not in bpy.data.objects

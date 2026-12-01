@@ -19,6 +19,7 @@ from . import uv_shell_preview  # UV shell pre-selection highlight
 from . import uv_hud  # UV Editor heads-up displays (Isolate Select / UV Position / UV Statistics)
 from . import uv_soft_overlay  # UV Editor soft select colours (#579)
 from . import uv_image_dim  # UV Editor > Image > Dim
+from . import object_normals  # normals drawn outside edit mode
 from . import hs_drag  # Hypershade swatch MMB drag
 from . import ghosting  # Maya ghosting (Visualize)
 from . import reference_editor  # Maya Reference Editor window
@@ -60,9 +61,7 @@ _modules = (window_places, status_icons, kit_icons, notices, input_line, cb_poin
             paint_weights, weight_numbers, manipulator, set_driven_key, modeling_toolkit, mesh_tools, mesh_tools_poly, mesh_tools_loop, in_view, uv_toolkit, uv_brush_tools, uv_display, uv_shell_preview, uv_hud, uv_image_dim, uv_manipulator, uv_soft_overlay, hypershade, hypershade_hands, hypershade_swatch, hypershade_connect, hs_drag, render_view, render_settings_panel, graph_editor, graph_units, graph_view, graph_keys_draw, graph_handles, editor_panels, editor_chrome, script_editor, reference_editor, marked_window, component_editor, shape_editor, connection_editor, hypergraph, hotkey_editor, maya_prefs, skin_tools, ipr_window,
             view_message, range_bar, tool_settings, maya_dock, soft_overlay, save_prompt, scene_carry, armature_mode_pulse, smart_extrude, trax_editor, shelf_editor,
             node_attributes, attribute_fields, option_editor, bridge_editor, history_rebind, viewport_settings,
-            playback_redraw, bookmark_manager)
-from . import object_normals_tnt  # noqa: E402  tnt: normals drawn in object mode
-_modules += (object_normals_tnt,)  # tnt: normals drawn in object mode
+            playback_redraw, bookmark_manager, object_normals)
 
 
 # Modules registered so far (#198 #199): a failed register takes these back and raises; unregister takes

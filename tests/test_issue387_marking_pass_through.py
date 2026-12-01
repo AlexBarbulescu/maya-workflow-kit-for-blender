@@ -1,5 +1,5 @@
 """#387: list rows that lie beyond a radial submenu item (Ctrl+RMB Convert Selection: To Shell under To Faces) can be
-reached. Like Maya, a radial item's submenu opens when the pointer rests on it (about 0.1 s) while the menu is shown,
+reached. Like Maya, a radial item's submenu opens when the pointer rests on it while the menu is shown,
 not as soon as a stroke passes it: a stroke that keeps moving goes over To Faces (or round it) to the list, a rest
 on To Faces (its box, or beyond the ring in its direction) opens its submenu where the pointer is; a click on it opens
 it at once. Engine only (no bpy UI). GUI: tests/gui/gui_issue387_marking_pass_through.py."""
@@ -67,15 +67,16 @@ def test_a_moving_stroke_passes_over_to_faces_to_the_list():
     assert res is not None and res[0] == "RUN" and res[1].label == "To Shell", res
 
 
-def test_a_quick_stroke_before_the_menu_shows_reaches_the_list():
-    """Released before the menu is drawn but not as soon as a mark (test_marking_quick_release_list)."""
+def test_a_quick_stroke_before_the_menu_shows_is_a_flick():
+    """Released before the menu is drawn: a flick down converts to faces and never runs a list row it ends on (#585);
+    the list is reached once the menu is drawn (the tests above)."""
     s = _session()
     shell = _row(s, "To Shell")
     t = _stroke(s, O, shell, 0.0, px=20.0, dt=0.016)
     assert len(s.stack) == 1 and _label(s) == "To Shell"
     assert P.mark_time <= t + 0.01 < P.show_delay, t
     res = s.release(*shell, t + 0.01)
-    assert res[0] == "RUN" and res[1].label == "To Shell", res
+    assert res[0] == "RUN" and res[1].label == "To Faces", res
 
 
 def test_a_stroke_round_the_side_of_to_faces():

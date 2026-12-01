@@ -43,6 +43,7 @@ from .. import update_summary
 from .. import compat
 from ..operators import uv_arrays, uv_tools
 from .. import i18n
+from . import uv_manipulator
 
 BORDER_PX = 3.0                        # shell / texture border width
 SHELL_RGB = (0.25, 0.75, 1.0)          # Toggle Shell Borders colour (the kit's choice)
@@ -115,6 +116,7 @@ _handle = []
 _drag = {}           # (object pointer, synced) -> (side array the loops were taken for, [(loop, next loop)], UV layer,
                      # BMesh)
 _drag_sel = {}       # (object pointer, synced) -> bool mask of the selected border sides, last drawn
+_drag_dots = {}      # (object pointer, synced) -> bool mask of the selected border side ends, last drawn
 FOLLOW_MODALS = ("TRANSFORM_OT", "UV_OT")    # they move UVs only: the loops stay
 
 
@@ -211,13 +213,7 @@ def selected_segments(ob, synced):
         out = pts[:0]
         _drag_sel.pop(key, None)
     else:
-        loops = _cache.get(("loops", key))
-        if loops is None:     # the BMesh loops (and edges) of the border sides; dropped with the lines on a mesh update
-            bm.faces.ensure_lookup_table()
-            faces = bm.faces
-            loops = [faces[f].loops[c] for f, c in _cache[("sides", key)].tolist()]
-            _cache[("loops", key)] = loops
-            _cache[("edges", key)] = [l.edge for l in loops]
+        loops = _side_loops(bm, key)
         if on_loops:
             sel = np.fromiter(map(compat.uv_edge_selected_reader(), loops), bool, len(loops))
         elif by_face:
@@ -232,6 +228,52 @@ def selected_segments(ob, synced):
     return out
 
 
+def _side_loops(bm, key):
+    """The BMesh loops (and edges) of the border sides; dropped with the lines on a mesh update."""
+    loops = _cache.get(("loops", key))
+    if loops is None:
+        bm.faces.ensure_lookup_table()
+        faces = bm.faces
+        loops = [faces[f].loops[c] for f, c in _cache[("sides", key)].tolist()]
+        _cache[("loops", key)] = loops
+        _cache[("edges", key)] = [l.edge for l in loops]
+    return loops
+
+
+def point_mode(ts):
+    """The UV Editor picks single UVs (UV vertex mode): the UV points are drawn over the thick borders."""
+    if ts.use_uv_select_sync:
+        return ts.mesh_select_mode[0]
+    return ts.uv_select_mode == 'VERTEX' and not compat.uv_island_mode(ts)
+
+
+def point_selection(ob, synced):
+    """Bool mask over the points of ``segments_of`` (both ends of each border side): the UV there is selected.
+    The UV Editor draws its UV points before the kit's border lines, so the points on a border are drawn again
+    over the lines (#594), in the theme's selected / unselected vertex colour."""
+    pts = segments_of(ob, synced)
+    key = (ob.as_pointer(), synced)
+    if not len(pts):
+        _drag_dots.pop(key, None)
+        return np.zeros(0, bool)
+    me = ob.data
+    sig = (me.total_vert_sel, me.total_edge_sel, me.total_face_sel)
+    if synced:
+        hit = _cache.get(("dots", key))
+        if hit is not None and hit[0] == sig:
+            _drag_dots[key] = hit[1]
+            return hit[1]
+    bm = bmesh.from_edit_mesh(me)
+    loops = _side_loops(bm, key)
+    if compat.uv_selection_on_loops(bm, synced):
+        read = compat.uv_vert_selected_reader()
+        sel = np.fromiter((read(m) for l in loops for m in (l, l.link_loop_next)), bool, 2 * len(loops))
+    else:
+        sel = np.fromiter((m.vert.select for l in loops for m in (l, l.link_loop_next)), bool, 2 * len(loops))
+    if synced:
+        _cache[("dots", key)] = (sig, sel)
+    _drag_dots[key] = sel
+    return sel
 
 
 def faces_of(ob, synced):
@@ -249,23 +291,29 @@ def faces_of(ob, synced):
     return tris
 
 
-def _draw_faces(context, p0, p1):
-    synced = context.scene.tool_settings.use_uv_select_sync
+def _face_sets(obs, synced):
+    """[(rgba, UV triangle points)] of the front-facing and flipped faces of ``obs``."""
+    out = []
+    for i, rgba in enumerate((FRONT_RGBA, FLIPPED_RGBA)):
+        pts = [t for t in (faces_of(ob, synced)[i] for ob in obs) if len(t)]
+        if pts:
+            out.append((rgba, np.concatenate(pts)))
+    return out
+
+
+def _draw_faces(sets, p0, p1):
     shader = gpu.shader.from_builtin('UNIFORM_COLOR')
     gpu.state.blend_set('ALPHA')
-    for i, rgba in enumerate((FRONT_RGBA, FLIPPED_RGBA)):
-        pts = [faces_of(ob, synced)[i] for ob in _edit_meshes(context)]
-        pts = [t for t in pts if len(t)]
-        if not pts:
-            continue
+    for rgba, pts in sets:
         shader.uniform_float("color", rgba)
-        batch_for_shader(shader, 'TRIS', {"pos": to_region(np.concatenate(pts), p0, p1).tolist()}).draw(shader)
+        batch_for_shader(shader, 'TRIS', {"pos": to_region(pts, p0, p1).tolist()}).draw(shader)
     gpu.state.blend_set('NONE')
 
 
 def _draw():
     context = bpy.context
     wm = context.window_manager
+    drawn = uv_manipulator.take_drawn(context.region)     # taken on every redraw, used only over the borders
     if not (wm.allset_uv_shell_borders or wm.allset_uv_texture_borders or wm.allset_uv_face_colors):
         return
     space = context.space_data
@@ -280,25 +328,18 @@ def _draw():
         p1 = v2d.view_to_region(1.0, 1.0, clip=False)
         if p0[0] == p1[0] or p0[1] == p1[1]:
             return
-        synced = context.scene.tool_settings.use_uv_select_sync
-        obs = _edit_meshes(context)
-        if uv_arrays.editing_now(wm):
-            # a UV drag runs: the mesh is not read (crash fix, operators/uv_arrays.py); the borders follow the drag
-            # from the loops kept before it, so they stay on screen (#571)
-            if not (wm.allset_uv_shell_borders or wm.allset_uv_texture_borders) or not _only_follow_modals(wm):
-                return
-            got = [g for g in (_drag_segments(ob, synced) for ob in obs) if g is not None]
-            pts = [g[0] for g in got if len(g[0])]
-            sel = [g[1] for g in got if len(g[1])]
-        else:
-            if wm.allset_uv_face_colors and space.uv_editor.show_faces:
-                _draw_faces(context, p0, p1)
-            if not (wm.allset_uv_shell_borders or wm.allset_uv_texture_borders):
-                return
-            pts = [p for p in (segments_of(ob, synced) for ob in obs) if len(p)]
-            sel = [p for p in (selected_segments(ob, synced) for ob in obs) if len(p)]
-            for ob in obs:
-                _keep_for_drag(ob, synced)
+        try:
+            got = _lines(context, wm, space)
+        except (ReferenceError, AttributeError, ValueError):
+            # something kept from an earlier redraw has gone (BMesh loops after an undo): read the mesh again now,
+            # so this redraw still draws the borders instead of leaving them out every other redraw (#584)
+            _forget()
+            got = _lines(context, wm, space)
+        if got is None:
+            return
+        faces, pts, sel, dots = got
+        if faces:
+            _draw_faces(faces, p0, p1)
         if not pts:
             return
         theme = context.preferences.themes[0].image_editor
@@ -316,9 +357,83 @@ def _draw():
                 shader.uniform_float("color", (*colour, 1.0))
                 batch_for_shader(shader, 'LINES', {"pos": to_region(np.concatenate(lines), p0, p1).tolist()}).draw(shader)
         gpu.state.blend_set('NONE')
+        # the UV Editor drew its UV points and the manipulator before this handler: draw them again over the
+        # border lines, so a selected UV on a border and the manipulator stay visible, like Maya (#594)
+        if dots:
+            _draw_points(dots, p0, p1, theme, scale)
+        uv_manipulator.draw_again(drawn)
     except (ReferenceError, AttributeError, ValueError):
-        _cache.clear()
-        _drag.clear()      # kept loops of a mesh that has gone (undo, edit mode left)
+        _forget()
+
+
+def _forget():
+    _cache.clear()
+    _drag.clear()      # kept loops of a mesh that has gone (undo, edit mode left)
+    uv_arrays.invalidate()
+
+
+def _lines(context, wm, space):
+    """What this redraw draws: (face triangle sets [(rgba, points)], border points, selected border points,
+    UV points drawn over the borders [(points, selected mask)]), or None when nothing is drawn. Everything is read
+    before anything is drawn."""
+    ts = context.scene.tool_settings
+    synced = ts.use_uv_select_sync
+    obs = _edit_meshes(context)
+    faces = []
+    dots = []
+    if uv_arrays.editing_now(wm):
+        # a UV drag runs: the mesh is not read (crash fix, operators/uv_arrays.py); the borders follow the drag
+        # from the loops kept before it, so they stay on screen (#571)
+        if not (wm.allset_uv_shell_borders or wm.allset_uv_texture_borders) or not _only_follow_modals(wm):
+            return None
+        got = [(ob, g) for ob, g in ((ob, _drag_segments(ob, synced)) for ob in obs) if g is not None]
+        pts = [g[0] for _ob, g in got if len(g[0])]
+        sel = [g[1] for _ob, g in got if len(g[1])]
+        if point_mode(ts):
+            for ob, g in got:
+                mask = _drag_dots.get((ob.as_pointer(), synced))
+                if mask is not None and len(mask) == len(g[0]):
+                    dots.append((g[0], mask))
+    else:
+        if wm.allset_uv_face_colors and space.uv_editor.show_faces:
+            faces = _face_sets(obs, synced)
+        if not (wm.allset_uv_shell_borders or wm.allset_uv_texture_borders):
+            return faces, [], [], []
+        pts = [p for p in (segments_of(ob, synced) for ob in obs) if len(p)]
+        sel = [p for p in (selected_segments(ob, synced) for ob in obs) if len(p)]
+        if point_mode(ts):
+            dots = [(segments_of(ob, synced), point_selection(ob, synced)) for ob in obs]
+            dots = [d for d in dots if len(d[0])]
+        for ob in obs:
+            _keep_for_drag(ob, synced)
+    return faces, pts, sel, dots
+
+
+DOT_SIDES = 12
+
+
+def dot_triangles(centres, radius):
+    """Triangle points (3 per triangle) of round dots of ``radius`` pixels at ``centres`` (N x 2 region pixels)."""
+    a = np.linspace(0.0, 2.0 * np.pi, DOT_SIDES + 1)
+    ring = np.stack((np.cos(a), np.sin(a)), axis=1) * radius
+    fan = np.stack((np.zeros((DOT_SIDES, 2)), ring[:-1], ring[1:]), axis=1).reshape(-1, 2)     # one dot at 0, 0
+    return (np.asarray(centres, np.float64)[:, None, :] + fan[None, :, :]).reshape(-1, 2)
+
+
+def _draw_points(dots, p0, p1, theme, scale):
+    """The UV points on the borders, drawn again over the border lines like the UV Editor's own: round, the theme's
+    vertex size; unselected first so a selected UV on top of an unselected one shows."""
+    shader = gpu.shader.from_builtin('UNIFORM_COLOR')
+    gpu.state.blend_set('ALPHA')
+    radius = (theme.vertex_size + 2) * scale / 2.0
+    pts = np.concatenate([d[0] for d in dots])
+    mask = np.concatenate([d[1] for d in dots])
+    for chosen, colour in ((pts[~mask], theme.vertex), (pts[mask], theme.vertex_select)):
+        if len(chosen):
+            shader.uniform_float("color", (*tuple(colour)[:3], 1.0))
+            tris = dot_triangles(to_region(chosen, p0, p1), radius)
+            batch_for_shader(shader, 'TRIS', {"pos": tris.tolist()}).draw(shader)
+    gpu.state.blend_set('NONE')
 
 
 @bpy.app.handlers.persistent
@@ -710,6 +825,7 @@ def _load_pre(*_args):
     _cache.clear()
     _drag.clear()
     _drag_sel.clear()
+    _drag_dots.clear()
     _shell_tool["on"] = False
     try:
         bpy.context.window_manager.allset_uv_isolate = False
@@ -765,6 +881,7 @@ def unregister():
     _cache.clear()
     _drag.clear()
     _drag_sel.clear()
+    _drag_dots.clear()
     uv_arrays.invalidate()
     _isolated.clear()
     _iso_sets.clear()

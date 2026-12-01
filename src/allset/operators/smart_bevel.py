@@ -158,7 +158,7 @@ def build(bm, params, unit, ob=None):
     old_keys = {_key(v.co) for v in bm.verts}
     made = bevel_maya.bevel_edges(
         bm, edges, offset_as_fraction=False, offset=w, segments=max(1, int(params.get("segments", 1))),
-        depth=max(-1.0, min(1.0, float(params.get("depth", 0.5)))), unit=unit, chamfer=True,
+        depth=max(-1.0, min(1.0, float(params.get("depth", 0.5)))), unit=unit, chamfer=True, corner_polygons=True,
         smoothing_angle=max(0.0, min(180.0, float(params.get("smoothing_angle", 30.0)))))
     if not made:
         return []

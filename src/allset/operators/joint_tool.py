@@ -10,7 +10,7 @@ import json
 import bpy
 from bpy.props import BoolProperty, EnumProperty, FloatProperty, StringProperty
 from bpy_extras import view3d_utils
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 from .. import results
 from . import joint_preview, naming, scene_axes, units
@@ -38,7 +38,7 @@ def click_point(region, rv3d, coord):
 
 
 def new_skeleton(context):
-    """``skeleton1``: an armature at the origin, selected, active, in edit mode."""
+    """``skeleton1``: an armature, selected, active, in edit mode (its origin goes on its first joint, add_joint)."""
     arm = bpy.data.armatures.new(SKELETON_BASE)
     ob = bpy.data.objects.new(SKELETON_BASE, arm)
     context.view_layer.active_layer_collection.collection.objects.link(ob)
@@ -58,6 +58,10 @@ def add_joint(ob, point, parent_name=None, up=Vector((0.0, 0.0, 1.0)), length=1.
     """Add a joint (edit bone) at world ``point`` under ``parent_name``; returns its name (the parent's
     name when the click repeats the parent's position). An end joint parent gets its tail moved here."""
     ebs = ob.data.edit_bones
+    if not len(ebs) and ob.matrix_world == Matrix.Identity(4):
+        # the first joint of a new skeleton: the skeleton's origin goes on it (Maya: the root joint is the skeleton's
+        # transform, so its manipulator and pivot sit there)
+        ob.matrix_world = Matrix.Translation(Vector(point))
     p = ob.matrix_world.inverted() @ Vector(point)
     parent = ebs.get(parent_name) if parent_name else None
     if parent is not None and (p - parent.head).length < 1e-6:

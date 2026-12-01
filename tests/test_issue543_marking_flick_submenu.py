@@ -38,8 +38,10 @@ def test_a_flick_converts_in_each_direction():
         assert path in str(res[1].action), (way, res[1].label, res[1].action)
 
 
-def test_a_flick_right_after_the_press_still_runs_nothing():
-    assert _flick(mm.CTRL_CONVERT, "W", held=0.05) == ("CANCEL", None, False)
+def test_a_jump_right_after_the_press_still_runs_nothing():
+    s = _session(mm.CTRL_CONVERT)
+    s.move(O[0] - 190, O[1], 100.03)
+    assert s.release(O[0] - 190, O[1], 100.05) == ("CANCEL", None, False)
 
 
 def test_a_mark_that_ends_on_the_item_runs_the_item_that_way():

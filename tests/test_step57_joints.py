@@ -48,9 +48,11 @@ def test_joint_tool_chain():
     ebs = ob.data.edit_bones
     assert ebs["joint2"].parent == ebs["joint1"] and ebs["joint3"].parent == ebs["joint2"]
     assert ebs["joint2"].use_connect and ebs["joint3"].use_connect
-    assert (ebs["joint1"].head - POINTS[0]).length < 1e-6 and (ebs["joint1"].tail - POINTS[1]).length < 1e-6
+    mw = ob.matrix_world                    # the skeleton's origin sits on joint1
+    assert (mw.translation - POINTS[0]).length < 1e-6
+    assert (mw @ ebs["joint1"].head - POINTS[0]).length < 1e-6 and (mw @ ebs["joint1"].tail - POINTS[1]).length < 1e-6
     # the end joint: half the last segment along it
-    assert (ebs["joint3"].tail - Vector((3.5, 0.0, 2.0))).length < 1e-6, tuple(ebs["joint3"].tail)
+    assert (mw @ ebs["joint3"].tail - Vector((3.5, 0.0, 2.0))).length < 1e-6, tuple(mw @ ebs["joint3"].tail)
     # a click on the last joint again adds nothing
     assert joints.add_joint(ob, POINTS[2], "joint3") == "joint3" and len(ebs) == 3
     joints.finish(bpy.context, ob, names)
@@ -115,11 +117,13 @@ def test_mirror_joints_yz():
         cb.set_bone_selected(pb, pb.name == "joint1")
     assert bpy.ops.allset.mirror_joints(plane="YZ") == {'FINISHED'}
     bones = ob.data.bones
+    mw = ob.matrix_world                    # world positions: the skeleton's origin sits on joint1
     assert len(bones) == 6 and {"joint4", "joint5", "joint6"} <= set(bones.keys()), bones.keys()
     for src, dst in (("joint1", "joint4"), ("joint2", "joint5"), ("joint3", "joint6")):
         a, b = bones[src], bones[dst]
-        assert (b.head_local - Vector((-a.head_local.x, a.head_local.y, a.head_local.z))).length < 1e-5, dst
-        assert (b.tail_local - Vector((-a.tail_local.x, a.tail_local.y, a.tail_local.z))).length < 1e-5, dst
+        ah, at, bh, bt = (mw @ a.head_local, mw @ a.tail_local, mw @ b.head_local, mw @ b.tail_local)
+        assert (bh - Vector((-ah.x, ah.y, ah.z))).length < 1e-5, dst
+        assert (bt - Vector((-at.x, at.y, at.z))).length < 1e-5, dst
         ra, rb = a.matrix_local.to_3x3(), b.matrix_local.to_3x3()
         r = Matrix.Diagonal((-1, 1, 1))
         assert abs(rb.determinant() - 1) < 1e-5

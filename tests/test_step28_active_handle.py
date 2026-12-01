@@ -46,6 +46,8 @@ def test_keymaps():
         first = items[0]
         assert (first.idname, first.type, first.value, first.shift) == \
             ("allset.manip_press", 'LEFTMOUSE', 'PRESS', False), name
+        # #591: a click on a handle selects nothing under it
+        assert any(k.idname == "allset.manip_click" and (k.type, k.value) == ('LEFTMOUSE', 'CLICK') for k in items), name
     for km, _idname, mode in patches.MMB_TOOLS:
         # the emulated Alt+LMB tumble (#242) leads every MMB list and passes through otherwise (Ctrl+MMB: #394, #430)
         mmb = [k for k in kc.keymaps[km].keymap_items if k.active and k.type == 'MIDDLEMOUSE' and not k.shift
@@ -55,6 +57,7 @@ def test_keymaps():
         assert [k.idname for k in mmb] == ["allset.cb_virtual_slider", *trail, "allset.manip_mmb"], (km, mmb)
         assert mmb[-1].properties.mode == mode
     assert "allset.manip_press" in patches.PASS_THROUGH_FIRST
+    assert "allset.manip_click" in patches.PASS_THROUGH_FIRST
 
 
 def test_mmb_without_selection_passes():

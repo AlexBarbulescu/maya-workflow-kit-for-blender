@@ -181,7 +181,7 @@ def draw(layout, context, ob):
     else:
         sections, layout_id = sections_for(ob, key)
         draw_sections(layout, context, ob, target, sections, layout_id or "data")
-        if isinstance(target, (bpy.types.ID, bpy.types.PoseBone)):
+        if isinstance(target, (bpy.types.ID, bpy.types.PoseBone)) and not (kind == "S" and target is ob):
             draw_extra(layout, target, layout_id or "data")
     from . import history_rebind
     history_rebind.draw_controls(layout, ob)
@@ -198,7 +198,8 @@ def draw_head(layout, context, ob, key, target, entry):
     head.label(text=f"{entry[2]}:")
     if kind in ("SG", "H", "CH"):
         head.label(text=entry[1])
-    elif kind == "M" and entry[1] != target.name:
+    elif (kind == "M" and entry[1] != target.name) or (kind == "S" and target is ob):
+        # (an image plane with no image yet: the shape's name, not the transform's field)
         head.label(text=entry[1])           # the Maya node name (polyBevel31); renaming keeps Blender's name
     else:
         head.prop(target, "name", text="")

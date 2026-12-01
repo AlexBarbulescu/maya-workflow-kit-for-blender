@@ -33,6 +33,7 @@ CENTER = 0.1            # half size of the centre square / box
 OPS = {'TRANSLATE': "transform.translate", 'ROTATE': "transform.rotate", 'RESIZE': "transform.resize"}
 AXES = {'U': (True, False, False), 'V': (False, True, False), 'UV': (False, False, False)}
 LAST = {}               # region pointer -> (x, y) region pixels of the centre last drawn (tests read it)
+DRAWN = {}              # region pointer -> [(shapes, colour, matrix)] of the handles drawn in this redraw
 
 
 # --- selection --------------------------------------------------------------------------------------------------
@@ -164,8 +165,11 @@ class ALLSET_GT_uv_handle(Gizmo):
         self.kit_length = float(LENGTH_PX)
 
     def draw(self, context):
-        for sh in getattr(self, "kit_shapes", ()):
+        shapes = getattr(self, "kit_shapes", ())
+        for sh in shapes:
             self.draw_custom_shape(sh)
+        colour = (*self.color_highlight, self.alpha_highlight) if self.is_highlight else (*self.color, self.alpha)
+        DRAWN.setdefault(context.region.as_pointer(), []).append((shapes, colour, self.matrix_world.copy()))
 
     def test_select(self, context, location):
         if getattr(self, "kit_kind", None) is None:
@@ -266,6 +270,23 @@ class ALLSET_GGT_uv_xform(GizmoGroup):
             gz.kit_center = (cx, cy)
             gz.kit_length = length
             gz.matrix_basis = m
+
+
+def take_drawn(region):
+    """The handles drawn in ``region`` in this redraw (then forgotten): the UV Editor draws its gizmos before the
+    POST_PIXEL draw handlers, so a handler that draws over them (the thick shell borders) draws them again (#594)."""
+    return DRAWN.pop(region.as_pointer(), ())
+
+
+def draw_again(drawn):
+    import gpu
+    for shapes, colour, matrix in drawn:
+        for batch, shader in shapes:
+            shader.bind()
+            shader.uniform_float("color", colour)
+            with gpu.matrix.push_pop():
+                gpu.matrix.multiply_matrix(matrix)
+                batch.draw(shader)
 
 
 def _uv_editor_edit(context):
@@ -454,6 +475,7 @@ def register():
 
 def unregister():
     _registered[0] = False
+    DRAWN.clear()
     if bpy.app.timers.is_registered(_ensure_timer):
         bpy.app.timers.unregister(_ensure_timer)
     unpatch_tools()

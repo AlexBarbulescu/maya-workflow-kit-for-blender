@@ -82,8 +82,8 @@ MESH = [
     S("Mesh Component Display", False,
       ("prop", "ob", "show_wire", "Wireframe on Shaded"),
       ("prop", "ob", "show_all_edges", "Display All Edges"),
-      ("prop", "view", "overlay.show_face_normals", "Display Normals (Face)"),
-      ("prop", "view", "overlay.show_vertex_normals", "Display Normals (Vertex)"),
+      ("prop", "ob", "allset_face_normals", "Display Normals (Face)"),
+      ("prop", "ob", "allset_vertex_normals", "Display Normals (Vertex)"),
       ("prop", "view", "overlay.normals_length", "Normal Size")),
     S("Mesh Controls", False, ("draw", "shading")),
     S("Smooth Mesh", False, ("draw", "smooth_mesh")),
@@ -122,7 +122,7 @@ CAMERA = [
       ("prop", "data", "show_passepartout", "Display Film Gate Mask"),
       ("prop", "data", "passepartout_alpha", "Gate Mask Opacity"),
       ("prop", "data", "allset_overscan", "Overscan"),
-      ("prop", "data", "display_size", "Locator Scale")),
+      ("prop", "data", "allset_locator_scale", "Locator Scale")),
     S("Orthographic Views", False,
       ("prop", "data", "type", "Projection"),
       ("prop", "data", "ortho_scale", "Orthographic Width")),
@@ -297,7 +297,8 @@ TYPE = [
 IMAGE_PLANE = [
     S("Image Plane Attributes", True,
       ("prop", "ob", "allset_image_plane_display", "Display Mode"),
-      ("prop", "data", "filepath", "Image Name"),
+      ("draw", "image_name"),                                       # #589: also before the first image
+      ("draw", "image_sequence"),                                   # #596: Use Image Sequence, Image Number, Frame Offset
       ("prop", "ob", "allset_alpha_gain", "Alpha Gain")),          # #436: see-through reference images
 ]
 

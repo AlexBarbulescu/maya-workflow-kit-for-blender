@@ -99,7 +99,7 @@ def test_point_mean_counts_each_uv_once():
             p = lp[uv].uv.copy()
             if not any(v is lp.vert and (q - p).length < 1e-6 for v, q in pts):
                 pts.append((lp.vert, p))
-    want = sum((q for _v, q in pts), Vector((0.0, 0.0))) / len(pts)
+    want = Vector((sum(q.x for _v, q in pts) / len(pts), sum(q.y for _v, q in pts) / len(pts)))   # summed in double
     got = uvt._point_mean(faces, uv)
     assert (got - want).length < 1e-9, (got, want)
     assert len(pts) > len(bm.verts)       # the cube's UV cross has several UVs on some vertices

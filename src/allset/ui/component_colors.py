@@ -192,6 +192,13 @@ def use_evaluated(modifiers):
                for md in modifiers if md.show_viewport and md.show_in_editmode)
 
 
+def cage_elsewhere(modifiers):
+    """True when Blender draws the edit components on a modified mesh the kit doesn't read: a modifier other than
+    the skin ones shows on the cage (the smooth preview's 3 draws them on the smooth surface, #588)."""
+    return (any(md.show_viewport and md.show_in_editmode and md.show_on_cage for md in modifiers)
+            and not use_evaluated(modifiers))
+
+
 def readable(n_verts, evaluated):
     """Whether the kit draws this mesh: the evaluated read is always fast, the BMesh read only up to BMESH_LIMIT."""
     return evaluated or n_verts <= BMESH_LIMIT
@@ -547,6 +554,9 @@ def state(ob, depsgraph, faces=True, uv=False, select_mode=None):
     keeps the points, edges, faces and the batch of every edge."""
     import bmesh
     key = (ob.as_pointer(), ob.data.as_pointer())
+    if cage_elsewhere(ob.modifiers):
+        _cache.pop(key, None)       # Blender's own drawing shows the components where the modifiers put them
+        return None
     st = _cache.get(key)
     if st is None or st.name != ob.name or st.me_name != ob.data.name:
         st = _cache[key] = _State(ob)

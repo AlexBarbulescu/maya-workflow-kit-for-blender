@@ -49,8 +49,8 @@ def test_flick_speed_does_not_matter():
             assert res is not None and res[0] == "RUN", (held, steps, res)
 
 
-def test_a_release_right_after_the_press_still_runs_nothing():
-    assert _flick(mm.CTRL_CONVERT, "W", 30, held=0.05) == ("CANCEL", None, False)
+def test_a_jump_released_right_after_the_press_still_runs_nothing():
+    assert _flick(mm.CTRL_CONVERT, "W", 30, held=0.05, steps=1) == ("CANCEL", None, False)
 
 
 def test_a_press_release_in_the_dead_zone_keeps_the_menu_up():

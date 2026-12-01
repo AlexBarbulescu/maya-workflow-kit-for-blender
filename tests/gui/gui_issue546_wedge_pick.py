@@ -232,6 +232,49 @@ def multi_case(name, edge_mid, hinge_axis, hinge_value, edge_first):
               and all(abs(getattr(v, hinge_axis) - hinge_value) < 1e-3 for v in top))
 
 
+def unpick_case(name, edge_mid):
+    """Face, F10, Shift+click an edge of it, Shift+click the same edge again: only the edge comes off (the face
+    stays selected, no picked edge), like Maya's toggle in edge mode."""
+    @step
+    def s_reset():
+        ob = bpy.data.objects["Cube"]
+        if ob.mode == 'EDIT':
+            area, region = view3d()
+            with bpy.context.temp_override(window=win(), area=area, region=region):
+                bpy.ops.object.mode_set(mode='OBJECT')
+        me = bpy.data.meshes.new("cube546u")
+        bm = bmesh.new()
+        bmesh.ops.create_cube(bm, size=2)
+        bm.to_mesh(me)
+        bm.free()
+        ob.data = me
+        tap('F11')
+
+    @step
+    def s_face():
+        click((0, 0, 1))
+
+    @step
+    def s_edge_mode():
+        tap('F10')
+
+    @step
+    def s_pick():
+        click(edge_mid, shift=True)
+
+    @step
+    def s_unpick():
+        C[name + "picked"] = state()
+        click(edge_mid, shift=True)
+
+    @step
+    def s_check():
+        after = state()
+        check(f"{name}: the second Shift+click takes only the edge off ({C[name + 'picked']} -> {after})",
+              C[name + "picked"][1] == 1 and C[name + "picked"][3] == "BMEdge"
+              and after[1] == 1 and after[3] == "NoneType")
+
+
 @step
 def s_setup():
     C["x"], C["y"] = setup()
@@ -252,5 +295,6 @@ multi_case("multi_edge_first_front", (0, -1, 1), "y", -1.0, True)
 multi_case("multi_edge_first_right", (1, 0, 1), "x", 1.0, True)
 multi_case("multi_face_first_front", (0, -1, 1), "y", -1.0, False)
 multi_case("multi_face_first_right", (1, 0, 1), "x", 1.0, False)
+unpick_case("unpick_front", (0, -1, 1))
 
 run()

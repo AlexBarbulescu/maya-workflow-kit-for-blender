@@ -25,18 +25,20 @@ def is_root_joint(node):
 
 def root_translate(pb):
     """Translate X / Y / Z of a root joint = its position (a root joint at (3, 2, 1) shows Translate
-    3 / 2 / 1): rest head + pose offset, armature space, in the kit's Z-up axes
-    like every object Translate (operators/joint_edit.joint_translate shows the same in Edit
-    mode). Blender keeps a pose bone's offset in the bone's rest axes."""
+    3 / 2 / 1): rest head + pose offset, through the skeleton object's own transform (its parent's space, where the
+    skeleton's origin sits on the root joint), in the kit's Z-up axes like every object Translate
+    (operators/joint_edit.joint_translate shows the same in Edit mode). Blender keeps a pose bone's offset in the
+    bone's rest axes."""
     b = pb.bone
-    return b.head_local + b.matrix_local.to_3x3().normalized() @ pb.location
+    return pb.id_data.matrix_basis @ (b.head_local + b.matrix_local.to_3x3().normalized() @ pb.location)
 
 
 def set_root_translate(pb, t):
     """Move root joint ``pb`` so ``root_translate`` reads ``t`` (Blender length)."""
     from mathutils import Vector
     b = pb.bone
-    pb.location = b.matrix_local.to_3x3().normalized().transposed() @ (Vector(t) - b.head_local)
+    local = pb.id_data.matrix_basis.inverted_safe() @ Vector(t)
+    pb.location = b.matrix_local.to_3x3().normalized().transposed() @ (local - b.head_local)
 
 
 def bone_selected(pb):

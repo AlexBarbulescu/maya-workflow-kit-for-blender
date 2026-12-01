@@ -173,7 +173,7 @@ ENTRIES = {
     "polyTexturePlacementPanel:SewUVs": _e("KIT", ("UV Editor", "allset.uv_sew", {}),
                                            note="솔기 지움 + 작은 셸을 엣지에 맞춰 옮김"),
     "polyTexturePlacementPanel:UnfoldUV": _e("KIT", ("UV Editor", "allset.uv_unfold", {}),
-                                             note="Blender Unwrap (Minimum Stretch), 셸 경계·자리 유지 (Unfold3D 아님)"),
+                                             note="Blender Unwrap (Conformal) + 3D 면 기준 이완, 셸 경계·자리 유지 (Unfold3D 아님)"),
     "polyTexturePlacementPanel:LayoutUV": _e("KIT", ("UV Editor", "allset.uv_layout", {}),
                                              note="Pack Islands, 셸 패딩 px / 맵 크기 (IC select_linked 제거)"),
     "SelectVertexFaceMask": _e("NO", note="Blender 에 vertex-face 컴포넌트 없음"),

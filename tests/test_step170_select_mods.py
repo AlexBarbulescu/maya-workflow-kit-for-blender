@@ -89,7 +89,7 @@ def _items(km_name, idname):
 def test_keymap_items_first_and_props():
     for km_name, editor, click, wanted in (
             ("Graph Editor", 'GRAPH', "graph.clickselect",
-             {(False, False): 'KEEP', (False, True): 'CTRL', (True, True): 'ADD'}),
+             {(False, False): 'KEEP', (False, True): 'CTRL', (True, False): 'SHIFT', (True, True): 'ADD'}),
             ("Dopesheet", 'DOPE', "action.clickselect", {(False, True): 'DESELECT', (True, True): 'ADD'})):
         items = _items(km_name, "allset.select_2d_click")
         got = {(bool(k.shift), bool(k.ctrl)): k.properties.rule for k in items
@@ -106,6 +106,30 @@ def test_keymap_items_first_and_props():
                      if k.idname.endswith("select_box") and k.shift and not k.ctrl and k.value == 'CLICK_DRAG']
         assert shift_box and all(k.properties.mode == 'SET' for k in shift_box), km_name
     assert {"allset.select_2d_click", "allset.select_2d_box"} <= set(maya_patches.PASS_THROUGH_FIRST)
+
+
+def test_graph_curve_line_click_rules():
+    # #593: a click on a curve line away from its keys picks the whole curve; a curve with any selected key counts as
+    # selected
+    x = F({("x", 0), ("x", 1)})
+    y = F({("y", 0), ("y", 1)})
+    x24 = F({("x", 1)})
+    seg = sel.segment_rule
+    assert seg('KEEP', F(), x) == x                           # plain: the curve's keys replace the selection
+    assert seg('KEEP', y, x) == x
+    assert seg('KEEP', x | y, x) == x | y                     # plain on a selected curve keeps everything
+    assert seg('KEEP', x24 | y, x) == x24 | y                 # ... a partly selected one too
+    assert seg('SHIFT', x, y) == x | y                        # Shift: add the curve ...
+    assert seg('SHIFT', x | y, x) == y                        # ... or drop it when all its keys were selected
+    assert seg('SHIFT', x24 | y, x) == x | y                  # a partly selected curve gets all its keys
+    assert seg('ADD', y, F({("z", 0)})) == y | F({("z", 0)})  # Ctrl+Shift adds an unselected curve
+    assert seg('ADD', x24 | y, x) == x24 | y                  # and leaves a selected one alone
+    assert seg('CTRL', y, x) == y and seg('CTRL', F(), x) == F()   # Ctrl: no change
+    # Blender's own click hit no key: deselect-others clicks left nothing, extend clicks changed nothing
+    assert sel.segment_missed('KEEP', y, F()) and not sel.segment_missed('KEEP', y, x24)
+    assert sel.segment_missed('CTRL', y, F())
+    assert sel.segment_missed('SHIFT', y, y) and not sel.segment_missed('SHIFT', y, y | x24)
+    assert sel.segment_missed('ADD', y, y)
 
 
 def test_outliner_click_is_maya_qt_rule():

@@ -9,6 +9,7 @@ runs each top-level ``test_*`` function in definition order and writes
 "skipped": reason}``.
 """
 
+import faulthandler
 import importlib.util
 import json
 import sys
@@ -20,6 +21,7 @@ import kit  # noqa: E402
 
 
 def main():
+    faulthandler.enable()     # a crash during the tests leaves the Python traceback in the log
     argv = sys.argv[sys.argv.index("--") + 1:]
     test_path, out_path = Path(argv[0]), Path(argv[1])
     results = []
@@ -47,6 +49,8 @@ def main():
         results.append({"name": "<setup>", "ok": False, "error": traceback.format_exc()})
 
     out_path.write_text(json.dumps(results, indent=1), encoding="utf-8")
+    # Blender's own shutdown raises access violations it handles itself, which the handler would report too
+    faulthandler.disable()
     if not all(r["ok"] for r in results):
         sys.exit(1)
 

@@ -108,6 +108,10 @@ MMB_TOOLS = (("3D View Tool: Move", "transform.translate", 'TRANSLATE'),
 
 def patch_active_handle(kd):
     for km in GIZMO_KEYMAPS:
+        # MMB on a handle makes it the active handle first; the tool's MMB drag below then runs along it (#581)
+        _add(kd, km, "allset.manip_mmb_pick", make_event("MIDDLEMOUSE", "PRESS"), first=True)
+        # a click that never became a drag stays on the handle (#591): no click-select of what lies under it
+        _add(kd, km, "allset.manip_click", make_event("LEFTMOUSE", "CLICK"), first=True)
         _add(kd, km, "allset.manip_press", make_event("LEFTMOUSE", "PRESS"), first=True)
     for km, idname, mode in MMB_TOOLS:
         items = kd.items(km)

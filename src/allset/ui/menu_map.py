@@ -781,8 +781,11 @@ MAP.update({
     # Soft/Hard Edges pair = Blender's Sharp edge overlay off / on; Custom Polygon Display = Blender's edit-mode
     # overlay popover (the item this menu used to be). The rest is greyed with a notice (ui/notices.py).
     "Display/Polygons/Backface Culling": ("prop", "view3d.shading.show_backface_culling", {}),
-    "Display/Polygons/Face Normals": ("prop", "view3d.overlay.show_face_normals", {}),
-    "Display/Polygons/Vertex Normals": ("prop", "view3d.overlay.show_vertex_normals", {}),
+    # Face / Vertex Normals are kept on each mesh and drawn by the kit in every mode (ui/object_normals.py); they act
+    # on every mesh, or on the selected ones with Limit to Selected (a check item kept between sessions)
+    "Display/Polygons/Face Normals": ("allset.poly_normals_display", {"kind": 'FACE'}),
+    "Display/Polygons/Vertex Normals": ("allset.poly_normals_display", {"kind": 'VERTEX'}),
+    "Display/Polygons/Limit to Selected": ("prop", "addon_prefs.poly_display_limit_selected", {}),
     "Display/Polygons/Normals Size...": "allset.normals_size",
     "Display/Polygons/Standard Edges": ("prop", "view3d.overlay.show_edge_sharp", {"value": False}),
     "Display/Polygons/Soft/Hard Edges": ("prop", "view3d.overlay.show_edge_sharp", {"value": True}),

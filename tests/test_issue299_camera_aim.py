@@ -12,6 +12,7 @@ from mathutils import Vector
 import kit
 
 menu_map = import_module(kit.MODULE + ".ui.menu_map")
+film_fit = import_module(kit.MODULE + ".operators.film_fit")
 
 
 def _clean():
@@ -150,3 +151,31 @@ def test_up_line_and_plain_cameras():
     bpy.context.scene.collection.objects.link(target)
     cam.constraints.new('TRACK_TO').target = target
     assert _segs() == []
+
+
+def _units(unit):
+    us = bpy.context.scene.unit_settings
+    us.system, us.length_unit, us.scale_length = 'METRIC', unit, 1.0
+
+
+def test_metre_scene_keeps_icon_and_up_in_cm():
+    # #590: in a metre scene the aim sits 5 m ahead and the locators are 1 m, but the camera icon and the up node's
+    # offset keep their centimetre sizes (icon about 2 cm, up node 2 cm above), like Maya; a centimetre scene the same
+    for unit, k in (('METERS', 1.0), ('CENTIMETERS', 0.01)):
+        _units(unit)
+        try:
+            obs = _make('CAMERA_AIM_UP')
+            cam, aim, up = obs["camera1"], obs["camera1_aim"], obs["camera1_up"]
+            assert abs(cam.data.display_size - 0.01) < 1e-6, (unit, cam.data.display_size)
+            assert (up.location - Vector((0.0, 0.0, 0.02))).length < 1e-6, (unit, tuple(up.location))
+            assert (aim.location - Vector((0.0, 5.0 * k, 0.0))).length < 1e-6, (unit, tuple(aim.location))
+            assert abs(aim.empty_display_size - k) < 1e-6 and abs(up.empty_display_size - k) < 1e-6
+            assert abs(cam.data.clip_start - 0.1 * k) < 1e-6 and abs(cam.data.clip_end - 10000.0 * k) < 1e-3
+            assert abs(cam.data.ortho_scale - 30.0 * k) < 1e-6, cam.data.ortho_scale
+            # the Channel Box / Attribute Editor Locator Scale reads 1 in both
+            assert abs(cam.data.allset_locator_scale - 1.0) < 1e-6, (unit, cam.data.allset_locator_scale)
+            assert abs(film_fit.channel_attr("maya:locatorScale").get(cam.data) - 1.0) < 1e-6
+            cam.data.allset_locator_scale = 3.0
+            assert abs(cam.data.display_size - 0.03) < 1e-6, (unit, cam.data.display_size)
+        finally:
+            _units('METERS')

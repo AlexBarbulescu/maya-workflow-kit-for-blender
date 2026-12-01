@@ -98,8 +98,12 @@ def test_record_keeps_the_manipulator_values():
     ob = _cube()
     _o, rec = ex.active(bpy.context)
     assert rec.params == ex.DEFAULTS and set(ex.MANIP_FIELDS) <= set(rec.params)
-    # In-View Editor / Channel Box rows stay Maya's five
-    assert rec.spec.fields == ex.FIELDS and rec.spec.manip == ex.MANIP_FIELDS
+    # In-View Editor rows = the five values; Channel Box rows = every handle value too, in Maya's order
+    spec_mod = import_module(kit.MODULE + ".operators.extrude_spec")
+    assert rec.spec.view_fields == ex.FIELDS and rec.spec.fields == spec_mod.ROWS
+    assert set(rec.spec.fields) == set(ex.FIELDS) | set(ex.MANIP_FIELDS) and not rec.spec.manip
+    assert rec.spec.fields[:3] == ("translate_x", "translate_y", "translate_z")
+    assert rec.spec.fields[-4:] == ("offset", "keep_faces_together", "divisions", "thickness")
     assert ex.set_params(bpy.context, local_scale_x=0.5) == {'FINISHED'}
     assert ex.set_params(bpy.context, local_translate_y=0.3) == {'FINISHED'}     # keeps the scale
     _o, rec = ex.active(bpy.context)
@@ -189,3 +193,19 @@ def test_registered_without_tooltips():
     assert bpy.ops.allset.extrude_drag.get_rna_type().properties["handle"].is_hidden
     # Blender would show the target operator's description over a gizmo (#98); 4.5 has Gizmo.use_tooltip
     assert "use_tooltip" in bpy.types.Gizmo.bl_rna.properties
+
+
+def test_channel_box_types_a_handle_value():
+    """A handle value typed in the Channel Box rebuilds the extrusion (Translate Y moves the cap)."""
+    ob = _cube()
+    cb = import_module(kit.MODULE + ".ui.channel_box")
+    _o, rec = ex.active(bpy.context)
+    before = {tuple(round(c, 4) for c in p) for p in _world(ob)}
+    key = cb.model_key(rec, "translate_y")
+    cb.set_selected_channels([key])
+    assert cb.apply_entry(key, '.5') == 1
+    _o, rec = ex.active(bpy.context)
+    assert abs(rec.params["translate_y"] - 0.5) < 1e-6, rec.params["translate_y"]
+    moved = [p for p in _world(ob) if tuple(round(c, 4) for c in p) not in before]
+    # the cap (y -0.5 / 0.5) moves 0.5 along Y, like the manipulator's world Y handle
+    assert len(moved) == 4 and sorted({round(p[1], 4) for p in moved}) == [0.0, 1.0], moved

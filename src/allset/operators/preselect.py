@@ -123,6 +123,16 @@ def near_handles(mouse, center, tips, center_half, reach):
     return bool((dist <= reach).any())
 
 
+def in_quad(mouse, quad):
+    """True when ``mouse`` lies inside the convex screen quad ``quad`` (four points in order, either winding)."""
+    signs = []
+    for (ax, ay), (bx, by) in zip(quad, quad[1:] + quad[:1]):
+        cross = (bx - ax) * (mouse[1] - ay) - (by - ay) * (mouse[0] - ax)
+        if abs(cross) > 1e-9:
+            signs.append(cross > 0.0)
+    return bool(signs) and (all(signs) or not any(signs))
+
+
 # --- per-object cache ---------------------------------------------------------------------------------
 
 def mesh_arrays(bm):
@@ -447,10 +457,20 @@ def _handles_block(context, region, rv3d, mouse, cs):
         if context.mode == 'OBJECT' and pivot_picking(context) and context.active_object is not None:
             from . import pivot
             frame = pivot.axes_for(context.active_object)
+        unit = length_px / px_per_world
         for i in range(3):
-            t = view3d_utils.location_3d_to_region_2d(region, rv3d, center + frame.col[i] * (length_px / px_per_world))
+            t = view3d_utils.location_3d_to_region_2d(region, rv3d, center + frame.col[i] * unit)
             if t is not None:
                 tips.append((t.x, t.y))
+        # #591: the plane handles (Move and Scale) off the axis lines, at their pick size
+        at, half_pick = manipulator.PLANE_AT, manipulator.PLANE_HALF * 1.4
+        for i, j in ((0, 1), (1, 2), (0, 2)):
+            u, v = frame.col[i] * unit, frame.col[j] * unit
+            quad = [view3d_utils.location_3d_to_region_2d(region, rv3d, center + u * (at + su * half_pick)
+                                                          + v * (at + sv * half_pick))
+                    for su, sv in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+            if all(q is not None for q in quad) and in_quad(mouse, [(q.x, q.y) for q in quad]):
+                return True
     half = length_px * manipulator.CENTER_HALF
     return near_handles(mouse, (c2.x, c2.y), tips, half, HANDLE_PX * scale)
 

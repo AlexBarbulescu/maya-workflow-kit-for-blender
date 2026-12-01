@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""tnt: Maya Mesh Display > Set to Face (polySetToFaceNormal) on vertex-faces, like Maya.
+"""Maya Mesh Display > Set to Face on vertex-faces, like Maya.
 
 Maya takes vertices or vertex-faces (a face selection = its vertex-faces) and gives each chosen vertex-face its face
-normal; -setUserNormal makes them user (locked) normals, else they are computed (the vertex-faces become unshared).
+normal; Set user normal makes them user (locked) normals, else they are computed (the vertex-faces become
+unshared).
 Vertices with no chosen vertex-face keep their normals.
 
 Blender keeps one normal per smooth fan, so a chosen corner is split from its neighbours with sharp edges (the two

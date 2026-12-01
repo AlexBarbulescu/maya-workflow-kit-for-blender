@@ -3,6 +3,7 @@ layout, and the frame time with a 100k-poly selected mesh grows < 20 % (wm.redra
 
 import os
 import sys
+import statistics
 import time
 from importlib import import_module
 
@@ -86,21 +87,27 @@ def s_wire_check():
     area3d().tag_redraw()
 
 
-@step
-def s_time_off():
-    C["off"] = frame_ms()
-    prefs().maya_selection_wire = True
-    area3d().tag_redraw()
+ROUNDS = 6      # off / on timed in turns (off on on off ...): the PC's own frame time drifts within a run
+
+
+def _timed(on):
+    prefs().maya_selection_wire = on
+    return frame_ms()
 
 
 @step
-def s_time_on():
+def s_time():
     g = bpy.context.view_layer.objects.active
-    C["on"] = frame_ms()
-    ratio = C["on"] / C["off"]
-    print("GUI frame ms", C["polys"], C["off"], C["on"], ratio)
-    check(f"{C['polys']} polys: frame {C['off']:.3f} -> {C['on']:.3f} ms with the selection wire "
-          f"(+{(ratio - 1) * 100:.1f} %, < 20 %)", g.select_get() and ratio < 1.2)
+    off, on = [], []
+    for i in range(ROUNDS):
+        first = i % 2 == 1         # alternate which one goes first, so a drift falls on both alike
+        for want in ((True, False) if first else (False, True)):
+            (on if want else off).append(_timed(want))
+    off_ms, on_ms = statistics.median(off), statistics.median(on)
+    ratio = on_ms / off_ms
+    print("GUI frame ms", C["polys"], [round(v, 3) for v in off], [round(v, 3) for v in on], ratio)
+    check(f"{C['polys']} polys: frame {off_ms:.3f} -> {on_ms:.3f} ms with the selection wire "
+          f"(median of {ROUNDS} turns each, +{(ratio - 1) * 100:.1f} %, < 20 %)", g.select_get() and ratio < 1.2)
     shot("gui_step47_100k.png")
 
 

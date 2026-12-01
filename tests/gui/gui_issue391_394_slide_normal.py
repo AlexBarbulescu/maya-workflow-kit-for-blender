@@ -1,6 +1,11 @@
 """#391 / #394 in a real UI, Move tool in mesh edit mode: Ctrl+Shift+drag on a manipulator handle slides the
 selected edge along the mesh (its vertices stay on the cube's edges), like Maya; Ctrl+middle-drag anywhere moves
-the selection along its normal (a top face straight up, a corner vertex along its own normal)."""
+the selection along its normal (a top face straight up, a corner vertex along its own normal). #552: with several
+vertices selected each one moves along its own normal by the same distance, so the selection grows like a scale
+(every vertex of the cube: each corner straight out from the centre). Edges or faces that share a vertex at an angle
+push it further, like Maya: the top and +X faces move their shared corners by the distance along both normals, two
+top edges meeting at a corner move it 3/4 of the sum of their normals."""
+import math
 import os
 import sys
 from importlib import import_module
@@ -187,7 +192,7 @@ def empty_spot():
     return Vector((r.x + r.width * 0.25, r.y + r.height * 0.3))
 
 
-drag('face', 'MIDDLEMOUSE', ('ctrl',), empty_spot, Vector((30, 60)), ('TRANSFORM_OT_shrink_fatten',))
+drag('face', 'MIDDLEMOUSE', ('ctrl',), empty_spot, Vector((30, 60)), ('ALLSET_OT_edge_normal_move',))
 
 
 @step
@@ -233,6 +238,62 @@ def s_edge_check():
           f"length {length:.4f})",
           len(moved) == 2 and all(d.length > 1e-3 and abs(d.normalized().dot(n)) > 0.999 for d in ds)
           and abs(length - 2.0) < 1e-4)
+    reset()
+    select('VERT', lambda v: True)
+
+
+drag('all', 'MIDDLEMOUSE', ('ctrl',), empty_spot, Vector((30, 60)), ('TRANSFORM_OT_shrink_fatten',))
+
+
+@step
+def s_all_check():
+    after = coords()
+    ds = [a - b for a, b in zip(after, C['before'])]
+    outs = [d.normalized().dot(b.normalized()) if d.length > 1e-6 else 0.0 for d, b in zip(ds, C['before'])]
+    check(f"#552: Ctrl+MMB with every vertex selected runs a move along normals ({C.get('all_running')})",
+          C.get('all_running'))
+    check(f"#552: each vertex moves along its own normal, all by the same distance, so the cube grows like a scale "
+          f"(lengths {sorted({round(d.length, 4) for d in ds})}, directions {min(outs):.4f})",
+          all(d.length > 1e-3 for d in ds) and max(d.length for d in ds) - min(d.length for d in ds) < 1e-4
+          and min(abs(o) for o in outs) > 0.999 and len({o > 0 for o in outs}) == 1)
+    reset()
+    select('FACE', lambda f: f.normal.z > 0.9 or f.normal.x > 0.9)
+
+
+drag('face2', 'MIDDLEMOUSE', ('ctrl',), empty_spot, Vector((30, 60)), ('ALLSET_OT_edge_normal_move',))
+
+
+@step
+def s_face2_check():
+    after = coords()
+    ds = {i: after[i] - C['before'][i] for i in range(len(after)) if (after[i] - C['before'][i]).length > 1e-6}
+    one = [d for i, d in ds.items() if not (C['before'][i].x > 0.9 and C['before'][i].z > 0.9)]
+    shared = [d for i, d in ds.items() if C['before'][i].x > 0.9 and C['before'][i].z > 0.9]
+    dist = one[0].length if one else 0.0
+    check(f"two faces at a right angle: a corner of one face moves the distance along its normal, a shared corner "
+          f"along both ({[tuple(round(c, 3) for c in d) for d in shared]}, distance {dist:.4f})",
+          len(ds) == 6 and len(shared) == 2 and dist > 1e-3 and all(abs(d.length - dist) < 1e-5 for d in one)
+          and all((d - Vector((dist, 0, dist))).length < 1e-5 for d in shared))
+    reset()
+    select('EDGE', lambda e: all(v.co.z > 0.9 for v in e.verts) and (all(v.co.x > 0.9 for v in e.verts)
+                                                                      or all(v.co.y > 0.9 for v in e.verts)))
+
+
+drag('edgeL', 'MIDDLEMOUSE', ('ctrl',), empty_spot, Vector((30, 60)), ('ALLSET_OT_edge_normal_move',))
+
+
+@step
+def s_edgeL_check():
+    after = coords()
+    ds = {i: after[i] - C['before'][i] for i in range(len(after)) if (after[i] - C['before'][i]).length > 1e-6}
+    corner = [d for i, d in ds.items() if C['before'][i].x > 0.9 and C['before'][i].y > 0.9]
+    ends = [d for i, d in ds.items() if not (C['before'][i].x > 0.9 and C['before'][i].y > 0.9)]
+    dist = ends[0].length if ends else 0.0
+    want = Vector((1, 1, 2)) * (0.75 * dist / math.sqrt(2))
+    check(f"two top edges meeting at a corner: the ends move the distance, the corner 3/4 of the two normals' sum "
+          f"({[tuple(round(c, 4) for c in d) for d in corner]}, want {tuple(round(c, 4) for c in want)})",
+          len(ds) == 3 and dist > 1e-3 and all(abs(d.length - dist) < 1e-5 for d in ends)
+          and len(corner) == 1 and (corner[0] - want).length < 1e-5)
     reset()
 
 

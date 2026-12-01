@@ -119,8 +119,14 @@ def test_window_run_changes_drawn_grid():
     assert grid.settings()["size"] == 12.0
 
 
+def _set_length_unit(unit):
+    us = bpy.context.scene.unit_settings
+    us.system, us.length_unit, us.scale_length = 'METRIC', unit, 1.0
+
+
 def test_operator_apply_and_reset():
     _reset()
+    _set_length_unit('CENTIMETERS')
     try:
         res = bpy.ops.allset.opt_grid_options('EXEC_DEFAULT', size=24.0, divisions=4,
                                               line_color=(0.5, 0.5, 0.5))
@@ -130,6 +136,29 @@ def test_operator_apply_and_reset():
         assert ow.saved("grid_options")["size"] == 24.0
     finally:
         _reset()
+        _set_length_unit('METERS')
+
+
+def test_lengths_kept_in_cm_shown_in_the_scene_unit():
+    """Like Maya: the grid keeps its size when the linear unit changes; the window's lengths read in the scene's unit
+    (a metre scene: 0.12 / 0.05), and what is typed there is kept in centimetres."""
+    w = _window()
+    _reset()
+    try:
+        _set_length_unit('METERS')
+        assert abs(ow.shown(w, "size", 12.0) - 0.12) < 1e-9 and abs(ow.shown(w, "spacing", 5.0) - 0.05) < 1e-9
+        assert ow.shown(w, "divisions", 5) == 5
+        res = bpy.ops.allset.opt_grid_options('EXEC_DEFAULT', size=0.3, spacing=0.1)    # typed in metres
+        assert res == {'FINISHED'}, res
+        s = grid.settings()
+        assert abs(s["size"] - 30.0) < 1e-4 and abs(s["spacing"] - 10.0) < 1e-4, s
+        _set_length_unit('MILLIMETERS')
+        assert abs(ow.shown(w, "size", grid.settings()["size"]) - 300.0) < 1e-3
+        _set_length_unit('CENTIMETERS')
+        assert abs(ow.shown(w, "size", 12.0) - 12.0) < 1e-9
+    finally:
+        _reset()
+        _set_length_unit('METERS')
 
 
 def test_plain_click_still_toggles_the_grid():

@@ -34,7 +34,8 @@ def test_image_plane_tab():
     assert layout_id == "image_plane", layout_id
     assert ("Image Plane Attributes", "allset_alpha_gain", "Alpha Gain") in rows, rows
     assert ("Image Plane Attributes", "allset_image_plane_display", "Display Mode") in rows, rows
-    assert ("Image Plane Attributes", "filepath", "Image Name") in rows, rows
+    sections, _id = ae_nodes.sections_for(ob, "S")
+    assert ("draw", "image_name") in [row for sec in sections for row in sec.rows], sections    # Image Name (#589)
     loc = bpy.data.objects.new("locator1", None)
     assert ae_nodes.node_type(loc) == "locator"       # a plain empty stays a locator
 

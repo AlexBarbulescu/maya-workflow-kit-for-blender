@@ -27,8 +27,18 @@ def _uv_at(face, vert, uv):
     return None
 
 
-def islands(bm, uv, faces=None, seams=False):
-    """Lists of faces that share UVs across their edges (Blender's islands; ``seams``: a seam also splits)."""
+def same_edge_uvs(la, lb, uv):
+    """The faces of loops ``la`` / ``lb`` (on one edge) have the same UVs at both of its ends: each loop starts at
+    one end of the edge and its next loop at the other."""
+    na, nb = la.link_loop_next, lb.link_loop_next
+    if lb.vert is la.vert:
+        return _same(la[uv].uv, lb[uv].uv) and _same(na[uv].uv, nb[uv].uv)
+    return _same(la[uv].uv, nb[uv].uv) and _same(na[uv].uv, lb[uv].uv)
+
+
+def islands(bm, uv, faces=None, seams=False, cuts=None):
+    """Lists of faces that share UVs across their edges (Blender's islands; ``seams``: a seam also splits).
+    ``cuts``: a set that gets the edges between two of the faces whose UVs there differ."""
     faces = list(bm.faces if faces is None else faces)
     index = {f: i for i, f in enumerate(faces)}
     parent = list(range(len(faces)))
@@ -42,13 +52,14 @@ def islands(bm, uv, faces=None, seams=False):
     for e in {e for f in faces for e in f.edges}:
         if seams and e.seam:
             continue
-        fs = [f for f in e.link_faces if f in index]
-        for i in range(1, len(fs)):
-            a, b = fs[0], fs[i]
-            if all(_same(_uv_at(a, v, uv), _uv_at(b, v, uv)) for v in e.verts):
-                ra, rb = find(index[a]), find(index[b])
+        ls = [l for l in e.link_loops if l.face in index]
+        for i in range(1, len(ls)):
+            if same_edge_uvs(ls[0], ls[i], uv):
+                ra, rb = find(index[ls[0].face]), find(index[ls[i].face])
                 if ra != rb:
                     parent[rb] = ra
+            elif cuts is not None and len(ls) == 2:
+                cuts.add(e)
     groups = {}
     for f, i in index.items():
         groups.setdefault(find(i), []).append(f)
@@ -90,9 +101,11 @@ def _picked_faces(bm, uv, synced):
     return {f for f in bm.faces if f.select and not f.hide and any(compat.uv_vert_selected(l, uv) for l in f.loops)}
 
 
-def target_islands(bm, uv, synced, fallback=True):
-    """Shells touched by the selection (faces, else any selected UV), or every shell (``fallback``)."""
-    every = islands(bm, uv, [f for f in bm.faces if not f.hide])
+def target_islands(bm, uv, synced, fallback=True, every=None):
+    """Shells touched by the selection (faces, else any selected UV), or every shell (``fallback``). ``every``: the
+    islands of the visible faces, when the caller has them already."""
+    if every is None:
+        every = islands(bm, uv, [f for f in bm.faces if not f.hide])
     picked = _picked_faces(bm, uv, synced)
     chosen = [isl for isl in every if picked & set(isl)]
     return chosen or (every if fallback else [])

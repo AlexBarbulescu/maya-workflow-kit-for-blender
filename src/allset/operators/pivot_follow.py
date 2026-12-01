@@ -29,7 +29,7 @@ from .. import update_summary
 SAMPLES = 64          # selected vertices compared (spread over the selection)
 EPS = 1e-6            # smallest offset that counts as a move
 SAME = 1e-5           # samples moved by the same vector within this
-MOVE_OPS = frozenset({"TRANSFORM_OT_translate", "ALLSET_OT_live_translate"})
+MOVE_OPS = frozenset({"TRANSFORM_OT_translate", "ALLSET_OT_live_translate", "ALLSET_OT_manip_move"})
 JOURNAL = 256         # followed moves kept for Undo (Blender's largest undo depth)
 _LATEST = object()    # update / pending: read the operators from the window manager
 

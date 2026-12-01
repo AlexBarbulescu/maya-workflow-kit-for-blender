@@ -20,7 +20,8 @@ BEAT = modal.BEAT
 
 def _flick(t0, t_release):
     s = engine.Session(MENU, O, t0, lambda text: 7.0 * len(text), None, None, B)
-    s.move(O[0] + 30, O[1], t_release - 0.01)
+    # one jump (a flick the pointer moves along runs whenever it is released)
+    s.move(O[0] + 60, O[1], t_release - 0.01)
     return s.release(O[0] + 60, O[1], t_release)
 
 

@@ -471,6 +471,20 @@ def active_holds():
     return {g: list(s["active"]) for g, s in _state.items()}
 
 
+def point_snap_only():
+    """True while V alone is held over snapping that was off: the kit's Move drag snaps to points itself then."""
+    st = _state.get('snap')
+    return st is not None and st["active"] == ["point"] and not st["saved"][0]
+
+
+def increment_snap_only():
+    """True while X and / or J alone are held over snapping that was off: the kit's Move drag runs Blender's grid /
+    increment snap in its own moves then."""
+    st = _state.get('snap')
+    return (st is not None and bool(st["active"]) and set(st["active"]) <= {"grid", "step"}
+            and not st["saved"][0])
+
+
 def step_state(ts, kind):
     """J state and the persistent increment setting from before a temporary hold."""
     state = _state.get('snap')

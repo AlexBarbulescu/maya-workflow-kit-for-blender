@@ -163,12 +163,9 @@ def test_evenly_squashed_shell_comes_back_undistorted_keeping_area_and_one_uv():
     assert _distortion(ob) < 1e-3, _distortion(ob)
     assert abs(_uv_area(ob) - area0) < 1e-5, (area0, _uv_area(ob))
     after = _uv_by_vert(ob)
-    bm, _uv = _bm(ob)
-    bm.faces.ensure_lookup_table()
-    first = bm.faces[0].loops[0].vert.index
-    assert (after[first] - before[first]).length < 1e-6, "one UV of the free shell (its first) stays in place"
-    assert sum((after[i] - before[i]).length < 1e-6 for i in before) == 1
-    border = [i for i in before if min(before[i]) < 1e-6 and i != first]
+    still = [i for i in before if (after[i] - before[i]).length < 1e-6]
+    assert len(still) == 1, ("one UV of the free shell stays in place", still)
+    border = [i for i in before if min(before[i]) < 1e-6 and i != still[0]]
     assert max((after[i] - before[i]).length for i in border) > 0.05, "the shell border moves too (not pinned)"
     assert _flipped(ob) == 0
 

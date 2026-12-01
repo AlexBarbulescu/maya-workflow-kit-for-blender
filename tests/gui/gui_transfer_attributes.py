@@ -1,6 +1,6 @@
 """In a real UI: a sphere and a hard-edged cube selected (cube last) -> Mesh > Transfer Attributes option box opens the
 Transfer Attributes Options window (screenshot); the menu item with Vertex normal On gives the cube the sphere's
-normals through a live Data Transfer modifier (#554)."""
+normals through a live Data Transfer modifier reading a hidden copy of the sphere (#554)."""
 
 import os
 import sys
@@ -72,7 +72,7 @@ def s_check():
         per_vertex.setdefault(loop.vertex_index, []).append(n.vector.copy())
     smooth = all(n.angle(ns[0]) < 1e-3 for ns in per_vertex.values() for n in ns)
     check(f"Transfer Attributes adds a live Data Transfer from the sphere ({C.get('run')}, {mods})",
-          mods == [('DATA_TRANSFER', C["src"])])
+          len(mods) == 1 and mods[0] == ('DATA_TRANSFER', C["cube"] + "_transferSource"))
     check("the cube takes one normal per vertex (smooth like the sphere)", smooth)
     if SHOTS:
         with bpy.context.temp_override(window=win()):

@@ -140,7 +140,7 @@ class _Selection:
         for ob in self.obs:
             if self.edit:
                 bm = bmesh.from_edit_mesh(ob.data)
-                bm.verts.index_update()  # tnt: indices may be dirty after editing topology
+                bm.verts.index_update()  # indices may be dirty after editing topology
                 bm.faces.index_update()
                 self.sel[ob.name] = ({v.index for v in bm.verts if v.select and not v.hide},
                                      {f.index for f in bm.faces if f.select and not f.hide})
@@ -261,7 +261,7 @@ class ALLSET_OT_average_normals(bpy.types.Operator):
     def execute(self, context):
         sel = _Selection(context)
         try:
-            from .normals_average_tnt import average_selection
+            from .normals_average import average_selection
             distance = self.distance * units.maya_unit(context.scene)
             done = average_selection(sel, distance, self.replacement)
         finally:
@@ -283,7 +283,7 @@ class ALLSET_OT_set_to_face_normal(bpy.types.Operator):
                               description="Lock the face normals (Maya -setUserNormal); off = hard edges, unlocked")
 
     def execute(self, context):
-        from .normals_set_to_face_tnt import set_to_face, target_corners  # tnt: Maya vertex-faces
+        from .normals_set_to_face import set_to_face, target_corners
         face_mode = context.mode != 'EDIT_MESH' or context.tool_settings.mesh_select_mode[2]
         sel = _Selection(context)
         done = 0

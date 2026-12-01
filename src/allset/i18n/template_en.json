@@ -3515,10 +3515,42 @@
    "Tear Off...": "Tear Off..."
   },
   "Panel menus/Panels/Layouts": {
-   "Four View": "Four View",
+   "Four Panes": "Four Panes",
    "Layouts": "Layouts",
+   "Next Arrangement": "Next Arrangement",
    "Panels": "Panels",
-   "Single Perspective View": "Single Perspective View"
+   "Previous Arrangement": "Previous Arrangement",
+   "Single Pane": "Single Pane",
+   "Three Panes Split Bottom": "Three Panes Split Bottom",
+   "Three Panes Split Left": "Three Panes Split Left",
+   "Three Panes Split Right": "Three Panes Split Right",
+   "Three Panes Split Top": "Three Panes Split Top",
+   "Two Panes Side by Side": "Two Panes Side by Side",
+   "Two Panes Stacked": "Two Panes Stacked"
+  },
+  "Panel menus/Panels/Saved Layouts": {
+   "Edit Layouts...": "Edit Layouts...",
+   "Four View": "Four View",
+   "Front/Persp": "Front/Persp",
+   "Hypershade/Outliner/Persp": "Hypershade/Outliner/Persp",
+   "Hypershade/Persp": "Hypershade/Persp",
+   "Hypershade/Render/Persp": "Hypershade/Render/Persp",
+   "Hypershade/Render/Persp Vertical": "Hypershade/Render/Persp Vertical",
+   "Panels": "Panels",
+   "Persp/Camera Sequencer": "Persp/Camera Sequencer",
+   "Persp/Graph": "Persp/Graph",
+   "Persp/Graph/Hypergraph": "Persp/Graph/Hypergraph",
+   "Persp/Graph/Outliner": "Persp/Graph/Outliner",
+   "Persp/Hypergraph": "Persp/Hypergraph",
+   "Persp/Relationship Editor": "Persp/Relationship Editor",
+   "Persp/Trax": "Persp/Trax",
+   "Persp/Trax/Outliner": "Persp/Trax/Outliner",
+   "Persp/UV Editor": "Persp/UV Editor",
+   "Saved Layouts": "Saved Layouts",
+   "Script Editor/Persp": "Script Editor/Persp",
+   "Single Perspective View": "Single Perspective View",
+   "Stereo Persp": "Stereo Persp",
+   "Stereo Persp/Outliner": "Stereo Persp/Outliner"
   },
   "Panel menus/Menu bar": {
    "Lighting": "Lighting",
@@ -5404,6 +5436,8 @@
    "Sound strips": "Sound strips",
    "Spline IK constraint": "Spline IK constraint",
    "Split Mesh with Projected Curve": "Split Mesh with Projected Curve",
+   "Stereo Persp": "Stereo Persp",
+   "Stereo Persp/Outliner": "Stereo Persp/Outliner",
    "Stereoscopy (Views)": "Stereoscopy (Views)",
    "Stored rotation": "Stored rotation",
    "Subdivision Surface modifier": "Subdivision Surface modifier",
@@ -6155,6 +6189,11 @@
    "Twist": "Twist",
    "polyExtrudeFace": "polyExtrudeFace"
   },
+  "Labels/operators/extrude_spec": {
+   "Local Rotate X": "Local Rotate X",
+   "Local Rotate Y": "Local Rotate Y",
+   "Local Rotate Z": "Local Rotate Z"
+  },
   "Labels/operators/file_io": {
    "Animation": "Animation",
    "Convert to / from a Maya scene: centimetres and Y up": "Convert to / from a Maya scene: centimetres and Y up",
@@ -6187,6 +6226,8 @@
    "Blender's own fit: the render's longer side matches Horizontal Film Aperture and Vertical Film Aperture isn't used (the film gate is drawn square)": "Blender's own fit: the render's longer side matches Horizontal Film Aperture and Vertical Film Aperture isn't used (the film gate is drawn square)",
    "Fit Resolution Gate": "Fit Resolution Gate",
    "How the resolution gate (the render) sits on the film gate (the film back), like Maya; Blender's Sensor Fit follows": "How the resolution gate (the render) sits on the film gate (the film back), like Maya; Blender's Sensor Fit follows",
+   "Locator Scale": "Locator Scale",
+   "Size of the camera icon, like Maya: 1 draws it about 2 cm long whatever the scene's linear unit (Blender's display size)": "Size of the camera icon, like Maya: 1 draws it about 2 cm long whatever the scene's linear unit (Blender's display size)",
    "The film gate fits inside the resolution gate (the render)": "The film gate fits inside the resolution gate (the render)",
    "The resolution gate (the render) fits inside the film gate: as wide as the film gate when the render is wider than the film back, else as tall. Cameras made with Create > Cameras start with it, like Maya": "The resolution gate (the render) fits inside the film gate: as wide as the film gate when the render is wider than the film back, else as tall. Cameras made with Create > Cameras start with it, like Maya",
    "The resolution gate (the render) is as tall as the film gate": "The resolution gate (the render) is as tall as the film gate",
@@ -6491,11 +6532,15 @@
    "Twist type": "Twist type"
   },
   "Labels/operators/image_plane": {
+   "Added to the frame to get the file number shown (Blender: the image user's Offset)": "Added to the frame to get the file number shown (Blender: the image user's Offset)",
    "Alpha Gain": "Alpha Gain",
    "Delete Image Plane": "Delete Image Plane",
    "Display Mode": "Display Mode",
    "Display Mode of the image plane, like the Image Plane button's right-click menu": "Display Mode of the image plane, like the Image Plane button's right-click menu",
+   "Frame Offset": "Frame Offset",
    "How opaque the image plane is drawn: lower it to see through the image, e.g. to trace over it (Blender: the image empty's Opacity)": "How opaque the image plane is drawn: lower it to see through the image, e.g. to trace over it (Blender: the image empty's Opacity)",
+   "Image Name": "Image Name",
+   "Image Number": "Image Number",
    "Image Plane": "Image Plane",
    "Image Plane Attributes": "Image Plane Attributes",
    "Image Plane Display Mode": "Image Plane Display Mode",
@@ -6504,7 +6549,10 @@
    "Import one more image, also when the camera has one": "Import one more image, also when the camera has one",
    "Movie": "Movie",
    "None": "None",
-   "RGBA": "RGBA"
+   "RGBA": "RGBA",
+   "Show the numbered file of the current frame (file number = frame + Frame Offset) instead of the Image Name file (Blender: the image's Source, Image Sequence)": "Show the numbered file of the current frame (file number = frame + Frame Offset) instead of the Image Name file (Blender: the image's Source, Image Sequence)",
+   "The frame whose file the image plane shows: the current frame while Use Image Sequence is on": "The frame whose file the image plane shows: the current frame while Use Image Sequence is on",
+   "Use Image Sequence": "Use Image Sequence"
   },
   "Labels/operators/interactive_create": {
    "Interactive Creation": "Interactive Creation",
@@ -6646,7 +6694,9 @@
    "Drag Active Handle Along Edges": "Drag Active Handle Along Edges",
    "Drag Along Closest Axis": "Drag Along Closest Axis",
    "Factor": "Factor",
+   "Manipulator Click": "Manipulator Click",
    "Manipulator Ctrl Handle": "Manipulator Ctrl Handle",
+   "Manipulator Middle Press": "Manipulator Middle Press",
    "Manipulator Option": "Manipulator Option",
    "Manipulator Press": "Manipulator Press",
    "Manipulator Release": "Manipulator Release",
@@ -6659,6 +6709,12 @@
    "Smart Duplicate": "Smart Duplicate",
    "Smart Duplicate / Extrude": "Smart Duplicate / Extrude",
    "Smart Extrude": "Smart Extrude"
+  },
+  "Labels/operators/manip_move": {
+   "Axis": "Axis",
+   "Centre": "Centre",
+   "Move Manipulator Drag": "Move Manipulator Drag",
+   "Plane": "Plane"
   },
   "Labels/operators/manip_scale": {
    "Ctrl on an axis handle: scale the other two axes": "Ctrl on an axis handle: scale the other two axes",
@@ -6746,18 +6802,30 @@
   "Labels/operators/mesh_maya": {
    "Automatic": "Automatic",
    "Boolean": "Boolean",
+   "Border": "Border",
    "Bounding Box": "Bounding Box",
+   "Bridge border edges": "Bridge border edges",
    "Combine": "Combine",
    "Combine with Original": "Combine with Original",
+   "Copy": "Copy",
    "Custom threshold (Maya units)": "Custom threshold (Maya units)",
    "Cut Geometry": "Cut Geometry",
    "Cut Out": "Cut Out",
    "Difference (A - B)": "Difference (A - B)",
    "Difference (B - A)": "Difference (B - A)",
+   "Direction": "Direction",
+   "Do not merge borders": "Do not merge borders",
+   "Flip": "Flip",
+   "Flip UVs": "Flip UVs",
+   "Geometry Type": "Geometry Type",
    "Hole Punch": "Hole Punch",
+   "Instance": "Instance",
    "Intersection": "Intersection",
+   "Local U": "Local U",
+   "Local V": "Local V",
    "Merge Threshold": "Merge Threshold",
    "Merge border vertices": "Merge border vertices",
+   "Merged seam edges whose faces meet at more than this angle (degrees) are hard": "Merged seam edges whose faces meet at more than this angle (degrees) are hard",
    "Mirror": "Mirror",
    "Mirror Axis": "Mirror Axis",
    "Mirror Axis Position": "Mirror Axis Position",
@@ -6768,9 +6836,12 @@
    "Plane offset along the axis (Maya units)": "Plane offset along the axis (Maya units)",
    "Separate": "Separate",
    "Slice": "Slice",
+   "Smoothing Angle": "Smoothing Angle",
    "Split Edges": "Split Edges",
    "Union": "Union",
-   "World": "World"
+   "World": "World",
+   "World U": "World U",
+   "World V": "World V"
   },
   "Labels/operators/mesh_tools": {
    "Center": "Center",
@@ -7302,7 +7373,6 @@
    "Slide": "Slide"
   },
   "Labels/operators/poly_display": {
-   "Blender draws normals on meshes in edit mode.": "Blender draws normals on meshes in edit mode.",
    "Length of the normals drawn in the 3D View (Blender units)": "Length of the normals drawn in the 3D View (Blender units)",
    "No 3D View to display polygons in": "No 3D View to display polygons in",
    "Normals Size": "Normals Size",
@@ -7370,6 +7440,19 @@
    "Radial Offset": "Radial Offset",
    "Threshold": "Threshold",
    "Twist": "Twist"
+  },
+  "Labels/operators/poly_mirror": {
+   "Axis": "Axis",
+   "Axis Position": "Axis Position",
+   "Border": "Border",
+   "Cut Geometry": "Cut Geometry",
+   "Direction": "Direction",
+   "Flip UVs": "Flip UVs",
+   "Merge Threshold": "Merge Threshold",
+   "Merge Threshold Type": "Merge Threshold Type",
+   "Offset": "Offset",
+   "Smoothing Angle": "Smoothing Angle",
+   "polyMirror": "polyMirror"
   },
   "Labels/operators/poly_smooth": {
    "Division levels": "Division levels",
@@ -8297,6 +8380,7 @@
   "Labels/operators/view_nav": {
    "Axis-Locked Tumble/Track": "Axis-Locked Tumble/Track",
    "Dolly": "Dolly",
+   "Navigate (Alt + Mouse)": "Navigate (Alt + Mouse)",
    "Navigation Chord": "Navigation Chord",
    "Track": "Track",
    "Tumble": "Tumble",
@@ -8539,6 +8623,7 @@
    "Keyboard": "Keyboard",
    "Keys Maya mode uses stay Maya keys: Ctrl+Tab, Q, W, E, R, . (period), F, Space": "Keys Maya mode uses stay Maya keys: Ctrl+Tab, Q, W, E, R, . (period), F, Space",
    "Limit Autosaves": "Limit Autosaves",
+   "Limit to Selected": "Limit to Selected",
    "Line numbers in errors": "Line numbers in errors",
    "Linear": "Linear",
    "Lock Tumble in Ortho Views": "Lock Tumble in Ortho Views",
@@ -8601,6 +8686,7 @@
    "Pick Walk Skips Hidden Bone Collections": "Pick Walk Skips Hidden Bone Collections",
    "Plateau": "Plateau",
    "Playback speed of a new scene made with File > New Scene / Ctrl+N in Maya mode (like Maya's New Scene Options). The open scene and Blender's startup file are not changed": "Playback speed of a new scene made with File > New Scene / Ctrl+N in Maya mode (like Maya's New Scene Options). The open scene and Blender's startup file are not changed",
+   "Polygon display toggles act on the selected meshes only (off: on every mesh)": "Polygon display toggles act on the selected meshes only (off: on every mesh)",
    "Polygon primitives from the Create menu and shelf are drawn in a view: drag to place and size": "Polygon primitives from the Create menu and shelf are drawn in a view: drag to place and size",
    "Pre-Select Highlight": "Pre-Select Highlight",
    "Pre-selection Highlight": "Pre-selection Highlight",
@@ -9673,6 +9759,16 @@
   "Labels/ui/node_attributes": {
    "Edit Node Attributes": "Edit Node Attributes"
   },
+  "Labels/ui/object_normals": {
+   "Display Normals (Face)": "Display Normals (Face)",
+   "Display Normals (Vertex)": "Display Normals (Vertex)",
+   "Draw this mesh's face normals in the 3D View": "Draw this mesh's face normals in the 3D View",
+   "Draw this mesh's vertex normals in the 3D View": "Draw this mesh's vertex normals in the 3D View",
+   "Face Normals": "Face Normals",
+   "Normals": "Normals",
+   "Normals Display": "Normals Display",
+   "Vertex Normals": "Vertex Normals"
+  },
   "Labels/ui/option_click": {
    "Click Point": "Click Point"
   },
@@ -9812,6 +9908,7 @@
    "Exposure: switch between 0 and the last exposure": "Exposure: switch between 0 and the last exposure",
    "Field Chart": "Field Chart",
    "Film gate (Blender: camera sensor frame)": "Film gate (Blender: camera sensor frame)",
+   "Four panels": "Four panels",
    "Gamma: switch between 1 and the last gamma": "Gamma: switch between 1 and the last gamma",
    "Gate mask (Blender: passepartout)": "Gate mask (Blender: passepartout)",
    "Grid": "Grid",
@@ -9824,6 +9921,7 @@
    "Lock Camera: the camera this view looks through can't be moved (Blender: its location and rotation channels are locked)": "Lock Camera: the camera this view looks through can't be moved (Blender: its location and rotation channels are locked)",
    "Look through a camera first (Panels > Perspective): Blender's persp view has no camera": "Look through a camera first (Panels > Perspective): Blender's persp view has no camera",
    "NURBS curves: curve objects in this view, and rig controls drawn as bone shapes (their bones are shown or hidden in every view)": "NURBS curves: curve objects in this view, and rig controls drawn as bone shapes (their bones are shown or hidden in every view)",
+   "One panel: this one (Space brings the panels back)": "One panel: this one (Space brings the panels back)",
    "Resolution Gate": "Resolution Gate",
    "Safe action (Blender draws the action and title safe areas together)": "Safe action (Blender draws the action and title safe areas together)",
    "Safe title (Blender draws the action and title safe areas together)": "Safe title (Blender draws the action and title safe areas together)",
@@ -9833,10 +9931,18 @@
    "Smooth Maya selection wires and tool handles in this viewport": "Smooth Maya selection wires and tool handles in this viewport",
    "Smooth shade all": "Smooth shade all",
    "Textured": "Textured",
+   "The arrangement shown after this one": "The arrangement shown after this one",
+   "The arrangement shown before this one": "The arrangement shown before this one",
    "This view has no camera: Select Camera works in a perspective view, the top / front / side views and a view that looks through a camera": "This view has no camera: Select Camera works in a perspective view, the top / front / side views and a view that looks through a camera",
+   "Three panels: one on the left, two on the right": "Three panels: one on the left, two on the right",
+   "Three panels: one on top, two below": "Three panels: one on top, two below",
+   "Three panels: two on the left, one on the right": "Three panels: two on the left, one on the right",
+   "Three panels: two on top, one below": "Three panels: two on top, one below",
    "Tumble around the center of interest: Orbit Around Selection off (opens Preferences > Navigation; the kit doesn't change preferences)": "Tumble around the center of interest: Orbit Around Selection off (opens Preferences > Navigation; the kit doesn't change preferences)",
    "Tumble around the selection: Blender's Orbit Around Selection preference (opens Preferences > Navigation; the kit doesn't change preferences)": "Tumble around the selection: Blender's Orbit Around Selection preference (opens Preferences > Navigation; the kit doesn't change preferences)",
    "Two Sided Lighting: off marks the faces whose normals point away from the camera (Blender's Face Orientation overlay, red by default; Preferences > Themes > 3D Viewport > Face Orientation Back sets the colour)": "Two Sided Lighting: off marks the faces whose normals point away from the camera (Blender's Face Orientation overlay, red by default; Preferences > Themes > 3D Viewport > Face Orientation Back sets the colour)",
+   "Two panels side by side": "Two panels side by side",
+   "Two panels, one above the other": "Two panels, one above the other",
    "Use all lights": "Use all lights",
    "Use default material": "Use default material",
    "Wireframe": "Wireframe"
@@ -10368,6 +10474,7 @@
    "Outliner": "Outliner",
    "Quick Layout": "Quick Layout",
    "Quick Layouts": "Quick Layouts",
+   "Saved Layout": "Saved Layout",
    "Search Blender commands in the main modeling viewport (F3)": "Search Blender commands in the main modeling viewport (F3)",
    "Search Commands": "Search Commands",
    "Single Perspective View": "Single Perspective View",
@@ -12668,6 +12775,7 @@
    "Delete the first image plane of this view's camera": "Delete the first image plane of this view's camera",
    "Display Mode of the first image plane of this view's camera: None hides it, RGBA shows it (Blender draws an\nimage empty with its colours and alpha)": "Display Mode of the first image plane of this view's camera: None hides it, RGBA shows it (Blender draws an\nimage empty with its colours and alpha)",
    "Import an image as an image plane facing this view (attached to the camera it looks through); when that camera\nhas one, show or hide it, like Maya": "Import an image as an image plane facing this view (attached to the camera it looks through); when that camera\nhas one, show or hide it, like Maya",
+   "Pick the image file this image plane shows (Image Name's folder button)": "Pick the image file this image plane shows (Image Name's folder button)",
    "Select this image plane and show it in the Attribute Editor": "Select this image plane and show it in the Attribute Editor"
   },
   "Tooltips/operators/interactive_create": {
@@ -12746,14 +12854,19 @@
    "Ctrl+LMB on the manipulator: a Move axis moves in the plane of the other two axes (with the Ctrl+Drag Snaps\npreference: along the axis with grid snapping), a Move plane / centre drag snaps, Ctrl+click on the Move centre\nfrees the active handle, a Scale axis handle scales the other two axes": "Ctrl+LMB on the manipulator: a Move axis moves in the plane of the other two axes (with the Ctrl+Drag Snaps\npreference: along the axis with grid snapping), a Move plane / centre drag snaps, Ctrl+click on the Move centre\nfrees the active handle, a Scale axis handle scales the other two axes",
    "Ctrl+Shift+drag on a manipulator handle in mesh edit mode: Move slides the selected components along their\nedges, Rotate / Scale rotate / scale them with every vertex kept on one of its edges (Maya)": "Ctrl+Shift+drag on a manipulator handle in mesh edit mode: Move slides the selected components along their\nedges, Rotate / Scale rotate / scale them with every vertex kept on one of its edges (Maya)",
    "Ctrl+Shift+middle-drag with the Rotate / Scale tool in mesh edit mode: rotate / scale along the active handle\nwith every vertex kept on one of its edges (Maya)": "Ctrl+Shift+middle-drag with the Rotate / Scale tool in mesh edit mode: rotate / scale along the active handle\nwith every vertex kept on one of its edges (Maya)",
+   "LMB click (no drag) on a manipulator handle: the handle stays the active one and, like Maya, the click selects\nnothing under it": "LMB click (no drag) on a manipulator handle: the handle stays the active one and, like Maya, the click selects\nnothing under it",
    "LMB on the manipulator: clicking or dragging a handle makes it the active handle (Maya active handle)": "LMB on the manipulator: clicking or dragging a handle makes it the active handle (Maya active handle)",
    "Left button released: a Smart Duplicate / Extrude press that never became a drag was a click": "Left button released: a Smart Duplicate / Extrude press that never became a drag was a click",
    "MMB drag anywhere: move/rotate/scale along the last picked manipulator handle\n(free when none, Maya)": "MMB drag anywhere: move/rotate/scale along the last picked manipulator handle\n(free when none, Maya)",
+   "MMB on a manipulator handle makes it the active handle and the middle drag moves along it, like Maya": "MMB on a manipulator handle makes it the active handle and the middle drag moves along it, like Maya",
    "Make the manipulator bigger or smaller (Maya = / -)": "Make the manipulator bigger or smaller (Maya = / -)",
    "Mouse move in the 3D View: remember where the mouse is and whether Ctrl+Shift is held, so the slide label\nshows when the mouse comes onto a Move handle with both keys already held, and follows the mouse": "Mouse move in the 3D View: remember where the mouse is and whether Ctrl+Shift is held, so the slide label\nshows when the mouse comes onto a Move handle with both keys already held, and follows the mouse",
    "Shift+MMB drag: move / scale along the manipulator axis closest to the drag direction (Maya)": "Shift+MMB drag: move / scale along the manipulator axis closest to the drag direction (Maya)",
    "Shift+drag a manipulator: duplicate the selected objects or extrude the selected\nfaces/edges, then the drag moves, rotates or scales them (Maya Smart Duplicate /\nSmart Extrude)": "Shift+drag a manipulator: duplicate the selected objects or extrude the selected\nfaces/edges, then the drag moves, rotates or scales them (Maya Smart Duplicate /\nSmart Extrude)",
    "Toggle a manipulator option (W/E/R hold menu: Smart Duplicate, Smart Extrude)": "Toggle a manipulator option (W/E/R hold menu: Smart Duplicate, Smart Extrude)"
+  },
+  "Tooltips/operators/manip_move": {
+   "Drag the Move manipulator: X / C / V / J pressed during the drag snap it, like Maya": "Drag the Move manipulator: X / C / V / J pressed during the drag snap it, like Maya"
   },
   "Tooltips/operators/manip_scale": {
    "Drag the Scale manipulator the Maya way: the centre scales uniformly by the horizontal drag, an axis or\nplane handle by the drag along it": "Drag the Scale manipulator the Maya way: the centre scales uniformly by the horizontal drag, an axis or\nplane handle by the drag along it"
@@ -12801,7 +12914,7 @@
   "Tooltips/operators/mesh_maya": {
    "Maya Booleans: select the first object, then the others; the first meets all the others together": "Maya Booleans: select the first object, then the others; the first meets all the others together",
    "Maya Combine: the selected meshes become one new mesh (pivot at its centre)": "Maya Combine: the selected meshes become one new mesh (pivot at its centre)",
-   "Maya Mirror: mirror the selected meshes across a world / object / bounding-box plane (applied to the mesh;\npress and hold the menu item for the Mirror Options)": "Maya Mirror: mirror the selected meshes across a world / object / bounding-box plane (applied to the mesh;\npress and hold the menu item for the Mirror Options)",
+   "Maya Mirror: mirror the selected meshes across a world / object / bounding-box plane; the polyMirror node's\nvalues can then be changed in the In-View Editor or Channel Box INPUTS (press and hold the menu item for the\nMirror Options)": "Maya Mirror: mirror the selected meshes across a world / object / bounding-box plane; the polyMirror node's\nvalues can then be changed in the In-View Editor or Channel Box INPUTS (press and hold the menu item for the\nMirror Options)",
    "Maya Separate: each piece of the selected meshes becomes its own object (under a group)": "Maya Separate: each piece of the selected meshes becomes its own object (under a group)"
   },
   "Tooltips/operators/mesh_tools": {
@@ -12923,7 +13036,7 @@
   },
   "Tooltips/operators/poly_display": {
    "Maya Display > Polygons > Normals Size: the length of the face and vertex normals drawn in the 3D View": "Maya Display > Polygons > Normals Size: the length of the face and vertex normals drawn in the 3D View",
-   "Maya Display > Polygons > Reset Display: normals, edge and face display back to their defaults": "Maya Display > Polygons > Reset Display: normals, edge and face display back to their defaults",
+   "Maya Display > Polygons > Reset Display: normals, edge and face display back to their defaults (normals\nturned off on every mesh, or with Limit to Selected on the selected meshes)": "Maya Display > Polygons > Reset Display: normals, edge and face display back to their defaults (normals\nturned off on every mesh, or with Limit to Selected on the selected meshes)",
    "Open Preferences > Themes on one 3D Viewport setting (Maya's Vertex Size / Edge Width are Blender theme\npreferences)": "Open Preferences > Themes on one 3D Viewport setting (Maya's Vertex Size / Edge Width are Blender theme\npreferences)"
   },
   "Tooltips/operators/poly_draw": {
@@ -12939,6 +13052,9 @@
    "Arrange the selected loop of components evenly on a circle (Maya Edit Mesh > Circularize)": "Arrange the selected loop of components evenly on a circle (Maya Edit Mesh > Circularize)",
    "Cut the shape of the active (second) face as a hole into the other selected face of the same mesh\n(Maya Mesh Tools > Make Hole)": "Cut the shape of the active (second) face as a hole into the other selected face of the same mesh\n(Maya Mesh Tools > Make Hole)",
    "Merge the selected vertices closer than the threshold to their centre; two vertices always merge\n(Maya Edit Mesh > Merge)": "Merge the selected vertices closer than the threshold to their centre; two vertices always merge\n(Maya Edit Mesh > Merge)"
+  },
+  "Tooltips/operators/poly_mirror": {
+   "Change the last Mirror (Maya: edit the polyMirror node)": "Change the last Mirror (Maya: edit the polyMirror node)"
   },
   "Tooltips/operators/poly_smooth": {
    "Change the last Smooth (Maya: edit the polySmoothFace node). Blender keeps no history, so only the last one\ncan be changed": "Change the last Smooth (Maya: edit the polySmoothFace node). Blender keeps no history, so only the last one\ncan be changed",
@@ -13148,7 +13264,7 @@
    "Toggle object / component selection (Maya F8, SelectToggleMode) with Maya's in-view message": "Toggle object / component selection (Maya F8, SelectToggleMode) with Maya's in-view message"
   },
   "Tooltips/operators/transfer_attributes": {
-   "Maya Transfer Attributes: the last selected mesh takes vertex positions, normals, UV sets and color sets\nfrom the other selected mesh, live (press and hold the menu item for the Transfer Attributes Options)": "Maya Transfer Attributes: the last selected mesh takes vertex positions, normals, UV sets and color sets\nfrom the other selected mesh, live (press and hold the menu item for the Transfer Attributes Options)"
+   "Maya Transfer Attributes: the last selected mesh takes vertex positions, normals, UV sets and color sets\nfrom the other selected meshes, live (press and hold the menu item for the Transfer Attributes Options)": "Maya Transfer Attributes: the last selected mesh takes vertex positions, normals, UV sets and color sets\nfrom the other selected meshes, live (press and hold the menu item for the Transfer Attributes Options)"
   },
   "Tooltips/operators/trax_clips": {
    "Delete this source clip and all its instances": "Delete this source clip and all its instances",
@@ -13271,7 +13387,7 @@
    "Measure the texel density of the selected UV shells (all when none are selected): pixels per Maya unit": "Measure the texel density of the selected UV shells (all when none are selected): pixels per Maya unit",
    "Scale the selected UV shells (all when none are selected) to the texel density (pixels per Maya unit)": "Scale the selected UV shells (all when none are selected) to the texel density (pixels per Maya unit)",
    "Sew the UVs along the selected edges (Maya Sew UV Edges): the UVs on each edge meet half-way": "Sew the UVs along the selected edges (Maya Sew UV Edges): the UVs on each edge meet half-way",
-   "Unfold the selected UV shells (all when none are selected), keeping their borders and places, with the Unfold\noptions; in a shell selected in part only the selected UVs move (Maya Unfold; Blender Unwrap, Minimum Stretch)": "Unfold the selected UV shells (all when none are selected), keeping their borders and places, with the Unfold\noptions; in a shell selected in part only the selected UVs move (Maya Unfold; Blender Unwrap, Minimum Stretch)"
+   "Unfold the selected UV shells (all when none are selected), keeping their borders and places, with the Unfold\noptions; in a shell selected in part only the selected UVs move (Maya Unfold)": "Unfold the selected UV shells (all when none are selected), keeping their borders and places, with the Unfold\noptions; in a shell selected in part only the selected UVs move (Maya Unfold)"
   },
   "Tooltips/operators/uv_transform": {
    "Distribute the selected UVs evenly along U or V (UV Toolkit Move); the options button sets a custom distance": "Distribute the selected UVs evenly along U or V (UV Toolkit Move); the options button sets a custom distance",
@@ -13303,6 +13419,7 @@
   "Tooltips/operators/view_nav": {
    "Alt+LMB tumble while Emulate 3 Button Mouse is on (Blender delivers that drag as a middle drag)": "Alt+LMB tumble while Emulate 3 Button Mouse is on (Blender delivers that drag as a middle drag)",
    "Dolly the view in / out with a left / right drag (Maya Alt+RMB)": "Dolly the view in / out with a left / right drag (Maya Alt+RMB)",
+   "Maya Alt+mouse navigation, also with a tool whose keymap has its own Alt+mouse key": "Maya Alt+mouse navigation, also with a tool whose keymap has its own Alt+mouse key",
    "Track the view (Maya Alt+MMB); pressing LMB as well dollies": "Track the view (Maya Alt+MMB); pressing LMB as well dollies",
    "Tumble or track the view along one axis only (Maya Alt+Shift+drag)": "Tumble or track the view along one axis only (Maya Alt+Shift+drag)",
    "Tumble the view (Maya Alt+LMB); locked in axis-aligned ortho views": "Tumble the view (Maya Alt+LMB); locked in axis-aligned ortho views",
@@ -13336,7 +13453,7 @@
    "Add / remove the last selected object as an influence of the selected surfaces' wrap deformers (Maya Deform >\nWrap > Add Influence / Remove Influence)": "Add / remove the last selected object as an influence of the selected surfaces' wrap deformers (Maya Deform >\nWrap > Add Influence / Remove Influence)"
   },
   "Tooltips/operators/xform_constraint": {
-   "Move the selected edges along their own normals, keeping their length (Maya Ctrl+middle-drag with the Move\ntool)": "Move the selected edges along their own normals, keeping their length (Maya Ctrl+middle-drag with the Move\ntool)",
+   "Move the selected edges or faces along their own normals (Maya Ctrl+middle-drag with the Move tool)": "Move the selected edges or faces along their own normals (Maya Ctrl+middle-drag with the Move tool)",
    "Set the Move tool's Transform Constraint (Off / Edge Slide / Surface Slide / Along Normals)": "Set the Move tool's Transform Constraint (Off / Edge Slide / Surface Slide / Along Normals)",
    "Slide the selected components along their edges or the surface (Maya Transform Constraint)": "Slide the selected components along their edges or the surface (Maya Transform Constraint)"
   },
@@ -13565,6 +13682,7 @@
    "Drag the In-View Editor by its title to move it": "Drag the In-View Editor by its title to move it",
    "In-View Editor drag speed: click or drag round the pie (empty = slowest, full = full speed)": "In-View Editor drag speed: click or drag round the pie (empty = slowest, full = full speed)",
    "In-View Editor: drag sideways to change the value (Ctrl: finer, Shift: coarser), click to type it": "In-View Editor: drag sideways to change the value (Ctrl: finer, Shift: coarser), click to type it",
+   "Pick this value (In-View Editor)": "Pick this value (In-View Editor)",
    "Row ``row`` of the In-View Editor: picking only (drawn by ``draw_box``).": "Row ``row`` of the In-View Editor: picking only (drawn by ``draw_box``).",
    "The In-View Editor's drag-speed pie: picking only, drawn by ``draw_box``": "The In-View Editor's drag-speed pie: picking only, drawn by ``draw_box``",
    "The In-View Editor's title bar (off its pie): picking only, drawn by ``draw_box``": "The In-View Editor's title bar (off its pie): picking only, drawn by ``draw_box``",
@@ -13663,6 +13781,9 @@
   },
   "Tooltips/ui/node_attributes": {
    "Commit modeling attributes as one undoable edit from any attribute UI": "Commit modeling attributes as one undoable edit from any attribute UI"
+  },
+  "Tooltips/ui/object_normals": {
+   "Maya Display > Polygons > Face / Vertex Normals: show or hide the normals on every mesh (with Limit to\nSelected: on the selected meshes)": "Maya Display > Polygons > Face / Vertex Normals: show or hide the normals on every mesh (with Limit to\nSelected: on the selected meshes)"
   },
   "Tooltips/ui/option_click": {
    "Where the last click went (called with INVOKE from inside an EXEC operator: the window's latest event)": "Where the last click went (called with INVOKE from inside an EXEC operator: the window's latest event)"
@@ -13887,6 +14008,7 @@
    "Ignore clicks under the Tool Box column's tools (they would deselect everything)": "Ignore clicks under the Tool Box column's tools (they would deselect everything)"
   },
   "Tooltips/ui/toolbox_layouts": {
+   "Maya Panels > Saved Layouts: a named layout of panels": "Maya Panels > Saved Layouts: a named layout of panels",
    "Maya Tool Box quick layout button": "Maya Tool Box quick layout button",
    "Open or close the Outliner panel": "Open or close the Outliner panel",
    "Show or hide the Tool Box": "Show or hide the Tool Box"

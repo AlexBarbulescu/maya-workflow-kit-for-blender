@@ -6,6 +6,11 @@ deselect, Ctrl+Shift = add, in all three; a click: Shift = toggle, Ctrl+Shift = 
 deselect in the Dope Sheet and UV Editor, but in the Graph Editor Ctrl+click acts like a plain click, and a plain
 click on an already selected key keeps the selection (so several keys drag together).
 
+Graph Editor click on a curve line away from its keys picks the whole curve, like Maya: a curve counts as selected
+when any of its keys is. Plain = all its keys (a selected curve keeps the selection), Shift = all its keys, or none
+when all were selected, Ctrl+Shift = add all its keys to an unselected curve, Ctrl = no change (``segment_rule``).
+The curve is the one Pre-Select Highlight would show (``graph_hover.pick``); a key under the mouse wins.
+
 Blender has toggle / SUB / ADD but no XOR box in these editors and no "add only" / "deselect" click there, so a
 first-place operator per variant snapshots the selection, lets Blender's own selection run (clicks: called from here
 with Blender's toggle; boxes: the keymap's own item runs after this one passes through, as mode SET) and then writes
@@ -259,7 +264,7 @@ def _redraw(context):
 # --- clicks ------------------------------------------------------------------------------------------------------------
 
 _EDITOR_ITEMS = [(k, k.title(), "") for k in EDITORS]
-_RULE_ITEMS = [(k, k.title(), "") for k in ('ADD', 'DESELECT', 'KEEP', 'CTRL', 'TOGGLE')]
+_RULE_ITEMS = [(k, k.title(), "") for k in ('ADD', 'DESELECT', 'KEEP', 'CTRL', 'TOGGLE', 'SHIFT')]
 
 
 def rule_ctrl(before, after):
@@ -268,6 +273,45 @@ def rule_ctrl(before, after):
 
 
 RULES['CTRL'] = rule_ctrl
+RULES['SHIFT'] = lambda before, after: after       # Graph Editor Shift click on a key: Blender's toggle as it is
+
+
+def segment_missed(rule, before, after):
+    """True when Blender's click hit no key: a plain / Ctrl click (deselect others) left nothing selected, a Shift /
+    Ctrl+Shift click (extend) changed nothing."""
+    return not after if rule in ('KEEP', 'CTRL') else after == before
+
+
+def segment_rule(rule, before, curve):
+    """Maya Graph Editor click on a curve line: ``curve`` = all keys of the clicked curve."""
+    picked = bool(before & curve)
+    if rule == 'KEEP':
+        return before if picked else curve
+    if rule == 'SHIFT':
+        return before - curve if curve <= before else before | curve
+    if rule == 'ADD':
+        return before if picked else before | curve
+    return before
+
+
+def _curve_under_mouse(context, event):
+    """Keys {(curve pointer, index)} of the Graph Editor curve whose line is under the mouse, empty if none."""
+    from . import graph_hover
+    region = context.region
+    if region is None or region.type != 'WINDOW':
+        return frozenset()
+    ptr = graph_hover.pick(context, event.mouse_x - region.x, event.mouse_y - region.y)
+    if ptr is None:
+        return frozenset()
+    fc = next((f for f in (getattr(context, "visible_fcurves", None) or ()) if f.as_pointer() == ptr), None)
+    return frozenset((ptr, i) for i in range(len(fc.keyframe_points))) if fc is not None else frozenset()
+
+
+def _select_curves(selected):
+    """Curves with a selected key are selected, the others not (after a curve-line click)."""
+    on = {ptr for ptr, _i in selected}
+    for fc in _fcurves():
+        fc.select = fc.as_pointer() in on
 
 
 def _finish_click():
@@ -281,6 +325,10 @@ def _finish_click():
         final = rule_outliner_toggle(p["before"], after, active.name if active is not None else None)
     else:
         final = RULES[p["rule"]](p["before"], after)
+    curve = p.get("curve")
+    if curve and segment_missed(p["rule"], p["before"], after):
+        final = segment_rule(p["rule"], p["before"], curve)
+        _select_curves(final)
     if final != after:
         set_state(p["editor"], final)
         try:
@@ -306,6 +354,8 @@ class ALLSET_OT_select_2d_click(bpy.types.Operator):
         if context.area is None or context.area.type != area_type:
             return {'PASS_THROUGH'}
         _PENDING["click"] = {"editor": self.editor, "rule": self.rule, "before": state(self.editor)}
+        if self.editor == 'GRAPH':
+            _PENDING["click"]["curve"] = _curve_under_mouse(context, event)
         if not bpy.app.timers.is_registered(_finish_click):
             bpy.app.timers.register(_finish_click, first_interval=0.0)
         return {'PASS_THROUGH'}

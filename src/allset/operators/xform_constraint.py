@@ -4,9 +4,11 @@
 Edge: dragging a Move handle (or MMB anywhere) slides the selection along its edges — vertices with Blender's
 Vertex Slide, edges / faces with Edge Slide (Vertex Slide when Blender finds no edge loop to slide); the UVs follow
 the slide only with Preserve UVs on. Surface: the drag moves the selection with each point snapped to the nearest
-surface of the mesh. Along Normals: the drag moves each point along its own normal (Blender's Shrink / Fatten; selected edges along their
-own normals, keeping their length, like Maya). Off: the Move tool as before. Ctrl+Shift+MMB slides along edges whatever the setting (Maya's quick edge slide).
+surface of the mesh. Along Normals: the drag moves each point along its own normal (Blender's Shrink / Fatten; selected edges or faces
+along their own normals, a vertex they share further so that they keep their offset, like Maya). Off: the Move tool as before. Ctrl+Shift+MMB slides along edges whatever the setting (Maya's quick edge slide).
 """
+import math
+
 import bmesh
 import bpy
 from mathutils import Vector
@@ -54,9 +56,11 @@ def slide(context, kind, release_confirm=True, axes=None):
     orient_matrix) of the Move handle being dragged: Surface then moves along that axis / plane before each point
     is put back on the surface (a free drag without it)."""
     if kind == 'NORMAL':
-        if tuple(context.tool_settings.mesh_select_mode) == (False, True, False):
-            # edges move along their own normals, keeping their length (Shrink / Fatten uses vertex normals)
-            return bpy.ops.allset.edge_normal_move('INVOKE_DEFAULT')
+        select_mode = tuple(context.tool_settings.mesh_select_mode)
+        if select_mode in ((False, True, False), (False, False, True)):
+            # edges / faces move along their own normals, a shared vertex further (normal_offsets); vertices move
+            # along their own vertex normals (Shrink / Fatten)
+            return bpy.ops.allset.edge_normal_move('INVOKE_DEFAULT', faces=select_mode[2])
         return bpy.ops.transform.shrink_fatten('INVOKE_DEFAULT', release_confirm=release_confirm)
     if kind == 'SURFACE':
         extra = {}
@@ -128,35 +132,56 @@ class ALLSET_OT_component_slide(bpy.types.Operator):
         return {'CANCELLED'}
 
 
-def edge_directions(bm):
-    """{vertex index: direction} of the selected edges of ``bm``: each edge's normal (the mean of its faces' normals;
-    of its vertex normals for an edge without faces); a vertex of several selected edges takes their mean."""
-    sums = {}
-    for e in bm.edges:
-        if not e.select:
+def normal_offsets(bm, faces=False):
+    """{vertex index: (direction, factor)} for a move along normals of the selected edges (or ``faces``) of ``bm``.
+    Each component's unit normal (a face's own; an edge's = the mean of its faces' normals, of its vertex normals for
+    an edge without faces) is summed per vertex; a vertex moves along that sum by ``factor`` times the drag distance,
+    with factor = |sum| / sum(1 - angle / 90 deg), the angle between each normal and the sum. A vertex of one component
+    moves the distance itself; one shared by components at an angle moves further, so the moved edges / faces keep
+    their offset from where they were."""
+    normals = {}
+    if faces:
+        for f in bm.faces:
+            if f.select and not f.hide and f.normal.length > 1e-9:
+                n = f.normal.normalized()
+                for v in f.verts:
+                    normals.setdefault(v.index, []).append(n)
+    else:
+        for e in bm.edges:
+            if not e.select:
+                continue
+            n = Vector()
+            for f in e.link_faces:
+                n += f.normal
+            if n.length < 1e-9:
+                n = e.verts[0].normal + e.verts[1].normal
+            if n.length < 1e-9:
+                continue
+            n.normalize()
+            for v in e.verts:
+                normals.setdefault(v.index, []).append(n)
+    out = {}
+    for i, ns in normals.items():
+        total = sum(ns, Vector())
+        if total.length < 1e-9:
             continue
-        n = Vector()
-        for f in e.link_faces:
-            n += f.normal
-        if n.length < 1e-9:
-            n = e.verts[0].normal + e.verts[1].normal
-        if n.length < 1e-9:
-            continue
-        n.normalize()
-        for v in e.verts:
-            sums[v.index] = sums.get(v.index, Vector()) + n
-    return {i: d.normalized() for i, d in sums.items() if d.length > 1e-9}
+        d = total.normalized()
+        # atan2 keeps a tiny angle exact (acos of a float32 dot just under 1 is off by a few hundredths of a degree)
+        den = sum(1.0 - math.degrees(math.atan2(n.cross(d).length, n.dot(d))) / 90.0 for n in ns)
+        if den > 1e-9:
+            out[i] = (d, total.length / den)
+    return out
 
 
 class ALLSET_OT_edge_normal_move(bpy.types.Operator):
-    """Move the selected edges along their own normals, keeping their length (Maya Ctrl+middle-drag with the Move
-    tool)"""
+    """Move the selected edges or faces along their own normals (Maya Ctrl+middle-drag with the Move tool)"""
     bl_idname = "allset.edge_normal_move"
     bl_label = "Move Edges Along Normals"
     bl_options = {'REGISTER', 'UNDO', 'BLOCKING'}
 
     # hidden: like Maya, the drag leaves no Adjust Last Operation panel behind
     distance: bpy.props.FloatProperty(name="Distance", subtype='DISTANCE', options={'HIDDEN', 'SKIP_SAVE'})
+    faces: bpy.props.BoolProperty(options={'HIDDEN', 'SKIP_SAVE'})
 
     @classmethod
     def poll(cls, context):
@@ -173,11 +198,11 @@ class ALLSET_OT_edge_normal_move(bpy.types.Operator):
             bm.verts.ensure_lookup_table()
             m3 = ob.matrix_world.to_3x3()
             items = []
-            for i, d in edge_directions(bm).items():
+            for i, (d, factor) in normal_offsets(bm, self.faces).items():
                 w = m3 @ d
                 if w.length < 1e-12:
                     continue
-                items.append((i, bm.verts[i].co.copy(), d / w.length))
+                items.append((i, bm.verts[i].co.copy(), d * (factor / w.length)))
                 centre += ob.matrix_world @ bm.verts[i].co
                 mean += w.normalized()
                 count += 1

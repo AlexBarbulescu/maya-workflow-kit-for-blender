@@ -433,8 +433,15 @@ class ALLSET_OT_bake_set_assign_new(bpy.types.Operator):
         return {'FINISHED'}
 
 
+_SET_ITEMS = {}     # names -> enum items, kept: Blender reads the item strings after this callback returns
+
+
 def _set_items(self, context):
-    return [(n, n, "") for n in sorted(bake_sets(context.scene))] or [("", "(no bake sets)", "")]
+    names = tuple(sorted(bake_sets(context.scene)))
+    items = _SET_ITEMS.get(names)
+    if items is None:
+        items = _SET_ITEMS[names] = [(n, n, "") for n in names] or [("", "(no bake sets)", "")]
+    return items
 
 
 class ALLSET_OT_bake_set_assign(bpy.types.Operator):

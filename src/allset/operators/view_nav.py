@@ -172,6 +172,57 @@ class ALLSET_OT_emulated_tumble(bpy.types.Operator):
         return ALLSET_OT_tumble.invoke(self, context, event)
 
 
+# --- Alt navigation in front of the select tools' keymaps (#399) --------------------------------------
+# Maya's Alt+LMB / MMB / RMB navigate whatever the tool. Blender runs the active tool's keymap before "3D View",
+# so an Alt+mouse press item there (added by another add-on or by hand in Preferences > Keymap) took the press
+# under that one tool only: the view stopped tumbling with the Lasso while the Box still tumbled. In front of the
+# select tools' keymaps this hands the press to what "3D View" would run for it, when that is the kit's navigation
+# (a kit item the user switched off or bound elsewhere passes the press on).
+TOOL_NAV = {'LEFTMOUSE': "allset.tumble", 'MIDDLEMOUSE': "allset.track_view", 'RIGHTMOUSE': "allset.dolly"}
+
+
+def view_nav_for(event):
+    """The kit navigation operator "3D View" runs first for this Alt press, or None."""
+    from .. import keymap
+    from ..keymap import maya_patches
+    kc = bpy.context.window_manager.keyconfigs.user
+    km = kc.keymaps.get("3D View") if kc is not None else None
+    if km is None:
+        return None
+    sig = (event.type, 'PRESS', False, int(event.shift), int(event.ctrl), int(event.alt), int(event.oskey), 'NONE')
+    passing = set(maya_patches.PASS_THROUGH_FIRST)
+    for kmi in km.keymap_items:
+        if kmi.active and kmi.idname not in passing and keymap.same_press(keymap._event_sig(kmi), sig):
+            return kmi.idname if kmi.idname == TOOL_NAV.get(event.type) else None
+    return None
+
+
+class ALLSET_OT_tool_nav(bpy.types.Operator):
+    """Maya Alt+mouse navigation, also with a tool whose keymap has its own Alt+mouse key"""
+    bl_idname = "allset.tool_nav"
+    bl_label = "Navigate (Alt + Mouse)"
+    bl_options = {'INTERNAL'}
+
+    @classmethod
+    def poll(cls, context):
+        return context.region_data is not None
+
+    def invoke(self, context, event):
+        if not event.alt or context.mode in {'SCULPT', 'PAINT_VERTEX', 'PAINT_TEXTURE'} and event.type == 'RIGHTMOUSE':
+            return {'PASS_THROUGH'}      # their Alt+RMB stencil control stays (as the "3D View" dolly)
+        idname = view_nav_for(event)
+        if idname is None:
+            return {'PASS_THROUGH'}
+        if idname == "allset.dolly":
+            # an operator run from here gets the window's latest mouse state, not this press: hand the press on
+            bpy.ops.allset.dolly('INVOKE_DEFAULT', press_x=event.mouse_x, press_y=event.mouse_y,
+                                 press_button=event.type)
+            return {'FINISHED'}
+        group, name = idname.split(".")
+        getattr(getattr(bpy.ops, group), name)('INVOKE_DEFAULT')
+        return {'FINISHED'}
+
+
 # --- Alt+RMB dolly (#51) -----------------------------------------------------------------
 # Maya dollies with a left / right drag. Blender's view3d.zoom reads the drag axis from the
 # user preferences (Vertical by default), which the kit no longer writes (#40), so the drag is read here.
@@ -273,6 +324,10 @@ class ALLSET_OT_dolly(bpy.types.Operator):
 
     # started from Alt+LMB+MMB: letting go of either button ends it
     chord: bpy.props.BoolProperty(default=False, options={'HIDDEN', 'SKIP_SAVE'})
+    # the press that started it, when another operator starts the dolly for that press (allset.tool_nav)
+    press_x: bpy.props.IntProperty(default=-1, options={'HIDDEN', 'SKIP_SAVE'})
+    press_y: bpy.props.IntProperty(default=-1, options={'HIDDEN', 'SKIP_SAVE'})
+    press_button: bpy.props.StringProperty(default="", options={'HIDDEN', 'SKIP_SAVE'})
 
     @classmethod
     def poll(cls, context):
@@ -289,11 +344,13 @@ class ALLSET_OT_dolly(bpy.types.Operator):
             if ob is None:
                 return {'CANCELLED'}
             self._camera = CameraDolly(context, ob)
-        self._last = (event.mouse_x, event.mouse_y)
+        handed = self.press_x >= 0 and self.press_y >= 0
+        self._last = (self.press_x, self.press_y) if handed else (event.mouse_x, event.mouse_y)
         self._drag = [0, 0]
         self._d0 = self._camera.d0 if self._camera is not None else rv3d.view_distance
         # the button that started it: RMB for Alt+RMB, LMB for the Dolly Tool (ui/camera_tools.py)
-        self._button = event.type if event.type in {'LEFTMOUSE', 'MIDDLEMOUSE', 'RIGHTMOUSE'} else 'RIGHTMOUSE'
+        button = self.press_button if handed else event.type
+        self._button = button if button in {'LEFTMOUSE', 'MIDDLEMOUSE', 'RIGHTMOUSE'} else 'RIGHTMOUSE'
         self._ends = {'LEFTMOUSE', 'MIDDLEMOUSE'} if self.chord else {self._button}
         context.window_manager.modal_handler_add(self)
         return {'RUNNING_MODAL'}

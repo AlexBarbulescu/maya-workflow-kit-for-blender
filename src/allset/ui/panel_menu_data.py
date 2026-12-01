@@ -143,7 +143,7 @@ LIGHTING = [
     ("set", "LIGHT_FLAT", "Use Flat Lighting"),
     _grey("Use No Lights"),
     _sep(),
-    ("set", "TWO_SIDED", "Two Sided Lighting"),  # tnt: off = Face Orientation overlay (back faces shown)
+    ("set", "TWO_SIDED", "Two Sided Lighting"),  # off = Face Orientation overlay (back faces shown)
     ("prop", "shading", "show_shadows", "Shadows"),
 ]
 
@@ -219,7 +219,7 @@ PANELS = [
     ("menu", "Panel", "ALLSET_MT_panel_panel"),
     _run("Hypergraph Panel", "allset.hypergraph"),
     ("menu", "Layouts", "ALLSET_MT_panel_layouts"),
-    _grey("Saved Layouts"),
+    ("menu", "Saved Layouts", "ALLSET_MT_panel_saved_layouts"),
     _sep(),
     _run("Tear Off...", "allset.panel_tear_off", copy=False),
     _run("Tear Off Copy...", "allset.panel_tear_off"),
@@ -232,9 +232,32 @@ PANEL_TYPES = (("Outliner", 'OUTLINER'), ("Graph Editor", 'FCURVES'), ("Dope She
                ("Script Editor", 'TEXT_EDITOR'))
 
 LAYOUTS = [
-    ("set", "LAYOUT_SINGLE", "Single Perspective View"),
-    ("set", "LAYOUT_FOUR", "Four View"),
+    ("set", "ARR_SINGLE", "Single Pane"),
+    ("set", "ARR_VERTICAL2", "Two Panes Side by Side"),
+    ("set", "ARR_HORIZONTAL2", "Two Panes Stacked"),
+    ("set", "ARR_TOP3", "Three Panes Split Top"),
+    ("set", "ARR_LEFT3", "Three Panes Split Left"),
+    ("set", "ARR_BOTTOM3", "Three Panes Split Bottom"),
+    ("set", "ARR_RIGHT3", "Three Panes Split Right"),
+    ("set", "ARR_QUAD", "Four Panes"),
+    _sep(),
+    ("set", "ARR_PREV", "Previous Arrangement"),
+    ("set", "ARR_NEXT", "Next Arrangement"),
 ]
+# Panels > Saved Layouts, in Maya's order (ui/four_view.py SAVED: the layouts made of panels a pane can show)
+SAVED_LAYOUT_NAMES = ("Single Perspective View", "Four View", "Front/Persp", "Persp/Hypergraph",
+                      "Persp/Graph/Hypergraph", "Hypershade/Render/Persp", "Hypershade/Outliner/Persp",
+                      "Hypershade/Persp", "Persp/Graph/Outliner", "Persp/Trax", "Persp/Camera Sequencer",
+                      "Persp/Trax/Outliner", "Persp/Graph", "Persp/Relationship Editor", "Persp/UV Editor",
+                      "Script Editor/Persp", "Hypershade/Render/Persp Vertical", "Stereo Persp",
+                      "Stereo Persp/Outliner")
+SAVED_LAYOUTS_GREY = {"Stereo Persp", "Stereo Persp/Outliner"}
+SAVED_LAYOUTS = [_grey(n) if n in SAVED_LAYOUTS_GREY else _run(n, "allset.saved_layout", name=n)
+                 for n in SAVED_LAYOUT_NAMES] + [_sep(), _grey("Edit Layouts...")]
+# Panels > Layouts keys -> ui/four_view.py arrangement ("PREV" / "NEXT": the arrangement history)
+ARRANGEMENTS = {"ARR_SINGLE": "single", "ARR_VERTICAL2": "vertical2", "ARR_HORIZONTAL2": "horizontal2",
+                "ARR_TOP3": "top3", "ARR_LEFT3": "left3", "ARR_BOTTOM3": "bottom3", "ARR_RIGHT3": "right3",
+                "ARR_QUAD": "quad", "ARR_PREV": "PREV", "ARR_NEXT": "NEXT"}
 
 # The menu bar, in Maya's order.
 BAR = (("View", "ALLSET_MT_panel_view"), ("Shading", "ALLSET_MT_panel_shading"),
@@ -298,6 +321,7 @@ MENUS = {
     "ALLSET_MT_panel_renderer": ("Renderer", RENDERER),
     "ALLSET_MT_panel_panels": ("Panels", PANELS),
     "ALLSET_MT_panel_layouts": ("Panels/Layouts", LAYOUTS),
+    "ALLSET_MT_panel_saved_layouts": ("Panels/Saved Layouts", SAVED_LAYOUTS),
 }
 MENU_PREFIX, TOOLBAR_PREFIX = "Panel menu/", "Panel toolbar/"
 

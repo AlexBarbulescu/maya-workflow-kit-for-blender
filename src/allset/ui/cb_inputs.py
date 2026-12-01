@@ -420,7 +420,7 @@ SHAPE_PROPS = {
     # the kit (operators/shape_attrs.py)
     'CAMERA': ("maya:horizontalFilmAperture", "maya:verticalFilmAperture", "lens", "allset_lens_squeeze_ratio",
                "maya:fStop", "maya:focusDistance", "allset_shutter_angle", "allset_center_of_interest",
-               "display_size"),
+               "maya:locatorScale"),
     # Maya light shapes in Maya's order: Color R / G / B, then Blender's Power (a sun: Strength) where Maya has
     # Intensity (operators/lights.py), Use Ray Trace Shadows (Blender's shadow switch), Shad Color R / G / B, Use Depth
     # Map Shadows and Dmap Bias (kept by the kit), spot Cone Angle / Penumbra Angle and the kept Dropoff. A light type

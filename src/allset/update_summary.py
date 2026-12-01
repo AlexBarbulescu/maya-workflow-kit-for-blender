@@ -49,6 +49,7 @@ READERS = frozenset((
     "ui.uv_display:_invalidate", "ui.uv_shell_preview:_invalidate", "ui.uv_hud:_invalidate",
     "ui.graph_keys_draw:_on_depsgraph", "ui.component_editor:_on_depsgraph", "ui.hypergraph:_on_depsgraph",
     "operators.skin_layers:on_depsgraph", "ui.soft_overlay:_on_depsgraph", "command_line.undo_text:_on_depsgraph",
+    "ui.object_normals:_on_depsgraph",
     "operators.joint_marquee:_count", "ui.maya_grid_depth:_depth_on_depsgraph",
     "ui.distance_dimensions:_on_depsgraph", "ui.editor_chrome:_drop_stats_on_keys"))
 

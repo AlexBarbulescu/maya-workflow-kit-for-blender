@@ -108,6 +108,12 @@ class ALLSET_AddonPreferences(bpy.types.AddonPreferences):
     # extension changes nothing until the user opts in (welcome dialog / button / switch).
     maya_mode: bpy.props.BoolProperty(name="Maya Mode", default=False, options={'HIDDEN'})
 
+    # Display > Polygons > Limit to Selected (ui/object_normals.py): off = the polygon display toggles act on every mesh,
+    # on = on the selected meshes only. Kept between sessions, like Maya.
+    poly_display_limit_selected: bpy.props.BoolProperty(
+        name="Limit to Selected", default=False, options={'HIDDEN'},
+        description="Polygon display toggles act on the selected meshes only (off: on every mesh)")
+
     # In-View Editor (ui/in_view_settings.py): the drag speed set with the pie in its title (1 = full speed) and
     # how far its title was dragged from its place beside the manipulator / object (px at UI scale 1). Used only
     # while in_view_speed_pie / in_view_title_move are on; kept while they are off.

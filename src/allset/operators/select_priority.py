@@ -277,8 +277,9 @@ def _enabled(context):
 def face_edge_pick(context, region, event):
     """#546: in edge mode Shift+click on an edge that is selected only as part of a selected face picks that edge
     (active, still selected), like Maya, where the faces stay selected in edge mode and the edge is added to them
-    (Edit Mesh > Wedge turns the faces about it). Blender's toggle would drop the edge and so the face. True when
-    it picked. Multi-Component mode (F7) too, where a vertex near the mouse wins over the edge."""
+    (Edit Mesh > Wedge turns the faces about it); a second Shift+click on it takes the edge off and keeps the faces.
+    Blender's toggle would drop the edge and so the face. True when it handled the click. Multi-Component mode (F7)
+    too, where a vertex near the mouse wins over the edge."""
     if not event.shift or event.ctrl or event.alt:
         return False
     mode = tuple(context.tool_settings.mesh_select_mode)
@@ -299,10 +300,14 @@ def face_edge_pick(context, region, event):
     bm = bmesh.from_edit_mesh(ob.data)
     bm.edges.ensure_lookup_table()
     edge = bm.edges[hit[1][1]]
-    if not edge.select or bm.select_history.active is edge or not any(f.select for f in edge.link_faces):
+    if not edge.select or not any(f.select for f in edge.link_faces):
         return False
+    # Shift+click on the picked edge again takes only the edge off (Maya keeps the faces): the edge goes back to
+    # being part of the selected faces, no longer the picked edge
+    was_picked = bm.select_history.active is edge
     bm.select_history.discard(edge)
-    bm.select_history.add(edge)
+    if not was_picked:
+        bm.select_history.add(edge)
     bmesh.update_edit_mesh(ob.data, loop_triangles=False, destructive=False)
     return True
 

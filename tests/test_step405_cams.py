@@ -199,7 +199,9 @@ def test_persp_view_copies_the_persp_camera():
     assert _close(d.shift_x, 0.05) and _close(d.shift_y, -0.02)
     assert _close(d.clip_start, 0.5 * unit) and _close(d.clip_end, 5000.0 * unit), (d.clip_start, d.clip_end)
     assert d.allset_renderable, "a copy of persp renders, like persp"
-    assert _close(d.display_size, unit), d.display_size
+    # Locator Scale 1: the icon keeps its centimetre size whatever the linear unit, like Maya
+    assert _close(d.display_size, units.cm_unit(bpy.context.scene)), d.display_size
+    assert _close(d.allset_locator_scale, 1.0), d.allset_locator_scale
     eye = Vector((1.0, 2.0, 0.5)) + rot @ Vector((0.0, 0.0, 12.0))
     assert (ob.matrix_world.translation - eye).length < 1e-4, ob.matrix_world.translation
     assert ob.matrix_world.to_quaternion().rotation_difference(rot).angle < 1e-4

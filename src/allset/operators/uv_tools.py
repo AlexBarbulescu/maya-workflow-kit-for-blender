@@ -7,8 +7,8 @@
 - UV Shell = Blender UV island. Blender's island operators group UVs by shared coordinates and ignore seams
   (pack_islands / average_islands_scale), only unwrap reads seams. So Cut = seam + the smaller side moved
   2e-4 off the cut (a real split that still looks in place), Sew = seam cleared + the UVs on the edge joined half-way.
-- Unfold = Blender Unwrap (Minimum Stretch) on the chosen shells with their borders kept as seams, each shell put back where
-  it was; Layout = operators/uv_layout.py (Pack Islands with the Layout options: by default the shells scaled to one
+- Unfold = Blender Unwrap (Conformal) relaxed against the 3D surface on the chosen shells with their borders kept as
+  seams, each shell put back where it was; Layout = operators/uv_layout.py (Pack Islands with the Layout options: by default the shells scaled to one
   texel density, packed together into 0-1 without turning, no padding);
   Texel Density = px per Maya unit.
 
@@ -43,8 +43,8 @@ from .uv_projection import (AUTOPROJ, PLANE_ITEMS, ALLSET_OT_uv_automatic,  # no
                             note_object_state, object_state_ok)
 
 MAYA_MAP_SIZE = 512
-UNFOLD_STEPS = 10        # Blender Minimum Stretch iterations per Maya Unfold iteration
-NOTICE_UNFOLD = "Unfold uses Blender Unwrap (Minimum Stretch), not Unfold3D: shapes can differ from Maya."
+UNFOLD_STEPS = 10        # Blender Minimum Stretch iterations per Unfold iteration (a shell kept from crossing itself)
+NOTICE_UNFOLD = "Unfold uses the kit's own flattening, not Unfold3D: shapes can differ from Maya."
 
 
 class ALLSET_PG_uv(bpy.types.PropertyGroup):
@@ -172,33 +172,40 @@ def sew(bm, uv, edges, move=False):
 
 # --- Unfold / Layout (Blender operators with the selection set up) -----------------------------------
 
-def mark_shell_borders(bm, uv, faces):
+def mark_shell_borders(bm, uv, faces, every=None, cuts=None):
     """Seams on the borders of the shells of ``faces`` and on the cuts inside a shell (an edge whose two faces have
-    different UVs there): an unwrap keeps all of them apart."""
-    where = {f: i for i, isl in enumerate(islands(bm, uv, [f for f in bm.faces if not f.hide])) for f in isl}
+    different UVs there): an unwrap keeps all of them apart. ``every`` / ``cuts``: the islands of the visible faces
+    and their cut edges (``islands``), when the caller has them already."""
+    if every is None:
+        cuts = set()
+        every = islands(bm, uv, [f for f in bm.faces if not f.hide], cuts=cuts)
+    where = {f: i for i, isl in enumerate(every) for f in isl}
     fs = set(faces)
     for e in {e for f in faces for e in f.edges}:
-        linked = [f for f in e.link_faces if not f.hide]
+        linked = [l for l in e.link_loops if not l.face.hide]
         if len(linked) != 2:
             continue
-        a, b = linked
-        if where[a] != where[b] or (a in fs) != (b in fs) or \
-                not all(_same(_uv_at(a, v, uv), _uv_at(b, v, uv)) for v in e.verts):
+        la, lb = linked
+        a, b = la.face, lb.face
+        if where[a] != where[b] or (a in fs) != (b in fs) or e in cuts:
             e.seam = True
 
 
-def unfold(context, ob, fallback=True, iterations=1, no_flip=True):
-    """Maya Unfold on the target shells of ``ob``: Blender Unwrap (Minimum Stretch), each shell back in its place;
-    in a shell selected only in part just the selected UVs move.
-    ``iterations`` = the Unfold option (0 = one quick flattening without relaxing, each more = more stretch relaxed),
-    ``no_flip`` = Prevent triangle flips."""
+def unfold(context, ob, fallback=True, iterations=1, no_flip=True, no_cross=True):
+    """Maya Unfold on the target shells of ``ob``: one flattening (Blender Unwrap, Conformal) relaxed against the 3D
+    surface (uv_optimize_math.optimize), each shell back in its place; in a shell selected only in part just the
+    selected UVs move.
+    ``iterations`` = the Unfold option (0 = the flattening alone, each more = one more relaxing pass),
+    ``no_flip`` = Prevent triangle flips, ``no_cross`` = Prevent self border intersections."""
     from .uv_modify import all_points, selected_ids
     from .uv_shells import _index_loops
     bm = bmesh.from_edit_mesh(ob.data)
     uv = bm.loops.layers.uv.verify()
     bm.faces.index_update()
     synced = sync(context)
-    shells = target_islands(bm, uv, synced, fallback=fallback)
+    cuts = set()
+    every = islands(bm, uv, [f for f in bm.faces if not f.hide], cuts=cuts)
+    shells = target_islands(bm, uv, synced, fallback=fallback, every=every)
     if not shells:
         return 0
     faces = [f for isl in shells for f in isl]
@@ -219,20 +226,42 @@ def unfold(context, ob, fallback=True, iterations=1, no_flip=True):
             pinned += [(f.index, i, l[uv].pin_uv) for f in isl for i, l in enumerate(f.loops)]
             for l in held:
                 l[uv].pin_uv = True
-    mark_shell_borders(bm, uv, faces)
+    mark_shell_borders(bm, uv, faces, every, cuts)
     # Maya Unfold keeps each shell's UV area and the mean of its UVs, and a shell whose UVs were laid out facing
     # the right way keeps its direction; a mirrored or collapsed shell takes the direction the unfold gives it.
     # (A shell selected in part is held in place by its pinned UVs instead.)
-    before = [([f.index for f in isl], _point_mean(isl, uv), sum(_uv_area(f, uv) for f in isl)) for isl in whole]
-    old_uvs = [[tuple(l[uv].uv) for f in isl for l in f.loops] for isl in whole]
-    upright = [_upright(isl, uv) for isl in whole]
+    before, old_uvs, upright = [], [], []
+    for isl in whole:
+        mean, area, signed, uvs = _shell_uvs(isl, uv)
+        before.append(([f.index for f in isl], mean, area))
+        old_uvs.append(uvs)
+        upright.append(area > 1e-12 and signed > 0.9 * area)    # facing the right way nearly everywhere
     bmesh.update_edit_mesh(ob.data)
-    if iterations <= 0:
-        kw = {"method": 'CONFORMAL'}
-    else:
-        kw = {"method": 'MINIMUM_STRETCH', "iterations": min(UNFOLD_STEPS * iterations, 10000), "no_flip": no_flip}
+    shell_faces = [[f.index for f in isl] for isl in shells]
+
+    def flatten():
+        # one flattening of the whole shell first (a flat or developable surface comes out in its true shape), then
+        # each iteration relaxes the remaining stretch against the 3D surface
+        bpy.ops.uv.unwrap(margin=0.0, method='CONFORMAL')
+        if iterations <= 0:
+            return
+        bm = bmesh.from_edit_mesh(ob.data)
+        uv = bm.loops.layers.uv.verify()
+        crossed = set(_relax_unfolded(ob, bm, uv, shell_faces, iterations, no_flip, no_cross))
+        if crossed:
+            # Prevent self border intersections / triangle flips: such a shell unfolds from a layout that keeps
+            # its border apart and every triangle facing the right way instead (only its faces selected)
+            for f in bm.faces:
+                f.select_set(False)
+            for f in bm.faces:
+                if f.index in crossed:
+                    f.select_set(True)
+        bmesh.update_edit_mesh(ob.data)
+        if crossed:
+            bpy.ops.uv.unwrap(margin=0.0, method='MINIMUM_STRETCH',
+                              iterations=min(UNFOLD_STEPS * iterations, 10000), no_flip=no_flip)
     try:
-        _with_faces(context, ob, faces, lambda: bpy.ops.uv.unwrap(margin=0.0, **kw))
+        _with_faces(context, ob, faces, flatten)
     finally:
         bm = bmesh.from_edit_mesh(ob.data)
         uv = bm.loops.layers.uv.verify()
@@ -242,61 +271,199 @@ def unfold(context, ob, fallback=True, iterations=1, no_flip=True):
     # one factor for all unfolded shells: Maya's rule keeps the *total* area (one-shell cases), and a common
     # factor keeps the even texel density Blender's unwrap gives the shells (sweep M66-3: Unfold then Layout)
     area = sum(a for _i, _m, a in before)
-    now = sum(_uv_area(bm.faces[i], uv) for idx, _m, _a in before for i in idx)
+    after = [_shell_uvs([bm.faces[i] for i in idx], uv) for idx, _m, _a in before]
+    now = sum(a for _m, a, _s, _u in after)
     k = math.sqrt(area / now) if now > 1e-12 and area > 1e-12 else 1.0
-    for (idx, mean, _area), old, keep_turn in zip(before, old_uvs, upright):
+    for (idx, mean, _area), old, keep_turn, (c, _a, _s, now_uvs) in zip(before, old_uvs, upright, after):
         isl = [bm.faces[i] for i in idx]
-        c = _point_mean(isl, uv)
-        turn = _best_turn(old, [tuple(l[uv].uv) for f in isl for l in f.loops]) if keep_turn else complex(1.0, 0.0)
-        for loop in _island_loops(isl):
-            z = complex(*(loop[uv].uv - c)) * turn * k
-            loop[uv].uv = mean + Vector((z.real, z.imag))
+        cx, cy = c
+        loops = _island_loops(isl)
+        m = (_best_turn(old, now_uvs) if keep_turn else complex(1.0, 0.0)) * k
+        for loop, (x, y) in zip(loops, now_uvs):
+            z = complex(x - cx, y - cy) * m
+            loop[uv].uv = (mean.x + z.real, mean.y + z.imag)
     bmesh.update_edit_mesh(ob.data)
     return len(shells)
 
 
-def _upright(island, uv):
-    """True when the shell's UVs face the right way (counter-clockwise) nearly everywhere: no mirrored, folded or
-    collapsed layout, so its direction is one to keep."""
-    signed = 0.0
-    total = 0.0
-    for f in island:
+def _relax_unfolded(ob, bm, uv, shell_faces, iterations, no_flip, no_cross):
+    """Relax each flattened shell (face indices) ``iterations`` times against its 3D surface; pinned UVs stay.
+    Returns the face indices of the shells left with a triangle turned over (``no_flip``) or a border crossing
+    itself (``no_cross``)."""
+    import numpy as np
+    from . import uv_optimize_math
+    from .uv_shells import _index_loops, uv_points
+    bm.faces.ensure_lookup_table()
+    bm.verts.index_update()
+    _index_loops(bm)
+    tris = None
+    mw = ob.matrix_world
+
+    def flipped(U, T):
+        # Prevent triangle flips: a triangle turned over
+        if not no_flip or not len(T):
+            return False
+        sa = uv_optimize_math._uv_signed_areas(U, T)
+        return bool((sa * (1.0 if sa.sum() >= 0 else -1.0) < -1e-12).any())
+
+    def spoiled(U, T, border):
+        # ... or (Prevent self border intersections) the border crosses itself. Such a shell is done again by a
+        # solver that keeps both from happening.
+        return flipped(U, T) or (no_cross and _border_crosses(U, border))
+
+    crossed = []
+    for idx in shell_faces:
+        faces = [bm.faces[i] for i in idx]
+        if no_cross and _border_crosses(*_flat_border(faces, uv)):
+            crossed += idx          # the flattening alone already crosses itself: relaxing it won't help
+            continue
+        # the shell's UVs (like uv_optimize._shell_problem, every UV free but the pinned ones)
+        groups = uv_points(bm, uv, [l for f in faces for l in f.loops])
+        index = {l: i for i, ls in enumerate(groups) for l in ls}
+        U = np.array([tuple(ls[0][uv].uv) for ls in groups], float)
+        border = _border_edges([[index[l] for l in f.loops] for f in faces]) if no_cross else None
+        P = np.array([tuple(mw @ ls[0].vert.co) for ls in groups], float)
+        T = []
+        for f in sorted(faces, key=lambda f: f.index):      # face order, like uv_optimize._shell_problem
+            if len(f.loops) == 4:
+                T += uv_optimize_math.quad_split(P, [index[l] for l in f.loops])
+            else:
+                if tris is None:
+                    tris = {}
+                    for tri in bm.calc_loop_triangles():
+                        tris.setdefault(tri[0].face, []).append(tri)
+                T += [[index[l] for l in tri] for tri in tris.get(f, ())]
+        T = np.array(T, int).reshape(-1, 3)
+        if flipped(U, T):
+            crossed += idx
+            continue
+        held = np.array([any(l[uv].pin_uv for l in ls) for ls in groups])
+        new = np.asarray(uv_optimize_math.optimize(P, U, T, held, iterations=iterations, prevent_flips=no_flip,
+                                                   keep_centre=True), float)
+        # relaxing pressed two border parts (the sides of a cut) over each other: the step is shortened until they
+        # only meet (at the shortest, the flattening stays as it is)
+        t = 1.0
+        while spoiled(new, T, border):
+            t *= 0.5
+            new = U + (new - U) * 0.5 if t >= 1.0 / 64 else U
+        for ls, p in zip(groups, new):
+            for l in ls:
+                l[uv].uv = (float(p[0]), float(p[1]))
+    return crossed
+
+
+def _flat_border(faces, uv):
+    """(UV points, border edges) of a shell just unwrapped (for ``_border_crosses``): an unwrap opens the shell
+    along its seams and open edges only, and a vertex's border corners within EPS are one UV (``uv_points``)."""
+    import numpy as np
+    fs = set(faces)
+    keys = {}           # vertex -> [(u, v, point id)]
+    pts = []
+    pairs = []
+
+    def point(loop):
+        x, y = loop[uv].uv
+        ks = keys.setdefault(loop.vert, [])
+        for kx, ky, i in ks:
+            if math.hypot(x - kx, y - ky) <= EPS:
+                return i
+        ks.append((x, y, len(pts)))
+        pts.append((x, y))
+        return len(pts) - 1
+
+    for e in {e for f in faces for e in f.edges}:
+        ls = [l for l in e.link_loops if l.face in fs]
+        if len(ls) == 2 and not e.seam:
+            continue
+        for l in ls:
+            pairs.append((point(l), point(l.link_loop_next)))
+    return np.array(pts, float).reshape(-1, 2), np.array(pairs, int).reshape(-1, 2)
+
+
+def _border_edges(polys):
+    """(k, 2) array: the border edges (point index pairs used by one polygon only) of ``polys``."""
+    import numpy as np
+    count = {}
+    for poly in polys:
+        for k, a in enumerate(poly):
+            b = poly[(k + 1) % len(poly)]
+            key = (a, b) if a < b else (b, a)
+            count[key] = count.get(key, 0) + 1
+    return np.array([k for k, n in count.items() if n == 1], int).reshape(-1, 2)
+
+
+def _border_crosses(U, E, chunk=256):
+    """True when two of the border edges ``E`` (``_border_edges``) cross each other at the UV points ``U``."""
+    import numpy as np
+    if len(E) < 4:
+        return False
+    A, B = U[E[:, 0]], U[E[:, 1]]
+    lo, hi = np.minimum(A, B), np.maximum(A, B)
+
+    def side(p, q, r):
+        return (q[..., 0] - p[..., 0]) * (r[..., 1] - p[..., 1]) - (q[..., 1] - p[..., 1]) * (r[..., 0] - p[..., 0])
+    for s in range(0, len(E), chunk):
+        e = E[s:s + chunk]
+        a, b = A[s:s + chunk, None], B[s:s + chunk, None]
+        near = ((lo[s:s + chunk, None] <= hi[None]) & (hi[s:s + chunk, None] >= lo[None])).all(-1)
+        shared = ((e[:, None, :, None] == E[None, :, None, :]).any(-1)).any(-1)
+        c, d = A[None], B[None]
+        hit = near & ~shared & (side(c, d, a) * side(c, d, b) < 0) & (side(a, b, c) * side(a, b, d) < 0)
+        if hit.any():
+            return True
+    return False
+
+
+def _shell_uvs(faces, uv):
+    """One pass over a shell's UVs: (``_point_mean``, UV area, signed UV area (counter-clockwise > 0), the UV of
+    every corner in face order)."""
+    by_vert = {}
+    tx = ty = 0.0
+    n = 0
+    area = signed = 0.0
+    uvs = []
+    for f in faces:
         a = 0.0
-        ls = f.loops
-        for i in range(len(ls)):
-            p, q = ls[i][uv].uv, ls[(i + 1) % len(ls)][uv].uv
-            a += p.x * q.y - q.x * p.y
+        first = len(uvs)
+        for loop in f.loops:
+            x, y = p = tuple(loop[uv].uv)
+            uvs.append(p)
+            seen = by_vert.get(loop.vert)
+            if seen is None:
+                by_vert[loop.vert] = [p]
+            elif p in seen or any(abs(x - qx) <= EPS and abs(y - qy) <= EPS for qx, qy in seen):
+                continue        # (the exact match first: most corners of a vertex share one UV)
+            else:
+                seen.append(p)
+            tx += x
+            ty += y
+            n += 1
+        px, py = uvs[-1]
+        for x, y in uvs[first:]:
+            a += px * y - x * py
+            px, py = x, y
         signed += a
-        total += abs(a)
-    return total > 1e-12 and signed > 0.9 * total
+        area += abs(a)
+    return Vector((tx / max(n, 1), ty / max(n, 1))), area / 2, signed / 2, uvs
 
 
 def _best_turn(old, new):
     """Unit complex number that turns the ``new`` UV points (about their centre) closest onto the ``old`` ones."""
-    n = len(old)
-    if not n:
+    import numpy as np
+    if not len(old):
         return complex(1.0, 0.0)
-    co = complex(sum(p[0] for p in old) / n, sum(p[1] for p in old) / n)
-    cn = complex(sum(p[0] for p in new) / n, sum(p[1] for p in new) / n)
-    h = sum((complex(*b) - co) * (complex(*a) - cn).conjugate() for a, b in zip(new, old))
+    o = np.array(old, float)
+    w = np.array(new, float)
+    o = (o[:, 0] - o[:, 0].mean()) + 1j * (o[:, 1] - o[:, 1].mean())
+    w = (w[:, 0] - w[:, 0].mean()) + 1j * (w[:, 1] - w[:, 1].mean())
+    h = complex(np.sum(o * np.conj(w)))
     return h / abs(h) if abs(h) > 1e-18 else complex(1.0, 0.0)
 
 
 def _point_mean(island, uv):
     """Mean of the shell's UV positions, each UV (vertex + coordinate) once. A vertex's UVs are compared only
     with that vertex's own UVs: comparing with every UV of the shell froze Blender for minutes on dense shells."""
-    by_vert = {}
-    total = Vector((0.0, 0.0))
-    n = 0
-    for loop in _island_loops(island):
-        p = loop[uv].uv
-        seen = by_vert.setdefault(loop.vert, [])
-        if not any(_same(q, p) for q in seen):
-            q = p.copy()
-            seen.append(q)
-            total += q
-            n += 1
-    return total / max(n, 1)
+    return _shell_uvs(island, uv)[0]
 
 
 def layout_picks(context, fallback=True):
@@ -415,7 +582,7 @@ class ALLSET_OT_uv_sew(bpy.types.Operator):
 @undo_steps.no_redo_panel      # no Adjust Last Operation (Maya has none)
 class ALLSET_OT_uv_unfold(bpy.types.Operator):
     """Unfold the selected UV shells (all when none are selected), keeping their borders and places, with the Unfold
-    options; in a shell selected in part only the selected UVs move (Maya Unfold; Blender Unwrap, Minimum Stretch)"""
+    options; in a shell selected in part only the selected UVs move (Maya Unfold)"""
     bl_idname = "allset.uv_unfold"
     bl_label = "Unfold"
     bl_options = {'REGISTER', 'UNDO'}
@@ -428,7 +595,8 @@ class ALLSET_OT_uv_unfold(bpy.types.Operator):
     def execute(self, context):
         v = json.loads(self.options) if self.options else option_values("uv_unfold")
         fb = not picked_anywhere(context)
-        n = sum(unfold(context, ob, fb, v["iterations"], v["prevent_flips"]) for ob in _edit_meshes(context))
+        n = sum(unfold(context, ob, fb, v["iterations"], v["prevent_flips"], v.get("prevent_border", True))
+                for ob in _edit_meshes(context))
         if not n:
             return {'CANCELLED'}
         if v["layout_uvs"]:

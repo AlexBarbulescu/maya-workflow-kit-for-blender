@@ -83,6 +83,42 @@ def test_to_region():
     assert px.tolist() == [[10, 20], [110, 220], [60, 70]], px.tolist()
 
 
+def test_point_selection_on_borders():
+    """#594: the UV points at both ends of each border side, selected where the UV is (UV Sync off: per UV)."""
+    _clear()
+    ob = _two_quads(split=True)
+    bm = bmesh.from_edit_mesh(ob.data)
+    uv = bm.loops.layers.uv.active
+    for f in bm.faces:
+        f.select_set(True)
+    target = next(l for f in bm.faces for l in f.loops if tuple(round(x, 4) for x in l[uv].uv) == (0.0, 0.0))
+    for f in bm.faces:
+        for l in f.loops:
+            compat.set_uv_vert_selected(l, uv, l is target)
+    bmesh.update_edit_mesh(ob.data)
+    uvd._cache.clear()
+    pts = uvd.segments_of(ob, False)
+    sel = uvd.point_selection(ob, False)
+    assert len(sel) == len(pts) == 16, (len(sel), len(pts))
+    picked = {tuple(round(float(v), 4) for v in p) for p in pts[sel]}
+    assert picked == {(0.0, 0.0)}, picked
+    assert sel.sum() == 2, f"the UV ends two border sides: {int(sel.sum())}"
+    ts = bpy.context.scene.tool_settings
+    ts.use_uv_select_sync = False
+    compat.set_uv_island_mode(ts, False)
+    assert uvd.point_mode(ts)
+    ts.uv_select_mode = 'EDGE'
+    assert not uvd.point_mode(ts)
+
+
+def test_dot_triangles():
+    tris = uvd.dot_triangles([(10.0, 20.0), (0.0, 0.0)], 2.5)
+    assert tris.shape == (2 * uvd.DOT_SIDES * 3, 2), tris.shape
+    first = tris[:uvd.DOT_SIDES * 3]
+    d = ((first - (10.0, 20.0)) ** 2).sum(axis=1) ** 0.5
+    assert abs(d.max() - 2.5) < 1e-6 and d.min() == 0.0, (d.min(), d.max())
+
+
 def test_display_ops():
     _clear()
     ob = _two_quads(split=True)

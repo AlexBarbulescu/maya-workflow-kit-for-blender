@@ -32,7 +32,8 @@ _OUTLINER_CLICK = _click({"extend": False, "extend_range": False, "deselect_all"
                          {"extend": True, "extend_range": False, "deselect_all": True},
                          {"extend": True, "extend_range": True, "deselect_all": True})
 # Graph Editor (Maya): Shift toggles; Ctrl+click acts like a plain click; Ctrl+Shift adds — the plain / Ctrl /
-# Ctrl+Shift rules that Blender's clickselect lacks are applied by allset.select_2d_click placed first (patch below);
+# Ctrl+Shift rules that Blender's clickselect lacks, and every click on a curve line (picks the whole curve), are
+# applied by allset.select_2d_click placed first (patch below);
 # these items are what runs if that operator passes through.
 _GRAPH_CLICK = _click({"extend": False, "deselect_all": True},
                       {"extend": True}, {"extend": False, "deselect_all": True}, {"extend": True})
@@ -107,7 +108,7 @@ def patch_selection(kd):
 # first-place operators that apply the Maya rule around Blender's own selection
 # (operators/select_2d.py). (keymap family key, editor, [(shift, ctrl, rule)]) for clicks; boxes: Shift = XOR.
 SELECT_2D_CLICKS = ((("graph.clickselect", "PRESS"), 'GRAPH', ((False, False, 'KEEP'), (False, True, 'CTRL'),
-                                                               (True, True, 'ADD'))),
+                                                               (True, False, 'SHIFT'), (True, True, 'ADD'))),
                     (("action.clickselect", "PRESS"), 'DOPE', ((False, True, 'DESELECT'), (True, True, 'ADD'))),
                     (("outliner.item_activate", "CLICK"), 'OUTLINER', ((False, True, 'TOGGLE'),)))
 SELECT_2D_BOXES = ((("graph.select_box", "CLICK_DRAG"), 'GRAPH'), (("action.select_box", "CLICK_DRAG"), 'DOPE'),

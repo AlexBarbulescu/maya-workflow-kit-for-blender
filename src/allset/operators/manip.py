@@ -530,6 +530,49 @@ class ALLSET_OT_manip_press(bpy.types.Operator):
         return {'PASS_THROUGH'}
 
 
+class ALLSET_OT_manip_click(bpy.types.Operator):
+    """LMB click (no drag) on a manipulator handle: the handle stays the active one and, like Maya, the click selects
+    nothing under it"""
+    bl_idname = "allset.manip_click"
+    bl_label = "Manipulator Click"
+    bl_options = {'INTERNAL'}
+
+    def invoke(self, context, _event):
+        if not from_xform_gizmo(context):
+            return {'PASS_THROUGH'}
+        gz = next((g for g in context.gizmo_group.gizmos if g.is_highlight), None)
+        return {'FINISHED'} if gz is not None else {'PASS_THROUGH'}
+
+
+def _slider_takes_mmb(context):
+    """True when the Channel Box virtual slider takes a middle drag in the view (picked channels to change)."""
+    from ..ui import cb_slider
+    if context.mode not in {'OBJECT', 'POSE', 'EDIT_MESH'} or not cb_slider.slider_armed(context):
+        return False
+    pairs = cb_slider.slider_targets(context)
+    if context.mode == 'EDIT_MESH':
+        pairs = [p for p in pairs if p[1].startswith(cb_slider.MODEL_PREFIX)]
+    return bool(pairs)
+
+
+class ALLSET_OT_manip_mmb_pick(bpy.types.Operator):
+    """MMB on a manipulator handle makes it the active handle and the middle drag moves along it, like Maya"""
+    bl_idname = "allset.manip_mmb_pick"
+    bl_label = "Manipulator Middle Press"
+    bl_options = {'INTERNAL'}
+
+    def invoke(self, context, _event):
+        if not from_xform_gizmo(context) or context.window is None or _slider_takes_mmb(context):
+            return {'PASS_THROUGH'}
+        gz = next((g for g in context.gizmo_group.gizmos if g.is_highlight), None)
+        kind, handle = handle_from_gizmo(context, gz) if gz is not None else (None, None)
+        if kind is not None:
+            HANDLES[kind] = handle
+            context.area.tag_redraw()
+        # the tool's middle drag (allset.manip_mmb) then runs along it
+        return {'PASS_THROUGH'}
+
+
 TRANSFORM_OPS = {'TRANSLATE': "translate", 'ROTATE': "rotate", 'RESIZE': "resize"}
 
 
@@ -1123,6 +1166,6 @@ def option_state(option):
 
 
 classes = (ALLSET_OT_manip_duplicate, ALLSET_OT_manip_release, ALLSET_OT_manip_option, ALLSET_OT_manip_size,
-           ALLSET_OT_manip_press, ALLSET_OT_manip_mmb, ALLSET_OT_manip_ctrl, ALLSET_OT_manip_mmb_auto,
+           ALLSET_OT_manip_press, ALLSET_OT_manip_click, ALLSET_OT_manip_mmb_pick, ALLSET_OT_manip_mmb, ALLSET_OT_manip_ctrl, ALLSET_OT_manip_mmb_auto,
            ALLSET_OT_manip_slide, ALLSET_OT_manip_slide_hint, ALLSET_OT_manip_slide_hint_move,
            ALLSET_OT_manip_mmb_edge)

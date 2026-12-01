@@ -11,7 +11,10 @@ F-Curves: the editor's own Show Handles value moves into the kit (``_owned``, by
 ``space.show_handles`` is set off; the kit draws the handles (``ui/graph_keys_draw.py``) and picks / drags them
 (``operators/graph_handle_drag.py``). The value goes back to the editor when the editor leaves F-Curves mode, the
 pref or Maya mode goes off, and around every file save (so a saved file keeps the user's value). Turning Blender's
-own Show Handles back on (its View menu) counts as the kit value turning on.
+own Show Handles back on (its View menu) counts as the kit value turning on. An editor copied from a kit editor
+(Dock, Tear Off, Blender's Duplicate Area) carries the held-off Show Handles: the kit's Dock hands over the source's
+kit value (``adopt``); any other new editor that turns up with Show Handles off while the kit holds editors gets the
+kit value those editors share, else on (``copied_value``).
 
 Display rule (``display_ends``): from the key in region pixels, along the arm's direction (frame, display value
 mapped to pixels), ``FIXED_PX`` x UI scale long for a non-weighted curve; the real handle for a weighted one. An arm
@@ -31,7 +34,7 @@ LINE_SEL_RGBA = (1.0, 1.0, 1.0, 1.0)      # selected tangent line (white)
 SYNC = 0.1                          # s between editor checks
 
 _owned = {}                         # SpaceGraphEditor pointer -> the editor's own Show Handles value
-_state = {"saving": False}
+_state = {"saving": False, "seen": None}     # seen: editor pointers of the last check (None = next check is a first look)
 
 
 # --- which editors the kit draws handles for --------------------------------------------------------------------
@@ -73,6 +76,23 @@ def set_shows_handles(space, on):
     _redraw_graphs()
 
 
+def copied_value(values):
+    """Kit value for a new editor copied from a kit editor: the value every kit editor shares, else on."""
+    values = set(values)
+    return values.pop() if len(values) == 1 else True
+
+
+def adopt(src, dst):
+    """``dst`` was copied from ``src``: it takes ``src``'s Show Handles as the user sees it."""
+    p = _ptr(dst)
+    if p is None or not owns(src):
+        return
+    _owned[p] = shows_handles(src)
+    if dst.show_handles:
+        dst.show_handles = False
+    _redraw_graphs()
+
+
 def _graph_spaces():
     wm = getattr(bpy.context, "window_manager", None)
     for window in wm.windows if wm is not None else ():
@@ -89,13 +109,15 @@ def sync(context=None):
     """Take over / give back each Graph Editor's handles. Returns the number of editors changed."""
     on = feature_on(context) and not _state["saving"]
     changed, seen = 0, set()
+    prev, held = _state["seen"], list(_owned.values())
     for space in _graph_spaces():
         p = space.as_pointer()
         seen.add(p)
         want = on and space.mode == 'FCURVES'
         if want:
             if p not in _owned:
-                _owned[p] = bool(space.show_handles)
+                copied = prev is not None and p not in prev and held and not space.show_handles
+                _owned[p] = copied_value(held) if copied else bool(space.show_handles)
                 changed += 1
             elif space.show_handles:            # Blender's own Show Handles turned on
                 _owned[p] = True
@@ -107,6 +129,7 @@ def sync(context=None):
             changed += 1
     for p in [p for p in _owned if p not in seen]:     # closed editors (freed pointers are reused)
         del _owned[p]
+    _state["seen"] = seen if on else None
     if changed:
         _redraw_graphs()
     return changed
@@ -158,6 +181,7 @@ def _save_post(*_args):
 @persistent
 def _load_pre(*_args):
     _owned.clear()          # the next file's editors carry their own values
+    _state["seen"] = None
 
 
 # --- Maya View > Tangents (Always / Never / On Active Keys) ------------------------------------------------------
@@ -326,6 +350,7 @@ def register():
         if fn not in handlers:
             handlers.append(fn)
     _state["saving"] = False
+    _state["seen"] = None
     if not bpy.app.timers.is_registered(_tick):
         bpy.app.timers.register(_tick, first_interval=SYNC, persistent=True)
 
@@ -342,5 +367,6 @@ def unregister():
     except (AttributeError, ReferenceError):
         _owned.clear()
     _state["saving"] = False
+    _state["seen"] = None
     if hasattr(bpy.types.WindowManager, "allset_graph_tangents"):
         del bpy.types.WindowManager.allset_graph_tangents

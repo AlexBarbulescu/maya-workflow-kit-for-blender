@@ -102,7 +102,11 @@ class ALLSET_OT_weight_mask(bpy.types.Operator):
                     native('paint.' + prefix + '_select_all')(
                         action={'ALL': 'SELECT', 'NONE': 'DESELECT', 'INVERT': 'INVERT'}[self.action])
                 elif self.action in {'BOX', 'CIRCLE', 'LASSO'}:
-                    native('view3d.select_' + self.action.lower())('INVOKE_DEFAULT')
+                    # #399: the selection tool to drag with, like the Select / Paint Select modes; a box / lasso /
+                    # circle already waiting for the next drag would take the Alt+drag meant to tumble the view
+                    if self.action != 'CIRCLE':
+                        state(context).select_shape = self.action
+                    use_select_tool(context, 'builtin.select_' + self.action.lower())
                 elif self.action == 'REVEAL':
                     bpy.ops.paint.face_vert_reveal()
                 elif self.action in {'HIDE', 'HIDE_OTHER'}:
@@ -382,6 +386,21 @@ def paint_mode(context):
     return 'PAINT'
 
 
+def use_select_tool(context, idname):
+    """Switch the weight-paint tool to the selection tool ``idname``, remembering the paint tool it replaces (Paint
+    mode brings it back)."""
+    if paint_mode(context) == 'PAINT':
+        ws = context.workspace
+        tool = ws.tools.from_space_view3d_mode('PAINT_WEIGHT', create=False) if ws else None
+        state(context).paint_tool = tool.idname if tool is not None and tool.idname else 'builtin.brush'
+    from ..ui import toolbox
+    toolbox.KEEP_PAINT[0] = True
+    try:
+        skin.set_view_tool(context, idname)
+    finally:
+        toolbox.KEEP_PAINT[0] = False
+
+
 def next_mode(mode, step):
     return PAINT_MODES[(PAINT_MODES.index(mode) + step) % len(PAINT_MODES)]
 
@@ -427,18 +446,9 @@ class ALLSET_OT_skin_paint_mode(bpy.types.Operator):
             if mode == 'PAINT':
                 skin.set_view_tool(context, s.paint_tool or 'builtin.brush')
             else:
-                if current == 'PAINT':
-                    ws = context.workspace
-                    tool = ws.tools.from_space_view3d_mode('PAINT_WEIGHT', create=False) if ws else None
-                    s.paint_tool = tool.idname if tool is not None and tool.idname else 'builtin.brush'
                 show_vertex_selection(mesh)
-                from ..ui import toolbox
-                toolbox.KEEP_PAINT[0] = True
-                try:
-                    skin.set_view_tool(context, SELECT_SHAPES.get(s.select_shape, _MODE_TOOLS[mode])
-                                       if mode == 'SELECT' else _MODE_TOOLS[mode])
-                finally:
-                    toolbox.KEEP_PAINT[0] = False
+                use_select_tool(context, SELECT_SHAPES.get(s.select_shape, _MODE_TOOLS[mode])
+                                if mode == 'SELECT' else _MODE_TOOLS[mode])
         except RuntimeError as ex:
             self.report({'WARNING'}, str(ex))
             return {'CANCELLED'}

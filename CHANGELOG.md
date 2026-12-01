@@ -3,6 +3,112 @@
 All notable changes to Maya Workflow Kit (earlier versions were called Allset for Maya Users and, before that, Maya Kit). Format: [Keep a Changelog](https://keepachangelog.com/), versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+## [0.27.0] — 2026-11-30
+
+**Mirror, Transfer Attributes and the Move manipulator work the Maya way:** Mirror keeps a polyMirror node with its
+In-View Editor and manipulator, Transfer Attributes gets every option, snap keys pressed during a Move drag snap,
+Panels > Layouts and Saved Layouts, normals display kept on each mesh, and many fixes from your reports.
+
+### Added
+- **Mesh > Transfer Attributes, every option like Maya** (#554): more than one source (each target point takes the
+  closest of them); Mirroring X / Y / Z across the target's own plane; Flip UVs U / V; Color borders Ignore (one
+  color per point) and Preserve (color borders stay where the source has them); Sample space Local for positions;
+  Component reads positions, normals and colors through the UVs and Topology by point number (positions only when
+  the point counts match). Points read off a bent quad follow its shorter diagonal. The options window shows Sample
+  space in two rows, and Flip UVs / Color borders are greyed only while UV Sets / Color Sets are Off.
+- **Mesh Display normals** (thanks to @AlexBarbulescu, #592): Face / Vertex Normals also draw on meshes outside Edit
+  Mode; Lighting > Two Sided Lighting (off marks the faces turned away from the camera); Set to Face works on vertex
+  and face selections; Average works across every selected mesh with the distance in world space and Replace Zero
+  Normals By; Set Vertex Normal, Lock and Unlock act on the selected faces' corners in face selection.
+- **Display > Polygons > Face / Vertex Normals are kept on each mesh, like Maya:** the display stays on after the
+  mesh is deselected, shows in Object and Edit Mode in every view, is saved with the scene and follows undo. The
+  toggles act on every mesh; **Limit to Selected** (now a working check item, kept between sessions) limits them to
+  the selected meshes. Reset Display turns the normals off too, and the Attribute Editor's Display Normals rows are
+  the mesh's own switches.
+- **Mesh > Mirror keeps a polyMirror node you can change right away** (#600): with Combine with original on, the
+  mirror is a history node shown with its In-View Editor and manipulator, like Maya: Cut Geometry, Axis Position,
+  Offset (also by dragging the manipulator arrow), Axis, Direction, Border, Merge Threshold, Smoothing Angle and
+  Flip UVs change the result live and are also in the Channel Box INPUTS. The options window adds Border (Merge
+  border vertices / Bridge border edges / Do not merge borders), Smoothing Angle and Flip UVs with its direction.
+  Choice rows of the In-View Editor show the value name: drag sideways to step through the values, click for the list.
+  Geometry Type (with Cut Geometry off) adds Instance, an instance of each object scaled -1 along the axis, and
+  Flip, the object itself turned the same way (Flip UVs flips its UVs too); Axis Position Object mirrors across the
+  object's own axis plane, so a rotated object mirrors along its own axis like Maya.
+- **Panels > Layouts and Saved Layouts** (#596): Layouts lists Single Pane, Two Panes Side by Side / Stacked, Three
+  Panes Split Top / Left / Bottom / Right, Four Panes and Previous / Next Arrangement; the panes keep their order and
+  each panel its camera and settings. Saved Layouts lists the named layouts (Four View, Front/Persp, Persp/Graph,
+  Persp/UV Editor, Script Editor/Persp and the others) with their panel sizes, and the Tool Box Front/Persp button
+  works. The image plane's Attribute Editor gets Use Image Sequence, Image Number and Frame Offset.
+- **Panels > Saved Layouts with the Hypergraph, the Hypershade or the Render View** (#596): these editors are
+  windows in the kit, so the layout sets its other panes and opens them beside it; Persp/Relationship Editor shows an
+  Outliner under the persp view (Blender keeps sets and layers as collections there).
+- **Image plane with no image** (#589): Create > Free Image Plane's Attribute Editor has the imagePlane tab with
+  Display Mode, Image Name and Alpha Gain; Image Name's folder button picks the plane's image.
+- **Graph Editor: a click on a curve line picks the whole curve** (#593), like Maya: Shift toggles it, Ctrl+Shift adds
+  it, and the Add Key tool's middle click then keys that curve.
+- **Bevel corners:** with Chamfer on and Segments above 1, a corner where three or more bevelled edges meet closes
+  with a patch of quads, like Maya, instead of one large polygon (#213). Smart Bevel keeps its corner polygon.
+
+### Changed
+- **UV Editor > Modify > Unfold flattens a shell in its true shape** (#521): a flat or developable part (a strip bent
+  in its own plane, an open tube) comes out exactly as it lies in 3D, and curved shells (domes, cups, cut spheres)
+  stretch less; each Iteration relaxes the stretch once more. Prevent self border intersections now acts: a shell
+  whose border would cross itself, or that would keep a flipped triangle, unfolds the earlier way instead.
+- **Extrude (face) in the Channel Box and the Attribute Editor:** the node shows Translate, Rotate, Scale, Local
+  Translate, Local Rotate and Local Scale with the other values, in Maya's order, so the values the manipulator set can
+  be read and typed in; the In-View Editor keeps its five rows (#560).
+- **Edge mode: a second Shift+click on the edge picked on selected faces takes only the edge off**, the faces stay
+  selected, like Maya's toggle (#546).
+- **persp / top / front / side cameras and undo:** undoing (redoing) a Channel Box or Attribute Editor edit of the
+  camera's translate, rotate or Orthographic Width sets only that channel back (again); the place the views moved the
+  camera to stays, like Maya. A view turned to top, front, side or persp shows that camera's place and width (#564).
+- **A new skeleton's origin is its root joint:** the Joint Tool (and `cmds.joint`) puts the skeleton's origin on the
+  first joint, so the Move / Rotate / Scale manipulator of the selected skeleton sits on the root joint and the
+  skeleton turns and scales about it, like Maya; the root joint's Translate in the Channel Box is its place. Skeletons
+  in existing files keep their origin.
+- **Smooth Mesh Preview has the same shape as in Maya** (#588): each level is one plain Catmull-Clark step and open
+  borders keep their corners; in component mode 3 draws the wire and components on the smooth surface, 2 on the
+  cage. A preview made by an older version is updated the next time 2 or 3 is pressed.
+- **UV Optimize on a free shell** (#521): a fully selected shell splits its quads along the shorter 3D diagonal and
+  keeps its place, so one iteration on a squashed, bent shell ends in Maya's shape.
+- **Grid, view clipping and new cameras in metre, millimetre or inch scenes** (#590): the Maya grid and the startup
+  cameras' clipping keep their size when the linear unit changes, Grid Options shows its lengths in the scene's unit,
+  and a new camera's icon and Camera, Aim and Up's up node keep their size, like Maya.
+- **Middle press on a manipulator handle makes it the active handle** (#581) and the middle drag moves along it, like
+  Maya; a middle drag away from the manipulator still uses the last active handle.
+
+### Fixed
+- **Snap keys pressed during a Move manipulator drag** (#597): holding V (or X, C, J) after the drag of an arrow,
+  plane handle or the centre has started snaps from then on, like Maya; before, only a key held before the press
+  snapped. With V the moved pivot goes onto the vertex drawn nearest the mouse however far it is, like Maya (before,
+  the mouse had to be right over the vertex). A plain drag moves exactly as before, and one undo takes the whole drag
+  back.
+- **No long axis line across the view while dragging the Move manipulator** (#601): an arrow, plane handle or centre
+  drag shows only the manipulator with its yellow active handle, like Maya, also with V, X or J held (X and J land
+  on whole grid steps as before). In a front / side / top view or on a rotated handle X and J still use Blender's
+  move, which shows its line.
+- **Ctrl+middle-drag with the Move tool on edges or faces** (#552): edges or faces that meet at an angle push the
+  vertex they share further along their normals, like Maya, so the moved part keeps its offset (two faces at a right
+  angle move their shared corner the full distance along both normals). Vertices still move each along its own
+  normal by the same distance, so a selection of vertices grows like a scale.
+- **Shelf buttons that open an editor** (#599): a shelf button made with Ctrl+Shift+click from Windows > Hypershade,
+  Graph Editor, UV Editor, Dope Sheet or Node Editor (or UV > UV Editor) opens that editor, also when it is not open
+  yet; items of an editor's own menu bar still run in that editor.
+- **Marking menu flicks** (#585, #586, #587): a quick flick released before the menu is drawn always runs the one
+  radial item in its direction: very quick flicks no longer run nothing, a flick down no longer runs a row of the list
+  under the ring, and a small hook at the end of a flick no longer reaches a submenu item.
+- **Manipulator handles over components** (#591): a press on a Move / Scale plane handle over a face drags the handle,
+  and a click without a drag on any handle selects nothing under it, like Maya.
+- **Alt+mouse navigation with every select tool** (#399): an Alt+mouse key that another add-on or the keymap put in
+  a select tool's keymap no longer stops Alt+LMB tumble, Alt+MMB track or Alt+RMB dolly under that tool. Paint Skin
+  Weights' Selection masking Box / Lasso / Paint select buttons choose that tool instead of starting a shape at once.
+- **UV Editor:** shell borders no longer flicker off on every other redraw after an undo (#584); selected UVs and the
+  manipulator stay visible over the thick shell border lines (#594).
+- **Graph Editor keeps its tangent handles** when docked, torn off or copied (#595).
+- **Assign Existing Bake Set** accepts every bake set in its list again (#575).
+
 ## [0.26.0] — 2026-11-28
 
 **The Hypershade works with a Maya user's hands:** right-click node menus, Tab to create a node, middle-mouse drag to

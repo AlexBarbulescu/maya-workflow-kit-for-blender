@@ -7,20 +7,28 @@ bevel_maya.py and the other ``add_spec`` users.
 
 from mathutils import Vector
 
+from .. import i18n
+
 NODE = "polyExtrudeFace"
 COUNTER = "allset_polyExtrudeFace"     # scene ID property: Maya numbers nodes per scene
 FIELDS = ("thickness", "local_translate_z", "offset", "divisions", "keep_faces_together")
 LABELS = {"thickness": "Thickness", "local_translate_z": "Local Translate Z", "offset": "Offset",
           "divisions": "Divisions", "keep_faces_together": "Keep Faces Together"}
 DEFAULTS = {"thickness": 0.0, "local_translate_z": 0.0, "offset": 0.0, "divisions": 1, "keep_faces_together": True}
-# polyExtrudeFace attributes only the manipulator handles set: not In-View / Channel Box rows
-# (local handles, then the rotate rings and the world-axes handles of the manipulator's world / local switch)
+# polyExtrudeFace attributes the manipulator handles set (local handles, then the rotate rings and the world-axes
+# handles of the manipulator's world / local switch): Channel Box / Attribute Editor rows, not In-View rows
 MANIP_FIELDS = ("local_translate_x", "local_translate_y", "local_scale_x", "local_scale_y", "local_scale_z",
                 *(f"local_rotate_{a}" for a in "xyz"),
                 *(f"{t}_{a}" for t in ("translate", "rotate", "scale") for a in "xyz"))
 MANIP_LABELS = {f: " ".join(w.capitalize() for w in f.split("_")) for f in MANIP_FIELDS}
 MANIP_DEFAULTS = {f: (1.0 if "scale" in f else 0.0) for f in MANIP_FIELDS}
+# the labels made above that no other kit text has (translated Channel Box / Attribute Editor rows)
+i18n.mark("Local Rotate X"), i18n.mark("Local Rotate Y"), i18n.mark("Local Rotate Z")
 DEFAULTS.update(MANIP_DEFAULTS)
+# Channel Box rows in Maya's order: world handles, local handles, then the In-View values
+ROWS = (*(f"{t}_{a}" for t in ("translate", "rotate", "scale") for a in "xyz"),
+        *(f"local_{t}_{a}" for t in ("translate", "rotate", "scale") for a in "xyz"),
+        "offset", "keep_faces_together", "divisions", "thickness")
 # Maya world X / Z in Blender world (Y-up -> Z-up: Maya Z = Blender -Y)
 WORLD_X, MAYA_Z = Vector((1.0, 0.0, 0.0)), Vector((0.0, -1.0, 0.0))
 NOTICE = "Edit-mode operations have no history in Blender: only the last one can be changed here."
@@ -38,7 +46,9 @@ class Spec:
                  manip=(), in_view=True, object_check=None, pre_uv=False, hidden=(), with_object=False,
                  view_fields=None, component=None, full_manip=False,
                  choices=None, enabled=None, atomic=False, preview=None, prepare=None, cleanup=None,
-                 object_note=None, preserve_ids=False, allow_empty=False):
+                 object_note=None, frame=None, preserve_ids=False, allow_empty=False):
+        self.frame = frame                     # (ob, rec) -> (world centre, unit arrow direction, world length of
+        #                                        one arrow unit): where its manipulator sits, when not on its faces
         self.preserve_ids = preserve_ids       # shading/deletion keep the surviving component identities
         self.allow_empty = allow_empty         # deleting the whole mesh is a successful operation
         self.view_fields = tuple(view_fields if view_fields is not None else fields)   # In-View Editor rows
@@ -86,7 +96,7 @@ def add_spec(spec):
     return spec
 
 
-FACE = add_spec(Spec('FACE', NODE, FIELDS, dict(LABELS, **MANIP_LABELS), DEFAULTS,
+FACE = add_spec(Spec('FACE', NODE, ROWS, dict(LABELS, **MANIP_LABELS), DEFAULTS,
                      dict({"thickness": "NONE", "local_translate_z": "NONE", "offset": "NONE", "divisions": "INT",
                            "keep_faces_together": "BOOL"}, **{k: "NONE" for k in MANIP_FIELDS}),
-                     "local_translate_z", "extrude_edit", manip=MANIP_FIELDS))
+                     "local_translate_z", "extrude_edit", view_fields=FIELDS))

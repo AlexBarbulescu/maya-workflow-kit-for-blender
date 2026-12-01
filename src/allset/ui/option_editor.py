@@ -95,9 +95,9 @@ def restore_sessions(_dummy=None):
             values = {**spec.defaults(), **data.get('values', {})}
             for field in spec.fields:
                 try:
-                    setattr(holder, field.name, values[field.name])
+                    setattr(holder, field.name, option_windows.shown(spec, field.name, values[field.name]))
                 except (TypeError, ValueError):
-                    setattr(holder, field.name, field.default)
+                    setattr(holder, field.name, option_windows.shown(spec, field.name, field.default))
             sources = [w for w in wm.windows if w != window
                        and not any(marked_window.kind_of(a) == KIND for a in w.screen.areas)]
             sources.sort(key=lambda w: w.screen.name != data.get('source_screen'))
@@ -158,7 +158,7 @@ class ALLSET_OT_option_editor_open(bpy.types.Operator):
         defaults = spec.defaults()
         for name, value in {**defaults, **json.loads(self.values)}.items():
             if name in defaults:
-                setattr(holder, name, value)
+                setattr(holder, name, option_windows.shown(spec, name, value))
         _sessions[window.as_pointer()] = origin_data
         remember(window, origin_data)
         area = window.screen.areas[0]
@@ -186,7 +186,7 @@ class ALLSET_OT_option_editor_action(bpy.types.Operator):
             marked_window.close_later(context.window)
         elif self.action == 'RESET':
             for field in spec.fields:
-                setattr(holder, field.name, field.default)
+                setattr(holder, field.name, option_windows.shown(spec, field.name, field.default))
             option_windows.store(spec.key, None)
         elif self.action == 'SAVE':
             option_windows.store(spec.key, option_windows.values_of(spec, holder))
@@ -201,7 +201,8 @@ class ALLSET_OT_option_editor_action(bpy.types.Operator):
                 if apply_run is None:
                     # a Python operator call pushes no undo step: one step named after the command
                     result = undo_steps.command(
-                        spec.title, lambda: getattr(bpy.ops.allset, 'opt_'+spec.key)('EXEC_DEFAULT', **values))
+                        spec.title, lambda: getattr(bpy.ops.allset, 'opt_'+spec.key)(
+                            'EXEC_DEFAULT', **{k: option_windows.shown(spec, k, v) for k, v in values.items()}))
                 else:
                     def apply_command():
                         res = apply_run(bpy.context, values)

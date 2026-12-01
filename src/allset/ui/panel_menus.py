@@ -35,7 +35,8 @@ GREY_OP = "allset.menu_unavailable"
 
 # Row tables live in panel_menu_data (bpy-free: menu_count / menu_consistency / notice rules walk them).
 from .panel_menu_data import (_view, VIEW, VIEW_AXIS, CAMERA_TOOLS, SHADING, LIGHTING, ALL_TYPES,
-                              _show_row, SHOW, ISOLATE, RENDERER, ENGINE_ROWS, PANELS, PANEL_TYPES, LAYOUTS, BAR,  # noqa: F401
+                              _show_row, SHOW, ISOLATE, RENDERER, ENGINE_ROWS, PANELS, PANEL_TYPES, LAYOUTS,  # noqa: F401
+                              SAVED_LAYOUTS, BAR,  # noqa: F401
                               item_path)
 from .. import i18n
 # the split-out parts, also read through this module by other UI and the tests
@@ -298,6 +299,7 @@ _generated = [
     _menu("ALLSET_MT_panel_renderer", "Renderer", RENDERER, "Maya panel Renderer menu"),
     _menu("ALLSET_MT_panel_panels", "Panels", PANELS, "Maya panel Panels menu"),
     _menu("ALLSET_MT_panel_layouts", "Layouts", LAYOUTS, "Maya panel layouts"),
+    _menu("ALLSET_MT_panel_saved_layouts", "Saved Layouts", SAVED_LAYOUTS, "Maya saved panel layouts"),
 ]
 
 classes = (ALLSET_OT_panel_set, ALLSET_OT_panel_run, ALLSET_OT_panel_tear_off, ALLSET_OT_panel_look_through, ALLSET_OT_panel_new_persp,

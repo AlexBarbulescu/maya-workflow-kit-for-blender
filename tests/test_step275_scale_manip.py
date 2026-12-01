@@ -173,7 +173,9 @@ def test_handles_bound_to_the_kit_scale():
         assert idname == "allset.manip_scale" and props.mode == 'PLANE' and props.plane == pl
     group = SimpleNamespace(handles=[(_Gizmo(), 'CENTER', None), (_Gizmo(), 'AXIS', 'X')], _ops_for=None)
     manipulator.ALLSET_GGT_xform._bind_ops(group, 'TRANSLATE', 'GLOBAL')
-    assert all(gz.calls[0][0] == "transform.translate" for gz, _r, _d in group.handles)
+    # the Move handles run the kit's drag (X / C / V / J pressed during it snap, #597)
+    assert [(gz.calls[0][0], gz.calls[0][1].mode) for gz, _r, _d in group.handles] == [
+        ("allset.manip_move", 'CENTER'), ("allset.manip_move", 'AXIS')]
 
 
 def test_registered_and_waited_for():

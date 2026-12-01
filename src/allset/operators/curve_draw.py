@@ -144,14 +144,14 @@ def plane_point(region, rv3d, coord):
 
 
 def grid_step(scene=None):
-    """Maya X snap step in scene units: grid line spacing / subdivisions (default 5 / 5 = 1 Maya unit)."""
+    """Maya X snap step in BU: grid line spacing / subdivisions (default 5 / 5 = 1 cm, whatever the linear unit)."""
     try:
         from . import option_windows_display
         g = option_windows_display.grid_settings()
         step = float(g["spacing"]) / max(int(g["divisions"]), 1)
     except (ImportError, KeyError, TypeError, ValueError, AttributeError):
         step = 1.0
-    return max(step, 1e-6) * units.maya_unit(scene)
+    return max(step, 1e-6) * units.cm_unit(scene)
 
 
 def snap_grid(p, step):

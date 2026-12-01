@@ -25,7 +25,7 @@ from bpy.app.handlers import persistent
 
 BACKUP = "allset_units_backup"
 UNITS = {"system": 'METRIC', "length_unit": 'CENTIMETERS', "scale_length": 0.01}
-# Default camera clipping in Maya units.
+# Default view camera clipping in centimetres.
 CLIP = {"clip_start": 0.1, "clip_end": 10000.0}
 # Maya's new-scene persp camera at (28, 21, 28) Y-up looking at the origin
 # = Blender (28, -28, 21); used by tools/make_startup.py.
@@ -44,11 +44,12 @@ def maya_unit(scene=None):
     return _LENGTH_M.get(us.length_unit, 1.0) / (us.scale_length or 1.0)
 
 
-def radius_unit(scene=None):
-    """Blender units per unit of a Maya joint Radius (and Joint Size).
+def cm_unit(scene=None):
+    """Blender units per centimetre (1.0 in a scene without units).
 
-    Maya keeps a joint's Radius as a plain number, not a length: it stays in centimetres whatever the scene's linear
-    unit, so in a metre scene a Radius 1 joint is still 1 cm across.
+    Maya keeps some sizes in centimetres whatever the scene's linear unit: the grid, the view cameras' clipping and
+    a joint's Radius. In a metre scene the grid is still 12 cm wide (its options read 0.12) and a Radius 1 joint is
+    still 1 cm across.
     """
     us = (scene or bpy.context.scene).unit_settings
     if us.system == 'NONE':
@@ -56,23 +57,32 @@ def radius_unit(scene=None):
     return _LENGTH_M['CENTIMETERS'] / (us.scale_length or 1.0)
 
 
+def radius_unit(scene=None):
+    """Blender units per unit of a Maya joint Radius (and Joint Size): a centimetre (``cm_unit``)."""
+    return cm_unit(scene)
+
+
 def grid_scale(scene=None):
-    """Viewport grid scale that puts the finest perspective grid step on one Maya unit.
+    """Viewport grid scale that puts the finest perspective grid step on one centimetre (the Maya grid's step).
 
     Blender skips grid steps below the base unit (1 m) in user perspective views and
     divides the steps by ``scale_length``, so with cm
     shown the grid (and X-hold grid snap) was 1 m. The step is ``grid_scale /
-    scale_length`` BU = ``grid_scale`` m, so grid_scale = metres per display unit.
+    scale_length`` BU = ``grid_scale`` m. The Maya grid stays in centimetres whatever the linear unit
+    (``cm_unit``), so the step is 1 cm in a metre scene too. In an imperial scene Blender counts the steps in feet
+    (``grid_scale`` ft), so the scale is a centimetre in feet there.
     """
     us = (scene or bpy.context.scene).unit_settings
     if us.system == 'NONE':
         return 1.0
-    return _LENGTH_M.get(us.length_unit, 1.0)
+    if us.system == 'IMPERIAL':
+        return _LENGTH_M['CENTIMETERS'] / _LENGTH_M['FEET']
+    return _LENGTH_M['CENTIMETERS']
 
 
 def clip(scene=None):
-    """Maya camera clipping in BU for ``scene``."""
-    k = maya_unit(scene)
+    """Maya view camera clipping in BU for ``scene``: 0.1 / 10000 cm whatever the linear unit (``cm_unit``)."""
+    k = cm_unit(scene)
     return {key: v * k for key, v in CLIP.items()}
 
 

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Edit Mesh > Bevel: the profile shapes for Segments > 1. Maya's circular profile between the two width points
 (``arc_points``, ``frame_points``, ``true_arcs``) and profiles meeting where three or more bevelled edges meet
-(``hub_profile_frames``, ``flat_corners``: one flat polygon). Chamfer off is Blender's square profile
+(``hub_profile_frames``; ``flat_corners``: one flat polygon, Smart Bevel). Chamfer off is Blender's square profile
 (``bevel_maya``). Used by the bevel driver in ``bevel_maya``.
 """
 
@@ -253,10 +253,10 @@ def _three_planes(a, b, c):
 
 def flat_corners(bm, made, hubs):
     """Where three or more bevelled edges meet, or one bevelled edge ends at a vertex with more edges (a cap's fan
-    spokes), Maya closes the corner with one polygon through the ends of the edges' profiles and the spoke points
-    (Segments 2 = a hexagon at a box corner, 3 = a 9-gon). Blender fills it with a patch of quads around inner
+    spokes), Smart Bevel closes the corner with one polygon through the ends of the edges' profiles and the spoke
+    points (Segments 2 = a hexagon at a box corner, 3 = a 9-gon). Blender fills it with a patch of quads around inner
     vertices, or with triangles: the inner vertices and the edges inside the patch are dissolved. Returns ``made``
-    without the dissolved vertices."""
+    without the dissolved vertices. (Bevel keeps Blender's patch.)"""
     if not made or not any(n != 2 for _co, n in hubs):
         return made
     made_set = set(made)

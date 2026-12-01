@@ -103,7 +103,8 @@ def _scale_data(ob, k):
         # (Blender's camera_add gives 50 mm).
         data.lens, data.sensor_width, data.sensor_height = MAYA_CAMERA_LENS, MAYA_FILM_MM, MAYA_FILM_H_MM
         film_fit.set_fit(data, 'FILL', bpy.context.scene)
-        data.display_size *= k
+        # the camera icon keeps its real size (about 2 cm long) whatever the scene's linear unit, like Maya
+        data.display_size *= units.cm_unit(bpy.context.scene)
         data.clip_start, data.clip_end = units.CLIP["clip_start"] * k, units.CLIP["clip_end"] * k
         # Orthographic Width of a camera from Maya's Create > Cameras (depth of field keeps Blender's values)
         data.ortho_scale = MAYA_CAMERA_ORTHO_WIDTH * k
@@ -166,7 +167,7 @@ def _first_joint(ob, maya_naming):
 
 def _aim_rig(cam, up, k):
     """Maya's camera1_group holding camera1 and camera1_aim at the centre of interest 5 units ahead, which the camera
-    looks at with world up; with ``up``, camera1_up 1 unit above sets the camera's roll."""
+    looks at with world up; with ``up``, camera1_up 2 cm above (whatever the linear unit) sets the camera's roll."""
     def node(suffix, location, size):
         ob = bpy.data.objects.new(f"{cam.name}_{suffix}", None)
         ob.location, ob.empty_display_size = location, size
@@ -178,7 +179,7 @@ def _aim_rig(cam, up, k):
     aim = cam.constraints.new('TRACK_TO')
     aim.target, aim.track_axis, aim.up_axis = nodes[1], 'TRACK_NEGATIVE_Z', 'UP_Y'
     if up:
-        nodes.append(node("up", (0.0, 0.0, k), k))
+        nodes.append(node("up", (0.0, 0.0, 2.0 * units.cm_unit(bpy.context.scene)), k))
         roll = cam.constraints.new('LOCKED_TRACK')
         roll.target, roll.track_axis, roll.lock_axis = nodes[2], 'TRACK_Y', 'LOCK_Z'
     for ob in nodes:

@@ -16,7 +16,7 @@ from .maya_patches_select import (  # noqa: F401
     patch_type_char_pick, patch_uv_shell_hover, patch_uv_shell_select)
 from .maya_patches_view import (  # noqa: F401
     DISPLAY_KEYS, EMULATED_TUMBLE_KEYMAPS, HOTBOX_KEYMAPS, PIXEL_MOVE_KEYS, SMOOTH_KEYS, patch_camera, patch_display,
-    patch_emulated_tumble, patch_smooth_preview, patch_space, patch_space_tap, patch_view_history, patch_view_keys,
+    patch_emulated_tumble, patch_smooth_preview, patch_tool_nav, TOOL_NAV_KEYMAPS, patch_space, patch_space_tap, patch_view_history, patch_view_keys,
     patch_view_keys_3)
 from .maya_patches_manip import (  # noqa: F401
     GIZMO_KEYMAPS, HOLD_KEYS, MMB_TOOLS, patch_active_handle, patch_component_slide, patch_hold_snap,
@@ -41,7 +41,7 @@ from .maya_patches_editors import (
 
 # Operators that return PASS_THROUGH when they don't apply, so they may sit in
 # front of another item with the same event in the same keymap.
-PASS_THROUGH_FIRST = ("allset.pivot_pick", "allset.inview_drag", "allset.uv_shell_hover", "allset.emulated_tumble", "allset.cb_virtual_slider", "allset.cb_hover", "allset.pt_hover", "allset.weight_numbers_hover", "allset.cb_scroll","allset.time_range_drag", "allset.manip_ctrl", "allset.manip_slide", "allset.manip_duplicate", "allset.manip_release", "allset.manip_press",
+PASS_THROUGH_FIRST = ("allset.pivot_pick", "allset.tool_nav", "allset.inview_drag", "allset.uv_shell_hover", "allset.emulated_tumble", "allset.cb_virtual_slider", "allset.cb_hover", "allset.pt_hover", "allset.weight_numbers_hover", "allset.cb_scroll","allset.time_range_drag", "allset.manip_ctrl", "allset.manip_slide", "allset.manip_duplicate", "allset.manip_release", "allset.manip_press", "allset.manip_click", "allset.manip_mmb_pick",
                       "allset.select_priority", "allset.type_char_pick", "allset.select_through", "allset.toolbox_guard", "allset.time_scrub",
                       "allset.time_view_lock",
                       "allset.time_slider_menu", "allset.time_slider_delete", "allset.time_range_all",
@@ -103,7 +103,7 @@ PATCHES = (patch_tweak_fallback, patch_selection, patch_graph_prefer_click, patc
            patch_graph_outliner, patch_shelf_scroll, patch_script_editor, patch_key_batch_3,
            patch_menu_shortcuts, patch_repeat, patch_blender_render)
 PATCHES += (patch_weight_paint_exit, patch_global_set_key, patch_graph_key_tool_everywhere, patch_emulated_tumble)
-PATCHES += (patch_component_slide,)
+PATCHES += (patch_component_slide, patch_tool_nav)
 PATCHES += (patch_uv_shell_hover,)
 PATCHES += (patch_graph_handles,)
 PATCHES += (patch_graph_tools,)

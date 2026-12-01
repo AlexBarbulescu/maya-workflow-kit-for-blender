@@ -1,8 +1,11 @@
 """Display > Polygons is Maya's submenu (it opened Blender's edit-mode overlay popover). Its check items read
-and set the overlays of the 3D View the menu acts on (the largest one when the menu is in the top bar); Normals Size...
+and set the overlays of the 3D View the menu acts on (the largest one when the menu is in the top bar); Face / Vertex
+Normals turn the normals display kept on each mesh on or off, on every mesh or with Limit to Selected (a kept check
+item) on the selected meshes; Normals Size...
 is a small kit window whose slider is the overlay's Normal Size (live, open until OK); Reset Display is a kit
 operator; the items without a Blender equivalent are greyed with a notice.
-Kit: ui/menu_map.py, ui/status_line_buttons.view3d_space, ui/menu_item_ops.prop_owner, operators/poly_display.py, ui/notices.py."""
+Kit: ui/menu_map.py, ui/status_line_buttons.view3d_space, ui/menu_item_ops.prop_owner, operators/poly_display.py,
+ui/object_normals.py, ui/notices.py."""
 
 import inspect
 import types
@@ -20,6 +23,8 @@ status_line = import_module(kit.MODULE + ".ui.status_line")
 poly_display = import_module(kit.MODULE + ".operators.poly_display")
 marked_window = import_module(kit.MODULE + ".ui.marked_window")
 window_places = import_module(kit.MODULE + ".ui.window_places")
+object_normals = import_module(kit.MODULE + ".ui.object_normals")
+preferences = import_module(kit.MODULE + ".preferences")
 
 POLYGONS = "Display/Polygons"
 
@@ -95,15 +100,124 @@ def test_every_leaf_mapped_or_noticed():
         assert substitute and "Blender" in line, (path, line)
 
 
-def test_normals_are_check_boxes_of_the_main_view():
-    for label, prop in (("Face Normals", "show_face_normals"), ("Vertex Normals", "show_vertex_normals")):
-        assert menu_map.spec(f"{POLYGONS}/{label}") == ("prop", f"view3d.overlay.{prop}", {})
-        owner, attr = menu_sets.prop_owner(_top_bar_context(), f"view3d.overlay.{prop}")
-        assert owner == _view().overlay and attr == prop
-    lay = _Layout()
-    menu_sets.draw_item(lay, f"{POLYGONS}/Face Normals", "Face Normals")
-    assert lay.log and lay.log[0][0] == "prop", lay.log
-    assert lay.log[0][1] == _view().overlay and lay.log[0][2] == "show_face_normals"
+def _meshes(n=3):
+    """``n`` fresh meshes (the scene's own objects removed), all selected, the first active, normals display off."""
+    for ob in list(bpy.data.objects):
+        bpy.data.objects.remove(ob)
+    obs = []
+    for i in range(n):
+        bpy.ops.mesh.primitive_cube_add(location=(3 * i, 0, 0))
+        obs.append(bpy.context.object)
+    for ob in obs:
+        ob.select_set(True)
+    bpy.context.view_layer.objects.active = obs[0]
+    return obs
+
+
+def _limit(on):
+    setattr(preferences.get(bpy.context), object_normals.LIMIT_PREF, on)
+
+
+def test_normals_items_toggle_the_mesh_display():
+    assert menu_map.spec(f"{POLYGONS}/Face Normals") == ("op", "allset.poly_normals_display", {"kind": 'FACE'})
+    assert menu_map.spec(f"{POLYGONS}/Vertex Normals") == ("op", "allset.poly_normals_display", {"kind": 'VERTEX'})
+    assert menu_map.spec(f"{POLYGONS}/Limit to Selected") == (
+        "prop", f"addon_prefs.{object_normals.LIMIT_PREF}", {})
+    assert f"{POLYGONS}/Limit to Selected" not in notices.NOTICES
+    assert preferences.get(bpy.context).bl_rna.properties[object_normals.LIMIT_PREF].default is False
+
+
+def test_normals_act_on_every_mesh_and_stay_after_deselecting():
+    _limit(False)
+    a, b, c = _meshes()
+    bpy.ops.object.select_all(action='DESELECT')
+    a.select_set(True)
+    assert bpy.ops.allset.menu_item(item=f"{POLYGONS}/Face Normals") == {'FINISHED'}
+    assert all(ob.allset_face_normals for ob in (a, b, c))           # every mesh, not only the selected one
+    assert not any(ob.allset_vertex_normals for ob in (a, b, c))
+    bpy.ops.object.select_all(action='DESELECT')
+    assert all(ob.allset_face_normals for ob in (a, b, c))           # kept on the mesh
+    bpy.ops.allset.menu_item(item=f"{POLYGONS}/Face Normals")       # nothing selected: still every mesh
+    assert not any(ob.allset_face_normals for ob in (a, b, c))
+
+
+def test_mixed_meshes_all_get_the_active_mesh_s_opposite():
+    _limit(False)
+    a, b, c = _meshes()
+    b.allset_vertex_normals = True
+    bpy.context.view_layer.objects.active = b
+    bpy.ops.allset.poly_normals_display(kind='VERTEX')
+    assert not any(ob.allset_vertex_normals for ob in (a, b, c))
+    b.allset_vertex_normals = True
+    bpy.context.view_layer.objects.active = a
+    bpy.ops.allset.poly_normals_display(kind='VERTEX')
+    assert all(ob.allset_vertex_normals for ob in (a, b, c))
+
+
+def test_limit_to_selected_acts_on_the_selected_meshes_only():
+    a, b, c = _meshes()
+    _limit(True)
+    try:
+        bpy.ops.object.select_all(action='DESELECT')
+        b.select_set(True)
+        bpy.ops.allset.menu_item(item=f"{POLYGONS}/Vertex Normals")
+        assert [ob.allset_vertex_normals for ob in (a, b, c)] == [False, True, False]
+        bpy.ops.object.select_all(action='DESELECT')
+        assert b.allset_vertex_normals                                   # kept after deselecting
+        assert bpy.ops.allset.poly_normals_display(kind='VERTEX') == {'CANCELLED'}   # nothing selected: no change
+        assert [ob.allset_vertex_normals for ob in (a, b, c)] == [False, True, False]
+    finally:
+        _limit(False)
+
+
+def test_normals_display_undoes_and_is_saved_with_the_mesh():
+    import os
+    import tempfile
+    _limit(False)
+    a = _meshes(1)[0]
+    name = a.name
+    bpy.ops.ed.undo_push(message="before")
+    bpy.ops.allset.poly_normals_display('EXEC_DEFAULT', True, kind='FACE')
+    assert bpy.data.objects[name].allset_face_normals
+    path = os.path.join(tempfile.mkdtemp(), "normals.blend")
+    bpy.ops.wm.save_as_mainfile(filepath=path, copy=True)
+    bpy.ops.ed.undo()
+    assert not bpy.data.objects[name].allset_face_normals
+    with bpy.data.libraries.load(path) as (_src, dst):
+        dst.objects = [name]
+    loaded = dst.objects[0]
+    assert loaded.allset_face_normals
+    bpy.data.objects.remove(loaded)
+
+
+def test_ae_rows_are_the_mesh_s_own_switches():
+    ae_layout = import_module(kit.MODULE + ".ui.ae_layout")
+    rows = [r for sec in ae_layout.MESH for r in sec.rows if r[0] == "prop"]
+    assert ("prop", "ob", "allset_face_normals", "Display Normals (Face)") in rows
+    assert ("prop", "ob", "allset_vertex_normals", "Display Normals (Vertex)") in rows
+
+
+def test_marking_menu_normals_items_toggle_the_mesh_display():
+    menus = open(inspect.getsourcefile(import_module(kit.MODULE + ".marking.menus")), encoding="utf-8").read()
+    for kind in ("FACE", "VERTEX"):
+        assert menus.count(f"(\"allset.poly_normals_display\", {{\"kind\": '{kind}'}})") == 1, kind
+    assert "show_face_normals" not in menus and "show_vertex_normals" not in menus
+
+
+def test_edit_mode_mesh_gives_its_normals_lines():
+    _limit(False)
+    a = _meshes(1)[0]
+    bpy.ops.object.mode_set(mode='EDIT')
+    try:
+        bpy.ops.mesh.select_all(action='SELECT')
+        bpy.ops.transform.translate(value=(0, 0, 2))
+        dg = bpy.context.evaluated_depsgraph_get()
+        lines = object_normals.world_segments(a, "FACE", dg, 0.5)
+        assert lines is not None and len(lines) == 12, lines
+        assert abs(lines[0::2][:, 2].mean() - 2.0) < 1e-4            # the edited (moved) mesh, not the saved one
+        assert len(object_normals.world_segments(a, "VERTEX", dg, 0.5)) == 16
+    finally:
+        bpy.ops.object.mode_set(mode='OBJECT')
 
 
 def test_the_menu_s_own_view_wins():
@@ -120,12 +234,6 @@ def test_greyed_without_a_3d_view():
 
 
 def test_menu_item_toggles_the_overlay():
-    overlay = _view().overlay
-    overlay.show_face_normals = False
-    assert bpy.ops.allset.menu_item(item=f"{POLYGONS}/Face Normals") == {'FINISHED'}
-    assert overlay.show_face_normals is True
-    bpy.ops.allset.menu_item(item=f"{POLYGONS}/Face Normals")
-    assert overlay.show_face_normals is False
     shading = _view().shading
     shading.show_backface_culling = False
     bpy.ops.allset.menu_item(item=f"{POLYGONS}/Backface Culling")
@@ -198,6 +306,10 @@ def test_normals_size_opens_small_the_first_time():
 
 
 def test_reset_display_back_to_factory():
+    _limit(False)
+    a, b, _c = _meshes()
+    a.allset_face_normals = b.allset_vertex_normals = True
+    bpy.ops.object.select_all(action='DESELECT')
     space = _view()
     space.overlay.show_face_normals = space.overlay.show_vertex_normals = True
     space.overlay.normals_length = 1.5
@@ -207,6 +319,7 @@ def test_reset_display_back_to_factory():
     for owner, prop, value in poly_display.FACTORY:
         got = getattr(getattr(space, owner), prop)
         assert (abs(got - value) < 1e-6) if isinstance(value, float) else got == value, (prop, got)
+    assert not (a.allset_face_normals or b.allset_vertex_normals)      # every mesh (Limit to Selected off)
 
 
 def test_custom_polygon_display_is_the_overlay_popover():
@@ -228,16 +341,16 @@ def test_torn_off_check_items_keep_their_check_mark():
     # a torn-off menu draws with menu emboss in a panel, where Blender drops the check box: the mark is the icon
     maya_dock = import_module(kit.MODULE + ".ui.maya_dock")
     overlay = _view().overlay
-    overlay.show_face_normals = True
+    overlay.show_face_center = True
     maya_dock._drawing_torn[0] = True
     try:
         lay = _Layout()
-        menu_sets.draw_item(lay, f"{POLYGONS}/Face Normals", "Face Normals")
+        menu_sets.draw_item(lay, f"{POLYGONS}/Face Centers", "Face Centers")
     finally:
         maya_dock._drawing_torn[0] = False
-    assert lay.log[0][:3] == ("prop", overlay, "show_face_normals")
+    assert lay.log[0][:3] == ("prop", overlay, "show_face_center")
     assert lay.icons == ['CHECKBOX_HLT'], lay.icons
-    overlay.show_face_normals = False
+    overlay.show_face_center = False
 
 
 def test_a_place_cut_on_four_sides_still_counts_as_carved():

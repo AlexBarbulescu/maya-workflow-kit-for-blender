@@ -98,8 +98,7 @@ WINDOWS = [
     Window("uv_unfold", "Unfold UVs Options", "Unfold", None, [
         F("iterations", "Iterations:", "int", 1, lo=0, hi=10),
         F("layout_uvs", "", "bool", False, text="Layout UVs"),
-        # the unfold keeps a shell's border from crossing itself either way; the map size and room space change no
-        # result, like Maya's
+        # the map size and room space change no result, like Maya's
         F("prevent_border", "", "bool", True, text="Prevent self border intersections"),
         F("prevent_flips", "", "bool", True, text="Prevent triangle flips"),
         F("map_size", "Map size (Pixels):", "enum", "1024", items=UNFOLD_MAP_SIZES),

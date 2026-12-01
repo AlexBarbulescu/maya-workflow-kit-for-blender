@@ -35,10 +35,24 @@ class FColor(F):
                                    min=0.0, max=1.0)
 
 
+def _cm_shown():
+    """Scene display units per centimetre: Grid Options keeps its lengths in cm (the grid keeps its size when the
+    linear unit changes, like Maya) and shows them in the scene's unit (a metre scene reads 0.12 / 0.05)."""
+    from . import units
+    scene = bpy.context.scene
+    return units.cm_unit(scene) / units.maya_unit(scene) if scene is not None else 1.0
+
+
+class FCm(F):
+    """A grid length kept in centimetres, shown in the scene's linear unit."""
+
+    shown_factor = staticmethod(_cm_shown)
+
+
 FIELDS = [
     # Size
-    F("size", "Length and width:", "float", 12.0, lo=0.01, hi=1000.0),
-    F("spacing", "Grid lines every:", "float", 5.0, lo=0.01, hi=1000.0),
+    FCm("size", "Length and width:", "float", 12.0, lo=0.0001, hi=100000.0),
+    FCm("spacing", "Grid lines every:", "float", 5.0, lo=0.0001, hi=100000.0),
     F("divisions", "Subdivisions:", "int", 5, lo=1, hi=20),
     # Color
     FColor("axis_color", "Axes:"),
@@ -97,7 +111,7 @@ _CACHE = {}
 
 
 def grid_settings():
-    """Maya grid options in Maya units: the applied ones over the defaults (cached on the stored text)."""
+    """Maya grid options (lengths in centimetres): the applied ones over the defaults (cached on the stored text)."""
     from .. import preferences
     try:
         raw = preferences.get().option_settings or ""

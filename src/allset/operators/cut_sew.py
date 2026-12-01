@@ -297,7 +297,7 @@ class ALLSET_OT_uv_unfold_layout(bpy.types.Operator):
     def execute(self, context):
         # both with their saved option values (the Unfold / Layout option windows)
         v = uv_tools.option_values("uv_unfold")
-        n = sum(uv_tools.unfold(context, ob, True, v["iterations"], v["prevent_flips"])
+        n = sum(uv_tools.unfold(context, ob, True, v["iterations"], v["prevent_flips"], v.get("prevent_border", True))
                 for ob in uv_tools._edit_meshes(context))
         uv_tools.layout(context)
         return {'FINISHED'} if n else {'CANCELLED'}

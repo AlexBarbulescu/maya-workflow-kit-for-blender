@@ -11,7 +11,8 @@ the meshes in edit mode. Both act on the 3D View the menu reads (``ui/status_lin
   at the first click outside it. Blender's own slider stops at 0.01 (soft min, 2 decimals); the kit's goes down to
   0.001 with 3 decimals (user request: small meshes need shorter normals).
 - Reset Display: Maya puts the polygon display options back to their defaults = the overlays this menu sets, back to
-  Blender 5.2's factory values.
+  Blender 5.2's factory values, and the kit's face / vertex normals display (``ui/object_normals``) off on the meshes
+  the toggles act on.
 - Vertex Size... / Edge Width...: Blender theme preferences (3D Viewport > Vertex Size / Edge Width). The kit opens
   Preferences > Themes with its search field set to the setting (Blender 5.2 lists the theme sections folded), and
   never writes the preference itself (#43).
@@ -107,7 +108,6 @@ def draw(layout, context):
         layout.label(text="No 3D View to display polygons in")
     else:
         layout.prop(context.window_manager, SIZE_PROP, text="Normals Size", slider=True)
-        layout.label(text="Blender draws normals on meshes in edit mode.")
     layout.operator("allset.marked_window_close", text="OK")
 
 
@@ -130,9 +130,11 @@ class ALLSET_PT_normals_size(bpy.types.Panel):
 
 
 class ALLSET_OT_poly_display_reset(bpy.types.Operator):
-    """Maya Display > Polygons > Reset Display: normals, edge and face display back to their defaults"""
+    """Maya Display > Polygons > Reset Display: normals, edge and face display back to their defaults (normals
+    turned off on every mesh, or with Limit to Selected on the selected meshes)"""
     bl_idname = "allset.poly_display_reset"
     bl_label = "Reset Display"
+    bl_options = {'REGISTER', 'UNDO'}
 
     def execute(self, context):
         space = _space(self, context)
@@ -140,6 +142,10 @@ class ALLSET_OT_poly_display_reset(bpy.types.Operator):
             return {'CANCELLED'}
         for owner, prop, value in FACTORY:
             setattr(getattr(space, owner), prop, value)
+        from ..ui import object_normals
+        for ob in object_normals.targets(context):
+            for prop in object_normals.PROPS.values():
+                setattr(ob, prop, False)
         results.result(self, "Polygon display reset")
         return {'FINISHED'}
 
@@ -181,7 +187,7 @@ classes = (ALLSET_OT_normals_size, ALLSET_PT_normals_size, ALLSET_OT_poly_displa
 def register_props():
     bpy.types.WindowManager.allset_normals_size = FloatProperty(
         name="Normals Size", description="Length of the normals drawn in the 3D View (Blender units)",
-        min=0.00001, max=100000.0, soft_min=SIZE_SOFT_MIN, soft_max=2.0, precision=SIZE_PRECISION, step=1, unit='LENGTH',  # tnt: shown in scene units (cm)
+        min=0.00001, max=100000.0, soft_min=SIZE_SOFT_MIN, soft_max=2.0, precision=SIZE_PRECISION, step=1, unit='LENGTH',  # shown in scene units
         get=_get_size, set=_set_size)
 
 

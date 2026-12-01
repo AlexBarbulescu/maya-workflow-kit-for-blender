@@ -2928,7 +2928,7 @@ def _m63_6_mirror():
     bpy.context.view_layer.update()
     select_only(ob)
     with override():   # the Mirror Options window's Mirror button with World, X, -, Cut, Combine, Merge
-        r = bpy.ops.allset.mirror(cut=True, position='WORLD', axis='X', direction='NEGATIVE', combine=True, merge=True)
+        r = bpy.ops.allset.mirror(cut=True, position='WORLD', axis='X', direction='NEGATIVE', combine=True, border='MERGE')
     xs = [(ob.matrix_world @ v.co).x / k() for v in ob.data.vertices]
     check(f"[M63-6] World X -: the cube across the world plane becomes its mirror pair, one mesh ({r}, x "
           f"{min(xs):.2f}..{max(xs):.2f} cm, {len(ob.data.vertices)} verts)",
@@ -2937,7 +2937,7 @@ def _m63_6_mirror():
     check(f"[M63-6] a plain click reuses the last settings ({last.position}, {last.axis}, {last.direction})",
           (last.position, last.axis, last.direction) == ('WORLD', 'X', 'NEGATIVE'))
     props = {p.identifier for p in bpy.ops.allset.mirror.get_rna_type().properties}
-    want = {"cut", "position", "offset", "axis", "direction", "combine", "merge", "threshold", "option_box"}
+    want = {"cut", "position", "offset", "axis", "direction", "combine", "border", "threshold", "option_box"}
     check(f"[M63-6] the option box (hold the menu item) opens Mirror Options with Cut / Position / Offset / Axis / "
           f"Direction / Combine / Merge / Threshold ({sorted(want - props)} missing)", want <= props)
     # cut + merge at the plane: a cube straddling x = 0
@@ -2947,7 +2947,7 @@ def _m63_6_mirror():
     bpy.context.view_layer.update()
     select_only(ob)
     with override():
-        bpy.ops.allset.mirror(cut=True, position='WORLD', axis='X', direction='NEGATIVE', combine=True, merge=True)
+        bpy.ops.allset.mirror(cut=True, position='WORLD', axis='X', direction='NEGATIVE', combine=True, border='MERGE')
     xs = [(ob.matrix_world @ v.co).x / k() for v in ob.data.vertices]
     check(f"[M63-6] a cube across the plane: the + half is cut and mirrored to -, border merged (x {min(xs):.2f}.."
           f"{max(xs):.2f}, {len(ob.data.vertices)} verts)",

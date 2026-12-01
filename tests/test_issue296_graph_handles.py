@@ -308,6 +308,41 @@ def test_takeover_and_give_back():
         area.ui_type = old
 
 
+def test_copied_editor_keeps_the_kit_value():
+    # #595: an editor copied from a kit editor (Dock, Tear Off, Duplicate Area) arrives with Show Handles held off;
+    # that is not the user's value
+    assert gh.copied_value([True, True]) is True
+    assert gh.copied_value([False]) is False
+    assert gh.copied_value([True, False]) is True
+    win, area = _graph_area()
+    old = area.ui_type
+    try:
+        area.ui_type = 'FCURVES'
+        space = area.spaces.active
+        space.show_handles = True
+        gh.sync(bpy.context)
+        p = space.as_pointer()
+        assert gh.owns(space) and gh.shows_handles(space)
+        other = 1                                         # another kit editor showing handles
+        gh._owned[other] = True
+        # the editor turns up as a new one (not seen by the last check) with Show Handles held off
+        del gh._owned[p]
+        gh._state["seen"] = {other}
+        space.show_handles = False
+        gh.sync(bpy.context)
+        assert gh.owns(space) and gh.shows_handles(space), "a copy shows the handles the kit editors show"
+        # a first look (after a file load / the feature turning on) keeps the editor's own value
+        del gh._owned[p]
+        gh._state["seen"] = None
+        space.show_handles = False
+        gh.sync(bpy.context)
+        assert gh.owns(space) and not gh.shows_handles(space)
+        gh._owned[p] = True
+    finally:
+        gh._owned.pop(1, None)
+        area.ui_type = old
+
+
 def test_keymap_items_go_first():
     patches = import_module(kit.MODULE + ".keymap.maya_patches")
     ic_data = import_module(kit.MODULE + ".keymap.ic_data")

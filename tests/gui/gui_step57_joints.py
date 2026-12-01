@@ -170,8 +170,8 @@ def s_mirrored():
     if n == 6:
         a, b = sk.data.bones["joint1"], sk.data.bones["joint4"]
         # the scene's XZ plane: Y flips (joints.PLANES)
-        check("joint4 = joint1 mirrored across XZ", abs(a.head_local.y + b.head_local.y) < 1e-5
-              and abs(a.head_local.x - b.head_local.x) < 1e-5)
+        ah, bh = sk.matrix_world @ a.head_local, sk.matrix_world @ b.head_local    # world: origin on joint1
+        check("joint4 = joint1 mirrored across XZ", abs(ah.y + bh.y) < 1e-5 and abs(ah.x - bh.x) < 1e-5)
     for ar in win().screen.areas:
         ar.tag_redraw()
 

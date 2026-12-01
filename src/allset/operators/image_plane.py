@@ -28,7 +28,7 @@ import json
 import os
 
 import bpy
-from bpy.props import BoolProperty, EnumProperty, FloatProperty, StringProperty
+from bpy.props import BoolProperty, EnumProperty, FloatProperty, IntProperty, StringProperty
 from mathutils import Quaternion, Vector
 
 from . import units
@@ -195,6 +195,49 @@ def _display_set(ob, value):
     set_shown(ob, value == 1, bpy.context.scene)
 
 
+def _sequence_get(ob):
+    img = ob.data if ob.type == 'EMPTY' else None
+    return img is not None and img.source == 'SEQUENCE'
+
+
+def _sequence_set(ob, value):
+    """Use Image Sequence: the plane shows the numbered file of the current frame (file number = frame + Frame
+    Offset), like Maya's image plane driven by time; off = the Image Name file. Blender: the image's Source
+    (Image Sequence / Single Image) and the empty's image user."""
+    img = ob.data if ob.type == 'EMPTY' else None
+    if img is None or img.source == 'MOVIE':
+        return
+    if value:
+        img.source = 'SEQUENCE'
+        iu = ob.image_user
+        iu.frame_start = 1
+        iu.frame_duration = iu.bl_rna.properties["frame_duration"].hard_max    # every file number
+        iu.use_cyclic = False
+        iu.use_auto_refresh = True
+    elif img.source == 'SEQUENCE':
+        img.source = 'FILE'
+
+
+def _image_number_get(ob):
+    """Image Number: the frame the plane shows the file of (Maya: driven by the time while Use Image Sequence is
+    on); 1 while it is off."""
+    if not _sequence_get(ob):
+        return 1
+    try:
+        return int(bpy.context.scene.frame_current)
+    except AttributeError:
+        return 1
+
+
+def _offset_get(ob):
+    return ob.image_user.frame_offset if ob.type == 'EMPTY' else 0
+
+
+def _offset_set(ob, value):
+    if ob.type == 'EMPTY':
+        ob.image_user.frame_offset = value
+
+
 def register_props():
     bpy.types.Object.allset_alpha_gain = FloatProperty(
         name="Alpha Gain", min=0.0, max=1.0, get=_alpha_get, set=_alpha_set, subtype='FACTOR',
@@ -205,9 +248,22 @@ def register_props():
                                     ('RGBA', "RGBA", "The image is drawn with its colours and alpha")),
         get=_display_get, set=_display_set,
         description="Display Mode of the image plane, like the Image Plane button's right-click menu")
+    bpy.types.Object.allset_use_image_sequence = BoolProperty(
+        name="Use Image Sequence", get=_sequence_get, set=_sequence_set,
+        description="Show the numbered file of the current frame (file number = frame + Frame Offset) instead of "
+                    "the Image Name file (Blender: the image's Source, Image Sequence)")
+    bpy.types.Object.allset_image_number = IntProperty(
+        name="Image Number", get=_image_number_get,
+        description="The frame whose file the image plane shows: the current frame while Use Image Sequence is on")
+    bpy.types.Object.allset_frame_offset = IntProperty(
+        name="Frame Offset", get=_offset_get, set=_offset_set,
+        description="Added to the frame to get the file number shown (Blender: the image user's Offset)")
 
 
 def unregister_props():
+    del bpy.types.Object.allset_frame_offset
+    del bpy.types.Object.allset_image_number
+    del bpy.types.Object.allset_use_image_sequence
     del bpy.types.Object.allset_image_plane_display
     del bpy.types.Object.allset_alpha_gain
 
@@ -282,6 +338,50 @@ class ALLSET_OT_image_plane(bpy.types.Operator):
         return {'FINISHED'}
 
 
+class ALLSET_OT_image_plane_load(bpy.types.Operator):
+    """Pick the image file this image plane shows (Image Name's folder button)"""
+    bl_idname = "allset.image_plane_load"
+    bl_label = "Image Name"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    name: StringProperty(options={'HIDDEN', 'SKIP_SAVE'})
+    filepath: StringProperty(subtype='FILE_PATH', options={'SKIP_SAVE'})
+    filter_image: BoolProperty(default=True, options={'HIDDEN', 'SKIP_SAVE'})
+    filter_movie: BoolProperty(default=True, options={'HIDDEN', 'SKIP_SAVE'})
+    filter_folder: BoolProperty(default=True, options={'HIDDEN', 'SKIP_SAVE'})
+
+    def _plane(self, context):
+        ob = context.view_layer.objects.get(self.name) if self.name else context.active_object
+        return ob if is_image_plane(ob) else None
+
+    def invoke(self, context, _event):
+        if self._plane(context) is None:
+            return {'CANCELLED'}
+        if not self.filepath:
+            from . import project
+            folder = project.texture_folder(context)     # the project's sourceimages, like Maya's image dialogs
+            if folder:
+                self.filepath = os.path.join(folder, "")
+        context.window_manager.fileselect_add(self)
+        return {'RUNNING_MODAL'}
+
+    def execute(self, context):
+        plane = self._plane(context)
+        if plane is None:
+            return {'CANCELLED'}
+        path = bpy.path.abspath(self.filepath) if self.filepath else ""
+        if not os.path.isfile(path):
+            self.report({'WARNING'}, f"Image Plane: no image file '{self.filepath}'")
+            return {'CANCELLED'}
+        try:
+            image = bpy.data.images.load(path, check_existing=True)
+        except RuntimeError as ex:       # a file Blender can't read as an image
+            self.report({'WARNING'}, f"Image Plane: {ex}")
+            return {'CANCELLED'}
+        plane.data = image
+        return {'FINISHED'}
+
+
 def _first_plane(op, context):
     plane = next(iter(camera_planes(context)), None)
     if plane is None:
@@ -350,5 +450,5 @@ class ALLSET_OT_image_plane_attributes(bpy.types.Operator):
         return {'FINISHED'}
 
 
-classes = (ALLSET_OT_image_plane, ALLSET_OT_image_plane_display, ALLSET_OT_image_plane_delete,
-           ALLSET_OT_image_plane_attributes)
+classes = (ALLSET_OT_image_plane, ALLSET_OT_image_plane_load, ALLSET_OT_image_plane_display,
+           ALLSET_OT_image_plane_delete, ALLSET_OT_image_plane_attributes)

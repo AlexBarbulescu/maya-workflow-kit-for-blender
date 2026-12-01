@@ -65,6 +65,17 @@ def test_near_handles():
     assert not pre.near_handles((0.0, 0.0), None, tips, 9, 12)
 
 
+def test_in_quad():
+    """#591: a plane handle's screen square, either winding."""
+    quad = [(150.0, 150.0), (170.0, 150.0), (170.0, 170.0), (150.0, 170.0)]
+    assert pre.in_quad((160.0, 160.0), quad)
+    assert pre.in_quad((160.0, 160.0), quad[::-1])
+    assert not pre.in_quad((175.0, 160.0), quad)
+    assert not pre.in_quad((100.0, 100.0), quad)
+    skew = [(0.0, 0.0), (10.0, 2.0), (12.0, 12.0), (1.0, 9.0)]
+    assert pre.in_quad((6.0, 6.0), skew) and not pre.in_quad((11.0, 1.0), skew)
+
+
 def test_mesh_cache_world_and_hidden():
     ob = _cube()
     ob.location = (5, 0, 0)

@@ -31,6 +31,9 @@ STATE = "allset_film_fit_state"
 # Horizontal / Vertical Film Aperture in inches, like Maya (Blender's sensor size is in millimetres)
 APERTURE = {"allset_film_aperture_h": "sensor_width", "allset_film_aperture_v": "sensor_height"}
 MM_PER_INCH = 25.4
+# Locator Scale, like Maya: the size of the camera icon over its size at 1 (about 2 cm long whatever the scene's
+# linear unit); Blender's display size holds it in scene lengths
+LOCATOR_SCALE = "allset_locator_scale"
 DYNAMIC = ('FILL', 'OVERSCAN')       # the fitted side follows the render's shape
 SIDES = ('HORIZONTAL', 'VERTICAL')
 
@@ -227,10 +230,22 @@ def channel_attrs():
     for key, label, sensor in (("horizontalFilmAperture", "Horizontal Film Aperture", "sensor_width"),
                                ("verticalFilmAperture", "Vertical Film Aperture", "sensor_height")):
         out.append(Attr(key, label, "NONE", *_nested_sensor(sensor), ((sensor, -1),)))
+    out.append(Attr("locatorScale", "Locator Scale", "NONE", _locator_scale_get, _locator_scale_set,
+                    (("display_size", -1),)))
     out.append(Attr("fStop", "F Stop", "NONE", *_nested("dof.aperture_fstop"), (("dof.aperture_fstop", -1),)))
     out.append(Attr("focusDistance", "Focus Distance", "LENGTH", *_nested("dof.focus_distance"),
                     (("dof.focus_distance", -1),)))
     return out
+
+
+def _locator_scale_get(cam):
+    from . import units
+    return cam.display_size / units.cm_unit(bpy.context.scene)
+
+
+def _locator_scale_set(cam, value):
+    from . import units
+    cam.display_size = float(value) * units.cm_unit(bpy.context.scene)
 
 
 def _nested_sensor(sensor):
@@ -252,6 +267,10 @@ def channel_attr(name):
 def register_props():
     bpy.types.Camera.allset_film_aperture_h = _aperture_prop("sensor_width", "Horizontal Film Aperture")
     bpy.types.Camera.allset_film_aperture_v = _aperture_prop("sensor_height", "Vertical Film Aperture")
+    bpy.types.Camera.allset_locator_scale = FloatProperty(
+        name="Locator Scale", get=_locator_scale_get, set=_locator_scale_set, min=0.0, soft_max=100.0, step=10,
+        precision=3, description="Size of the camera icon, like Maya: 1 draws it about 2 cm long whatever the scene's "
+                                 "linear unit (Blender's display size)")
     bpy.types.Camera.allset_film_fit_state = EnumProperty(
         items=[(s, s.replace("_", " ").title(), "") for s in _STATES], default='NONE', options={'HIDDEN'})
     bpy.types.Camera.allset_film_fit = EnumProperty(
@@ -269,6 +288,6 @@ def unregister_props():
         lst = getattr(bpy.app.handlers, name)
         if fn in lst:
             lst.remove(fn)
-    for prop in (PROP, STATE, *APERTURE):
+    for prop in (PROP, STATE, LOCATOR_SCALE, *APERTURE):
         if hasattr(bpy.types.Camera, prop):
             delattr(bpy.types.Camera, prop)

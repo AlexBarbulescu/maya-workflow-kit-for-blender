@@ -1,6 +1,7 @@
 """Edit Mesh > Bevel with Segments > 1 (operators/bevel_maya.py): every profile is a circle that touches both faces,
 cut in equal angle steps, Depth moves the points toward the chord, and a corner where three or more bevelled edges
-meet is closed by one polygon through the ends of the profiles."""
+meet is closed by a patch of quads through the ends of the profiles (one triangle in its middle for an odd step
+count), like Maya's Bevel; Smart Bevel closes it with one polygon."""
 
 import math
 from importlib import import_module
@@ -41,10 +42,22 @@ def _edges_at(bm, corner):
     return list(v.link_edges)
 
 
-def test_box_corner_is_one_polygon():
-    for segments, sides in ((2, 6), (3, 9)):
+def test_box_corner_is_a_patch_of_quads():
+    # all 12 box edges: (vertices, edges, faces) and the triangles (one per corner for an odd step count)
+    for segments, counts, tris in ((2, (56, 108, 54), 0), (3, (96, 192, 98), 8), (5, (216, 432, 218), 8)):
         bm = _box()
         bev.bevel_edges(bm, list(bm.edges), offset_as_fraction=False, offset=0.3, segments=segments)
+        assert (len(bm.verts), len(bm.edges), len(bm.faces)) == counts, (segments, len(bm.verts), len(bm.faces))
+        sides = [len(f.verts) for f in bm.faces]
+        assert max(sides) == 4 and sides.count(3) == tris, (segments, sorted(set(sides)), sides.count(3))
+        bm.free()
+
+
+def test_smart_bevel_box_corner_is_one_polygon():
+    for segments, sides in ((2, 6), (3, 9)):
+        bm = _box()
+        bev.bevel_edges(bm, list(bm.edges), offset_as_fraction=False, offset=0.3, segments=segments,
+                        corner_polygons=True)
         corner = [f for f in bm.faces if len(f.verts) == sides]
         assert len(corner) == 8, (segments, len(corner))
         # no vertex left inside a corner: each corner has only its polygon's vertices
@@ -58,6 +71,9 @@ def test_three_edge_corner_keeps_box_profiles():
     bev.bevel_edges(bm, _edges_at(bm, (1, 1, 1)), offset_as_fraction=False, offset=0.4, segments=3)
     w = 0.4 * bev.FIT
     near = [v.co for v in bm.verts if min(v.co) > 0.5 and (v.co - Vector((1, 1, 1))).length < 1.0]
+    # the profiles' points: on the planes where the bevel strips end (the patch's inner points lie between them)
+    near = [p for p in near if any(abs(p[i] - (1 - w)) < 1e-4 for i in range(3))]
+    assert len(near) >= 9, len(near)
     for p in near:
         # each point lies on a circle of radius w around the axis line offset by w from two box faces
         ok = False
@@ -194,8 +210,8 @@ def test_square_pyramid_tip_profiles_stand_upright():
     frames = bev.hub_profile_frames(list(tip.link_edges), {tip} | {e.other_vert(tip) for e in tip.link_edges})
     assert len(frames) == 4 and all(abs(s - math.sin(math.radians(60))) < 1e-6 for _v, _d, s, _sides in frames.values())
     bev.bevel_edges(bm, list(tip.link_edges), offset_as_fraction=False, offset=0.2, segments=3)
-    corner = next(f for f in bm.faces if len(f.verts) == 12)
-    ring = [v.co.copy() for v in corner.verts]
+    ring = _patch_ring(bm, tip.co if tip.is_valid else Vector((0.0, 0.0, math.sqrt(2.0))), 0.6)
+    assert len(ring) == 12, len(ring)
     # profile ends lie on the old side faces; the two points between each pair of ends stand in their vertical plane
     ends = [k for k, p in enumerate(ring) if any(abs((p - q).dot(n)) < 1e-6 for n, q in planes)]
     assert len(ends) == 4, ends
@@ -205,6 +221,30 @@ def test_square_pyramid_tip_profiles_stand_upright():
         n = (d - a).cross(up)
         assert abs((b - a).dot(n.normalized())) < 1e-5 and abs((c - a).dot(n.normalized())) < 1e-5
     bm.free()
+
+
+def _patch_ring(bm, centre, radius):
+    """Boundary points, in order, of the faces lying wholly within ``radius`` of ``centre`` (a corner's patch)."""
+    faces = [f for f in bm.faces if all((v.co - centre).length < radius for v in f.verts)]
+    count = {}
+    for f in faces:
+        for e in f.edges:
+            count[e] = count.get(e, 0) + 1
+    border = [e for e, n in count.items() if n == 1]
+    nxt = {}
+    for e in border:
+        a, b = e.verts
+        nxt.setdefault(a, []).append(b)
+        nxt.setdefault(b, []).append(a)
+    start = border[0].verts[0]
+    ring, prev, cur = [start], None, start
+    while True:
+        step = next(x for x in nxt[cur] if x is not prev)
+        if step is start:
+            break
+        ring.append(step)
+        prev, cur = cur, step
+    return [v.co.copy() for v in ring]
 
 
 def _new_edges(bm, old):
@@ -245,8 +285,8 @@ def test_new_edges_hard_or_soft_by_smoothing_angle():
         bm.free()
 
 
-def test_fan_corner_is_one_polygon():
-    # a cap with a centre fan: bevelling one rim edge closes each end with one polygon (profile + spoke point)
+def test_fan_corner_is_closed_by_triangles():
+    # a cap with a centre fan: bevelling one rim edge closes each end with two triangles (profile + spoke point)
     bm = _prism()
     top = max(bm.faces, key=lambda f: f.calc_center_median().y)
     bmesh.ops.poke(bm, faces=[top])
@@ -257,7 +297,7 @@ def test_fan_corner_is_one_polygon():
     bev.bevel_edges(bm, [e], offset_as_fraction=False, offset=0.2, segments=2)
     for end in ends:
         near = [f for f in bm.faces if all((v.co - end).length < 0.5 for v in f.verts)]
-        assert len(near) == 1 and len(near[0].verts) == 4, [len(f.verts) for f in near]
+        assert sorted(len(f.verts) for f in near) == [3, 3], [len(f.verts) for f in near]
     bm.free()
 
 

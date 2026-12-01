@@ -242,7 +242,7 @@ Some Maya behaviour needs Blender's C++ code; the kit does not fork Blender, so 
 - **No theme.** Maya's grey UI and green lead selection come from a theme you install yourself
   ([Recommended setup](#recommended-setup)); extensions.blender.org add-ons may not change themes.
 - **Docking stays inside Blender's areas.** Maya's side tabs and OS-level docking of panels are not imitated.
-- Not every Maya menu item has a Blender counterpart; those items are greyed with a note. Today 1,080 of the 1,915
+- Not every Maya menu item has a Blender counterpart; those items are greyed with a note. Today 1,081 of the 1,915
   main menu items run a kit or Blender command and the other 835 are greyed with a note (none without one). Editor
   menu bars: UV Editor 87 %, Graph Editor 84 %, Shape Editor 80 %, Dope Sheet 79 %, Script Editor 76 %, Reference
   Editor 71 %, Hypershade 55 %. What is done and what comes next is tracked in the roadmap issue
@@ -271,7 +271,7 @@ Maya Workflow Kit is not on extensions.blender.org yet. Once it is, install it f
 
 ### Option 2 — Install the zip from disk
 
-1. Get `maya-workflow-kit-<version>.zip` (current version: 0.26.0) from
+1. Get `maya-workflow-kit-<version>.zip` (current version: 0.27.0) from
    [GitHub Releases](https://github.com/5hyuns/maya-workflow-kit-for-blender/releases) — or build it as in option 3.
 2. In Blender: *Edit > Preferences > Get Extensions > ▾ (top-right menu) > Install from Disk…* and pick the zip — or
    drag the zip onto the Blender window.

@@ -3,8 +3,9 @@
 
 Like Maya: the selected UVs (the UVs of the selected faces, or the selected UVs / vertices) relax against the 3D
 surface; every other UV of their shells and every pinned UV stays where it is. Nothing selected = nothing to do.
-A shell whose UVs are all selected keeps its UV area and one UV (its first) where it was; the rest may turn a little
-around it; with one pinned UV alone the pin doesn't hold it and the mean of its UVs stays instead. Options (the
+A shell whose UVs are all selected keeps its UV area, one UV where it was (the first of the order Maya visits the
+shell in) and its direction (uv_optimize_math.visit_order); quads split along their shorter 3D diagonal; with one
+pinned UV alone the pin doesn't hold it and the mean of its UVs stays instead. Options (the
 Optimize UVs Options window, operators/option_windows_uv.py): Iterations 1, Surfangle 1, Power 100 (below 100
 nothing moves), Prevent triangle flips on. The menu item, the UV Toolkit button and the marking menu items run with
 the saved values.
@@ -36,8 +37,13 @@ def _shell_problem(ob, bm, uv, faces, picked, tris):
     P = np.array([tuple(mw @ ls[0].vert.co) for ls in groups], float)
     U = np.array([tuple(ls[0][uv].uv) for ls in groups], float)
     held = np.array([not any(l in picked for l in ls) or any(l[uv].pin_uv for l in ls) for ls in groups])
-    T = np.array([[index[l] for l in tri] for f in faces for tri in tris.get(f, ())], int)
-    return P, U, T.reshape(-1, 3), held, groups
+    T = []
+    for f in sorted(faces, key=lambda f: f.index):      # triangles numbered in face order (Maya's visit order)
+        if len(f.loops) == 4:
+            T += uv_optimize_math.quad_split(P, [index[l] for l in f.loops])
+        else:
+            T += [[index[l] for l in tri] for tri in tris.get(f, ())]
+    return P, U, np.array(T, int).reshape(-1, 3), held, groups
 
 
 LEGACY = "Legacy (relax)"
@@ -108,9 +114,11 @@ def optimize_mesh(context, ob, values):
             centre = int(held.sum()) == 1 and all(l in picked for f in isl for l in f.loops)
             if centre:
                 held[:] = False
+            order = None if held.any() or centre else uv_optimize_math.visit_order(T, len(U))
             new = uv_optimize_math.optimize(P, U, T, held, iterations=int(values["iterations"]),
                                             surfangle=float(values["surfangle"]),
-                                            prevent_flips=bool(values["prevent_flips"]), keep_centre=centre)
+                                            prevent_flips=bool(values["prevent_flips"]), keep_centre=centre,
+                                            order=order)
         moved = False
         for ls, p in zip(groups, new):
             if abs(ls[0][uv].uv.x - p[0]) > 1e-9 or abs(ls[0][uv].uv.y - p[1]) > 1e-9:

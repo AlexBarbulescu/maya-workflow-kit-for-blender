@@ -8,7 +8,8 @@ Maya:
   group).
 - Mesh > Mirror options: Cut Geometry on, Mirror Axis Position
   World, Offset 0, Mirror Axis X, Direction -, Combine with Original on, Merge border vertices, threshold Automatic.
-The kit applies the result to the mesh (Maya's state after Delete History; no empty transforms are left).
+  With Combine on, Mirror leaves an editable polyMirror node and shows its In-View Editor (operators/poly_mirror.py).
+Combine and Separate apply the result to the mesh (Maya's state after Delete History; no empty transforms are left).
 """
 
 import bmesh
@@ -177,20 +178,82 @@ def separate(context, ob):
 # --- Mirror ---------------------------------------------------------------------------------------
 
 def mirror_plane(ob, axis, position, offset, direction):
-    """(point, receiving-side direction) in world space; ``offset`` in Blender units along the axis."""
+    """(point, receiving-side direction) in world space (object space for
+    'OBJECT'); ``offset`` in Blender units along the axis."""
     index, sign = AXES[axis]
     n = Vector((0.0, 0.0, 0.0))
     n[index] = sign
     d = n if direction == 'POSITIVE' else -n
     if position == 'WORLD':
         p = n * offset
-    elif position == 'OBJECT':
-        p = ob.matrix_world.translation + n * offset
+    elif position == 'OBJECT':     # object space: the object's own axis plane through its pivot (like Maya)
+        p = n * offset
     else:  # BOUNDING_BOX: the box side the copy goes to
         corners = [ob.matrix_world @ Vector(c) for c in ob.bound_box]
         far = max(corners, key=lambda c: c.dot(d))
         p = n * far.dot(n) + n * offset
     return p, d
+
+
+def _flip_point(obs, axis, position, direction):
+    """World pivot of an Instance / Flip mirror: the far side of the selection's bounding box, the object's own pivot
+    (None) or the world origin; only the axis coordinate is set, the offset is not used (like Maya)."""
+    if position == 'OBJECT':
+        return None
+    p = Vector((0.0, 0.0, 0.0))
+    if position == 'BOUNDING_BOX':
+        index = AXES[axis][0]
+        vals = [(ob.matrix_world @ Vector(c))[index] for ob in obs for c in ob.bound_box]
+        p[index] = max(vals) if direction == 'POSITIVE' else min(vals)
+    return p
+
+
+def _flip_object(ob, index, pivot):
+    """Scale ``ob`` by -1 along its own axis ``index`` about the world point ``pivot`` (its origin when None)."""
+    mw = ob.matrix_world.copy()
+    u = mw.to_3x3().col[index].normalized()
+    origin = mw.translation
+    c = origin if pivot is None else pivot
+    target = origin - 2.0 * (origin - c).dot(u) * u
+    ob.scale[index] = -ob.scale[index]
+    parent = (ob.parent.matrix_world @ ob.matrix_parent_inverse).to_3x3() if ob.parent else Matrix.Identity(3)
+    ob.location += parent.inverted_safe() @ (target - origin)
+
+
+def instance_or_flip(context, obs, kind, axis, position, direction, flip_uv_mode=0):
+    """Mirror's Geometry Type Instance / Flip: an instance of each object (same mesh) or the object itself, scaled
+    -1 along its own ``axis`` about the mirror point; Flip also flips the UVs with Flip UVs on. Returns the new
+    instances' names (Instance) and selects what Maya selects: the instances, or the flipped objects."""
+    from . import poly_mirror
+    index = AXES[axis][0]
+    pivot = _flip_point(obs, axis, position, direction)
+    targets, made = [], []
+    for ob in obs:
+        if kind == 'INSTANCE':
+            new = ob.copy()                     # shares the mesh: an instance
+            for coll in ob.users_collection:
+                coll.objects.link(new)
+            _maya_rename(new, naming.base_name(ob.name))
+            made.append(new.name)
+            targets.append(new)
+        else:
+            targets.append(ob)
+            if flip_uv_mode:
+                bm = bmesh.new()
+                bm.from_mesh(ob.data)
+                poly_mirror.flip_uvs(bm, bm.faces[:], flip_uv_mode)
+                bm.to_mesh(ob.data)
+                bm.free()
+                ob.data.update()
+    for ob in targets:
+        _flip_object(ob, index, pivot)
+    if kind == 'INSTANCE':
+        for ob in obs:
+            ob.select_set(False)
+        for ob in targets:
+            ob.select_set(True)
+        context.view_layer.objects.active = targets[0]
+    return made
 
 
 def mirror_bmesh(bm, p, d, cut=True, combine=True, merge=True, threshold=1e-5):
@@ -224,13 +287,19 @@ def _outer(d):
 
 
 class ALLSET_OT_mirror(bpy.types.Operator):
-    """Maya Mirror: mirror the selected meshes across a world / object / bounding-box plane (applied to the mesh;
-    press and hold the menu item for the Mirror Options)"""
+    """Maya Mirror: mirror the selected meshes across a world / object / bounding-box plane; the polyMirror node's
+    values can then be changed in the In-View Editor or Channel Box INPUTS (press and hold the menu item for the
+    Mirror Options)"""
     bl_idname = "allset.mirror"
     bl_label = "Mirror"
     bl_options = {'REGISTER', 'UNDO'}
 
     cut: BoolProperty(name="Cut Geometry", default=True)
+    geometry_type: EnumProperty(
+        name="Geometry Type", default='COPY',
+        items=(('COPY', "Copy", "The mirrored half is new geometry (the polyMirror node)"),
+               ('INSTANCE', "Instance", "An instance of the object, scaled -1 along the axis"),
+               ('FLIP', "Flip", "The object itself is scaled -1 along the axis")))
     position: EnumProperty(name="Mirror Axis Position", default='WORLD',
                            items=(('BOUNDING_BOX', "Bounding Box", ""), ('OBJECT', "Object", ""),
                                   ('WORLD', "World", "")))
@@ -243,10 +312,21 @@ class ALLSET_OT_mirror(bpy.types.Operator):
                             items=(('POSITIVE', "+", "The copy goes to the + side"),
                                    ('NEGATIVE', "-", "The copy goes to the - side")))
     combine: BoolProperty(name="Combine with Original", default=True)
-    merge: BoolProperty(name="Merge border vertices", default=True)
+    border: EnumProperty(name="Border", default='MERGE',
+                         items=(('MERGE', "Merge border vertices", "Border vertices close to their mirror image "
+                                 "meet on the mirror plane"),
+                                ('BRIDGE', "Bridge border edges", "Faces join each border edge to its mirror image"),
+                                ('NONE', "Do not merge borders", "The copy stays loose at the seam")))
     auto_threshold: BoolProperty(name="Automatic", default=True)
     threshold: FloatProperty(name="Merge Threshold", description="Custom threshold (Maya units)",
                              default=0.001, min=0.0, precision=4)
+    smoothing_angle: FloatProperty(name="Smoothing Angle", default=30.0, min=0.0, max=180.0,
+                                   description="Merged seam edges whose faces meet at more than this angle "
+                                               "(degrees) are hard")
+    flip_uvs: BoolProperty(name="Flip UVs", default=False)
+    flip_uv_direction: EnumProperty(name="Direction", default='LOCAL_U',
+                                    items=(('LOCAL_U', "Local U", ""), ('LOCAL_V', "Local V", ""),
+                                           ('WORLD_U', "World U", ""), ('WORLD_V', "World V", "")))
     option_box: BoolProperty(options={'HIDDEN', 'SKIP_SAVE'})
 
     @classmethod
@@ -263,32 +343,72 @@ class ALLSET_OT_mirror(bpy.types.Operator):
         lay = self.layout
         lay.use_property_split = True
         col = lay.column(heading="Mirror Settings")
-        col.prop(self, "cut")
+        row = col.row()
+        row.active = self.geometry_type == 'COPY'
+        row.prop(self, "cut")
+        row = col.row()
+        row.active = not self.cut       # like Maya: Instance / Flip only without Cut Geometry
+        row.prop(self, "geometry_type")
         col.prop(self, "position")
         col.prop(self, "offset")
         col.row().prop(self, "axis", expand=True)
         col.row().prop(self, "direction", expand=True)
         col = lay.column(heading="Merge Settings")
+        col.active = self.geometry_type == 'COPY'
         col.prop(self, "combine")
         sub = col.column()
         sub.active = self.combine
-        sub.prop(self, "merge")
+        sub.prop(self, "border")
+        sub = sub.column()
+        sub.active = self.border == 'MERGE'
         sub.prop(self, "auto_threshold")
         row = sub.row()
         row.active = not self.auto_threshold
         row.prop(self, "threshold")
+        sub.prop(self, "smoothing_angle")
+        col = lay.column(heading="UV Settings")
+        col.active = self.geometry_type != 'INSTANCE'
+        col.prop(self, "flip_uvs")
+        row = col.row()
+        row.active = self.flip_uvs
+        row.prop(self, "flip_uv_direction")
+
+    def node_params(self):
+        """The polyMirror node values for these options."""
+        return {"cut_mesh": self.cut, "mirror_axis": ('BOUNDING_BOX', 'OBJECT', 'WORLD').index(self.position),
+                "offset": self.offset, "axis": "XYZ".index(self.axis),
+                "axis_direction": 0 if self.direction == 'POSITIVE' else 1,
+                "merge_mode": {'MERGE': 1, 'BRIDGE': 2, 'NONE': 3}[self.border],
+                "merge_threshold": self.threshold, "threshold_type": 0 if self.auto_threshold else 1,
+                "smoothing_angle": self.smoothing_angle,
+                "flip_uvs": (('LOCAL_U', 'LOCAL_V', 'WORLD_U', 'WORLD_V').index(self.flip_uv_direction) + 1
+                             if self.flip_uvs else 0)}
 
     def execute(self, context):
+        if self.geometry_type != 'COPY':
+            done = instance_or_flip(context, _mesh_selection(context), self.geometry_type, self.axis,
+                                    self.position, self.direction, self.node_params()["flip_uvs"])
+            results.result(self, "Mirror" + (f": new {', '.join(done)}" if self.geometry_type == 'INSTANCE' else ""))
+            return {'FINISHED'}
+        if self.combine:
+            # like Maya: a polyMirror node, its manipulator and In-View Editor shown at once (#600)
+            from . import modify_maya, poly_mirror
+            if not poly_mirror.record(context, _mesh_selection(context), self.node_params()):
+                self.report({'WARNING'}, "Mirror: nothing left to mirror")
+                return {'CANCELLED'}
+            results.result(self, "Mirror")
+            modify_maya.show_last_input(context)
+            return {'FINISHED'}
         k = units.maya_unit(context.scene)
         threshold = (0.001 if self.auto_threshold else self.threshold) * k
         made = []
         for ob in _mesh_selection(context):
-            mw = ob.matrix_world.copy()
+            mw = ob.matrix_world.copy() if self.position != 'OBJECT' else Matrix.Identity(4)
             p, d = mirror_plane(ob, self.axis, self.position, self.offset * k, self.direction)
             bm = bmesh.new()
             bm.from_mesh(ob.data)
             bmesh.ops.transform(bm, matrix=mw, verts=bm.verts[:])
-            copy = mirror_bmesh(bm, p, d, self.cut, self.combine, self.merge, threshold)
+            copy = mirror_bmesh(bm, p, d, self.cut, self.combine, self.border == 'MERGE', threshold)
             inv = mw.inverted_safe()
             if ob.data.users > 1:
                 ob.data = ob.data.copy()

@@ -11,7 +11,7 @@ import bpy
 from mathutils import Vector
 
 from . import units
-from .view_nav import (ALLSET_OT_dolly, ALLSET_OT_emulated_tumble, ALLSET_OT_nav_chord,  # noqa: F401
+from .view_nav import (ALLSET_OT_dolly, ALLSET_OT_emulated_tumble, ALLSET_OT_nav_chord, ALLSET_OT_tool_nav,  # noqa: F401
                        ALLSET_OT_track_view, ALLSET_OT_tumble, ALLSET_OT_view_axis_lock, AXIS_THRESHOLD,
                        CHORD_BUTTONS, CHORD_MODES, CHORD_STARTS, DOLLY_PX_PER_DOUBLING, NAV_MODALS,
                        camera_navigation, choose_axis, chord_held, chord_mode, dolly_distance, drag_jump,
@@ -136,5 +136,5 @@ class ALLSET_OT_view_home(bpy.types.Operator):
         return {'FINISHED'}
 
 
-classes = (ALLSET_OT_tumble, ALLSET_OT_track_view, ALLSET_OT_nav_chord, ALLSET_OT_emulated_tumble, ALLSET_OT_dolly, ALLSET_OT_dolly_2d, ALLSET_OT_nav_2d, ALLSET_OT_view_axis_lock, ALLSET_OT_frame, ALLSET_OT_frame_all_views, ALLSET_OT_view_history,
+classes = (ALLSET_OT_tumble, ALLSET_OT_track_view, ALLSET_OT_nav_chord, ALLSET_OT_emulated_tumble, ALLSET_OT_tool_nav, ALLSET_OT_dolly, ALLSET_OT_dolly_2d, ALLSET_OT_nav_2d, ALLSET_OT_view_axis_lock, ALLSET_OT_frame, ALLSET_OT_frame_all_views, ALLSET_OT_view_history,
            ALLSET_OT_toggle_quad_view, ALLSET_OT_view_home)

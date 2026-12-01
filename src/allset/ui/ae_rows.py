@@ -183,10 +183,46 @@ def draw_type_manipulator(layout, context, ob):
     sub.operator("allset.type_reset", text="Reset All").all = True
 
 
+def draw_image_name(layout, context, ob):
+    """Image Name of an image plane with its folder button; an image plane made with no image yet (Create > Free Image
+    Plane) gets its first image from the folder button, like Maya (#589)."""
+    if ob is None or ob.type != 'EMPTY':
+        return
+    label = attr_label(context, "Image Name", "filepath")
+    if ob.data is not None:
+        layout.prop(ob.data, "filepath", text=label)
+        return
+    split = layout.split(factor=0.4, align=True)
+    split.label(text=label)
+    row = split.row(align=True)
+    field = row.row(align=True)
+    field.enabled = False
+    field.label(text="")
+    row.operator("allset.image_plane_load", text="", icon='FILEBROWSER').name = ob.name
+
+
+def draw_image_sequence(layout, context, ob):
+    """Use Image Sequence, Image Number and Frame Offset of an image plane: Image Number and Frame Offset only while
+    the sequence is used, none of them for a movie (it plays along the frames), like Maya."""
+    if ob is None or ob.type != 'EMPTY':
+        return
+    movie = ob.data is not None and ob.data.source == 'MOVIE'
+    row = layout.row()
+    row.enabled = ob.data is not None and not movie
+    prop = "allset_use_image_sequence"
+    row.prop(ob, prop, text=attr_label(context, "Use Image Sequence", prop))
+    on = ob.allset_use_image_sequence
+    for prop, label in (("allset_image_number", "Image Number"), ("allset_frame_offset", "Frame Offset")):
+        row = layout.row()
+        row.enabled = on and not movie
+        row.prop(ob, prop, text=attr_label(context, label, prop))
+
+
 DRAWERS = {"transform_channels": draw_transform_channels, "world_pivot": draw_world_pivot,
            "visibility": draw_visibility, "shading": draw_shading, "smooth_mesh": draw_smooth_mesh,
            "joint_orient": draw_joint_orient, "joint_stiffness": draw_joint_stiffness,
-           "type_manipulator": draw_type_manipulator}
+           "type_manipulator": draw_type_manipulator, "image_name": draw_image_name,
+           "image_sequence": draw_image_sequence}
 
 
 def attr_label(context, label, ident):
