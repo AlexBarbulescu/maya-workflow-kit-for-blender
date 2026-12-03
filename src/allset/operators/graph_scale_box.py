@@ -125,12 +125,16 @@ def enabled(context):
 
 
 def _selected_points(context):
-    """[(view x, display value)] of the selected keys' control points."""
+    """[(view x, display value)] of the selected keys' control points (driven-key curves the kit draws too)."""
+    from ..ui import graph_driven
+    out = []
+    for fc, chan, pts in graph_driven.selected_keys(context):
+        off, k = graph_driven.mapping(context, fc, chan)
+        out += [(kp.co.x, (kp.co.y + off) * k) for kp in pts]
     fcs = [fc for fc in (getattr(context, "editable_fcurves", None) or ())
            if not fc.hide and any(kp.select_control_point for kp in fc.keyframe_points)]
     if not fcs:
-        return []
-    out = []
+        return out
     for fc, scale in zip(fcs, graph_move._value_scales(context, fcs)):
         off = graph_move._offset(context, fc)
         for kp in fc.keyframe_points:

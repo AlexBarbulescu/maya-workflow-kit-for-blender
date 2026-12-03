@@ -97,13 +97,15 @@ def _world(ob):
 def test_record_keeps_the_manipulator_values():
     ob = _cube()
     _o, rec = ex.active(bpy.context)
-    assert rec.params == ex.DEFAULTS and set(ex.MANIP_FIELDS) <= set(rec.params)
+    assert {k: v for k, v in rec.params.items() if k not in ex.PIVOT} == {
+        k: v for k, v in ex.DEFAULTS.items() if k not in ex.PIVOT}
+    assert set(ex.MANIP_FIELDS) <= set(rec.params)
     # In-View Editor rows = the five values; Channel Box rows = every handle value too, in Maya's order
     spec_mod = import_module(kit.MODULE + ".operators.extrude_spec")
     assert rec.spec.view_fields == ex.FIELDS and rec.spec.fields == spec_mod.ROWS
-    assert set(rec.spec.fields) == set(ex.FIELDS) | set(ex.MANIP_FIELDS) and not rec.spec.manip
+    assert set(rec.spec.fields) == set(ex.FIELDS) | set(ex.MANIP_FIELDS) | set(ex.MORE_LABELS) and not rec.spec.manip
     assert rec.spec.fields[:3] == ("translate_x", "translate_y", "translate_z")
-    assert rec.spec.fields[-4:] == ("offset", "keep_faces_together", "divisions", "thickness")
+    assert rec.spec.fields[-5:] == ("offset", "keep_faces_together", "divisions", "smoothing_angle", "thickness")
     assert ex.set_params(bpy.context, local_scale_x=0.5) == {'FINISHED'}
     assert ex.set_params(bpy.context, local_translate_y=0.3) == {'FINISHED'}     # keeps the scale
     _o, rec = ex.active(bpy.context)

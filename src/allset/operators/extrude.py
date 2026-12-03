@@ -39,10 +39,12 @@ from bpy.props import BoolProperty, FloatProperty, IntProperty
 from .. import undo_steps
 from . import units
 # the split-out parts, also read through this module by other operators and the tests (import order = SPECS order)
-from .extrude_spec import (COUNTER, DEFAULTS, FACE, FIELDS, LABELS, MANIP_DEFAULTS, MANIP_FIELDS,  # noqa: F401
-                           MANIP_LABELS, MAYA_Z, NODE, NOTICE, SPECS, WORLD_X, BuildResult, Spec, add_spec)
-from .extrude_face import (_key, extrude, extrude_topology, face_axes, mesh_axes, moved_vertices,  # noqa: F401
-                           place, renumber)
+from .extrude_spec import (COUNTER, DEFAULTS, DIRECTION, FACE, FIELDS, LABELS,  # noqa: F401
+                           MANIP_DEFAULTS, MANIP_FIELDS, MANIP_LABELS, MAYA_Z, MORE_DEFAULTS, MORE_LABELS, NODE, NOTICE,
+                           PIVOT, SPECS, WORLD_X, BuildResult, Spec, add_spec)
+from .extrude_face import (_key, extrude, extrude_topology, face_axes, mesh_axes, mesh_axes_of, moved_vertices,  # noqa: F401
+                           SMOOTHING_ANGLE, apply_smoothing, bbox_centre, pivot_params, place, renumber,
+                           world_pivot)
 from .extrude_edge_vertex import EDGE, VERTEX, deselect_all, edge_frame, extrude_edges, extrude_vertices  # noqa: F401
 from .extrude_record import (RECORDS, SHOWN, Record, _on_redo, _on_undo, _pre_signature, _store,  # noqa: F401
                              _store_generic, active, caps_selected, clear, coords_hash, current, dismiss, keep,
@@ -80,6 +82,15 @@ def _props():
         **{f: FloatProperty(name=MANIP_LABELS[f], default=MANIP_DEFAULTS[f], options={'SKIP_SAVE'},
                             description=MANIP_LABELS[f] + (" (degrees)" if "rotate" in f else ""))
            for f in MANIP_FIELDS[5:]},
+        # Pivot / Local Direction (world space, Maya units) and Smoothing Angle
+        **{f: FloatProperty(name=MORE_LABELS[f], default=MORE_DEFAULTS[f], options={'SKIP_SAVE'},
+                            description=("Point the Rotate / Scale values turn and scale about (world, Maya units)"
+                                         if f in PIVOT else "Direction the local X axis follows (world)"))
+           for f in PIVOT + DIRECTION},
+        "smoothing_angle": FloatProperty(name="Smoothing Angle", default=30.0, min=0.0, max=180.0,
+                                         options={'SKIP_SAVE'},
+                                         description="Edges the extrusion makes are hard where their faces meet at "
+                                                     "this angle or more (degrees)"),
         # polyExtrudeVertex
         "width": FloatProperty(name="Width", default=0.5, soft_min=0.0, soft_max=1.0, options={'SKIP_SAVE'},
                                description="Base of the extruded vertex as a fraction of each of its edges"),
@@ -163,6 +174,11 @@ class ALLSET_OT_extrude(_ExtrudeProps, bpy.types.Operator):
                     done += 1
                 continue
             params = _params(self)
+            # like Maya's Extrude menu item, a new node's Pivot is the centre of the picked faces
+            given = all(self.properties.is_property_set(f) for f in PIVOT)
+            if not given:
+                for f in PIVOT:
+                    params.pop(f, None)
             old = RECORDS.get(ob.name)
             name = None
             if (old is not None and old.spec is FACE and old.pre is not None and old.mesh_uid == ob.data.session_uid
@@ -184,7 +200,10 @@ class ALLSET_OT_extrude(_ExtrudeProps, bpy.types.Operator):
             try:
                 faces = [f for f in bm.faces if f.select]
                 caps, moved = extrude(bm, faces, unit=unit, history_id=node_id, matrix=ob.matrix_world.copy(), **params,
-                                      **mesh_axes(ob))
+                                      **mesh_axes(ob, params))
+                if not given:
+                    params.update(pivot_params(moved, ob.matrix_world, unit))
+                rec.start_values = {f: params[f] for f in PIVOT}
                 _store(rec, bm, caps, moved, params)
                 keep(context, ob, rec)
             except Exception:

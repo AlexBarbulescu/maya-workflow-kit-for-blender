@@ -4,6 +4,7 @@ from the mesh before it (``run``, ``run_object``, ``run_from_object_mode`` / ``e
 previews that only move vertices (``preview``, ``capture_preview``). Related: extrude_record.py, extrude.py.
 """
 
+import math
 from uuid import uuid4
 
 import bmesh
@@ -11,7 +12,8 @@ import bpy
 
 from .. import compat
 from . import units
-from .extrude_face import extrude, mesh_axes, position, world_space
+from .extrude_face import SMOOTHING_ANGLE, extrude, mesh_axes, position, world_space
+from .extrude_spec import DIRECTION
 from .extrude_record import (RECORDS, Record, _pre_signature, _store, _store_generic, _uv_signature, keep,
                              mesh_coords_hash, mesh_signature, next_name, object_record)
 from .extrude_spec import FACE
@@ -69,7 +71,7 @@ def _rebuild(ob, rec, bm, params, unit):
     restore_pre(bm, rec)
     faces = [f for f in bm.faces if f.select]
     caps, moved = extrude(bm, faces, unit=unit, history_id=rec.history_id, matrix=ob.matrix_world.copy(), **params,
-                          **mesh_axes(ob))
+                          **mesh_axes(ob, params))
     _store(rec, bm, caps, moved, params)
     return bool(caps)
 
@@ -123,6 +125,8 @@ def _preview_face(ob, rec, params, unit):
     vertices = bm.verts if bm is not None else ob.data.vertices
     if topo != rec.topology or any(i >= len(vertices) for i, *_r in rec.moved):
         return False
+    if any(params.get(f) != rec.params.get(f) for f in DIRECTION):
+        return False        # the faces' local axes change: rebuild
     if bm is not None:
         vertices.ensure_lookup_table()
     world = world_space(rec.moved, ob.matrix_world, params, unit)
@@ -130,11 +134,36 @@ def _preview_face(ob, rec, params, unit):
         vertices[i].co = position(p0, vecs, params, world)
     if bm is not None:
         bm.normal_update()
+        _smooth_preview(bm.faces, bm.edges, rec, params, bmesh_data=True)
         bmesh.update_edit_mesh(ob.data, loop_triangles=True, destructive=False)
     else:
         ob.data.update()
+        _smooth_preview(ob.data.polygon_normals, ob.data.edges, rec, params, bmesh_data=False)
     rec.params = dict(params)
     return True
+
+
+def _smooth_preview(faces, edges, rec, params, bmesh_data):
+    """Smoothing Angle on the extrusion's edges after a drag moved its vertices (same rule as ``apply_smoothing``)."""
+    limit = math.cos(math.radians(max(0.0, min(180.0, params.get("smoothing_angle", SMOOTHING_ANGLE)))))
+    if bmesh_data:
+        faces.ensure_lookup_table()
+        edges.ensure_lookup_table()
+    count_f, count_e = len(faces), len(edges)
+    for entry in rec.side_edges:
+        if entry[0] >= count_e:
+            continue
+        hard = True
+        if len(entry) == 3 and entry[1] < count_f and entry[2] < count_f:
+            if bmesh_data:
+                n1, n2 = faces[entry[1]].normal, faces[entry[2]].normal
+            else:
+                n1, n2 = faces[entry[1]].vector, faces[entry[2]].vector
+            hard = n1.dot(n2) < limit + 1e-6
+        if bmesh_data:
+            edges[entry[0]].smooth = not hard
+        else:
+            edges[entry[0]].use_edge_sharp = hard
 
 
 FACE.preview = _preview_face
@@ -229,6 +258,8 @@ def _record_bm(context, ob, bm, spec, params, unit):
             and (not spec.pre_uv or _uv_signature(old.pre) == _uv_signature(bm))):
         name = old.name
     from . import history_references, model_history, prim_history
+    start = spec.start(bm, ob, unit) if spec.start is not None else {}
+    params = dict(params, **start)
     recorded = prim_history.history_on(context) and model_history.enabled()
     node_id = (old.history_id if name and old.history_id else uuid4().hex) if recorded else None
     snapshot, input_hash, input_history = model_history.prepare_input(ob, bm) if recorded else (None, None, None)
@@ -257,6 +288,8 @@ def _record_bm(context, ob, bm, spec, params, unit):
     if old is not None:
         old.free()
     rec = Record(name or next_name(context.scene, spec), pre, params, spec)
+    rec.start_values = {k: params[k] for k in start}
+    rec.dismissed = not spec.show_on_create      # Maya shows some nodes' In-View Editor only after T
     rec.history_id, rec.input_snapshot, rec.input_hash = node_id, snapshot, input_hash
     rec.input_history = input_history
     rec.mesh_uid = ob.data.session_uid

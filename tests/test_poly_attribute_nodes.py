@@ -36,18 +36,29 @@ def test_bridge_divisions_build_quad_strips():
         bm.free()
 
 
-def test_subdivide_matches_native_bmesh_baseline():
-    for cuts in (1, 2, 3):
+def test_add_divisions_levels_like_maya():
+    """Faces: each Divisions level cuts every face into four (Maya's Exponential), so level n is a 2^n x 2^n grid;
+    edges: Divisions + 1 even pieces."""
+    for levels in (1, 2, 3):
         bm = bmesh.new()
         bmesh.ops.create_grid(bm, x_segments=2, y_segments=2, size=1)
-        for edge in bm.edges:
-            edge.select_set(True)
+        for face in bm.faces:
+            face.select_set(True)
         other = bm.copy()
-        poly.subdivide(bm, {'divisions':cuts, 'smoothness':0}, 1)
+        poly.subdivide_faces(bm, {'divisions': levels}, 1)
+        cuts = 2 ** levels - 1
         bmesh.ops.subdivide_edges(other, edges=list(other.edges), cuts=cuts, smooth=0, use_grid_fill=True)
-        assert fingerprint(bm) == fingerprint(other)
+        assert sorted(tuple(round(c, 5) for c in v.co) for v in bm.verts) ==             sorted(tuple(round(c, 5) for c in v.co) for v in other.verts)
+        assert len(bm.faces) == len(other.faces) == 4 * 4 ** levels
         bm.free()
         other.free()
+    bm = bmesh.new()
+    bmesh.ops.create_grid(bm, x_segments=1, y_segments=1, size=1)
+    for edge in bm.edges:
+        edge.select_set(edge.index == 0)
+    poly.subdivide(bm, {'divisions': 3}, 1)
+    assert len(bm.verts) == 7
+    bm.free()
 
 
 def test_bridge_faces_removes_caps_and_keeps_side_quads():

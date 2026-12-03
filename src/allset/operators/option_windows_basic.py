@@ -13,6 +13,7 @@ from mathutils import Vector
 
 from ..preferences import NEW_SCENE_TIMES
 from . import scene_axes
+from .bevel_miter import MITER_ALONG, MITERING
 from .option_windows_spec import AXIS, UVS, F, Window, _components, _constraint, _op, _primitive, _with_hierarchy
 
 # --- run functions ----------------------------------------------------------------------------------
@@ -50,10 +51,16 @@ def _run_smooth(context, v):
     return bpy.ops.allset.smooth('EXEC_DEFAULT', divisions=v["levels"])
 
 
+def _index(items, label):
+    """Position of ``label`` in a choice list (the first one when it isn't there)."""
+    return items.index(label) if label in items else 0
+
+
 def _run_bevel(context, v):
     # Maya polyBevel3 with the window's values (allset.bevel, editable afterwards like Ctrl+B)
     fraction = v["offset_type"].startswith("Fractional")
     kw = dict(segments=v["segments"], depth=max(-1.0, min(1.0, v["depth"])), offset_as_fraction=fraction,
+              mitering=_index(MITERING, v.get("mitering")), miter_along=_index(MITER_ALONG, v.get("miter_along")),
               chamfer=v.get("chamfer", True), world_space=v.get("offset_space", True),
               smoothing_angle=max(0.0, min(180.0, v.get("smoothing_angle", 30.0))))
     if fraction:
@@ -233,10 +240,15 @@ WINDOWS = [
           items=("Fractional (prevents inside out bevels)", "Absolute")),
         F("offset_space", "Offset space:", "bool", True, text="World (Ignore scaling on object)"),
         F("width", "Width:", "float", 0.5, lo=0.0, hi=1.0), F("segments", "Segments:", "int", 1, lo=1, hi=50),
-        F("depth", "Depth:", "float", 1.0, lo=-1.0, hi=1.0), F("chamfer", "Chamfer:", "bool", True, text="Chamfer"),
+        F("depth", "Depth:", "float", 1.0, lo=-1.0, hi=1.0),
+        F("mitering", "Mitering:", "enum", "Auto", items=MITERING),
+        F("miter_along", "Miter along:", "enum", "Auto", items=MITER_ALONG),
+        F("chamfer", "Chamfer:", "bool", True, text="Chamfer"),
         F("smoothing_angle", "Smoothing angle:", "float", 30.0, lo=0.0, hi=180.0)],
         _run_bevel,
-        paths=("Edit Mesh/Bevel",), missing=("Mitering / Miter Along", "Automatically fit bevel to object")),
+        # like Maya: Miter along has no meaning with Mitering None
+        enabled=lambda values, name: name != "miter_along" or values["mitering"] != "None",
+        paths=("Edit Mesh/Bevel",), missing=("Automatically fit bevel to object",)),
     Window("smart_bevel", "Smart Bevel Options", "Smart Bevel", None, [
         F("width", "Width:", "float", 0.2, lo=0.0), F("segments", "Segments:", "int", 1, lo=1, hi=50),
         F("depth", "Depth:", "float", 0.5, lo=-1.0, hi=1.0),

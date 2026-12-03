@@ -30,13 +30,54 @@ def _redraw(context):
 
 # --- what is shown -----------------------------------------------------------------------------------
 
+# The In-View Editor's rows of each creation node, in Maya's order (polyCube: Width ... Subdivisions Depth). Like
+# Maya, Disc, Platonic Solids, Gear, Super Shape and the NURBS creation nodes have no box.
+CREATION_ROWS = {
+    "polyCube": ("width", "height", "depth", "subdivisionsWidth", "subdivisionsHeight", "subdivisionsDepth"),
+    "polySphere": ("radius", "subdivisionsAxis", "subdivisionsHeight"),
+    "polyCylinder": ("radius", "height", "subdivisionsAxis", "subdivisionsHeight", "subdivisionsCaps"),
+    "polyCone": ("radius", "height", "subdivisionsAxis", "subdivisionsHeight", "subdivisionsCap"),
+    "polyTorus": ("radius", "sectionRadius", "twist", "subdivisionsAxis", "subdivisionsHeight"),
+    "polyPlane": ("width", "height", "subdivisionsWidth", "subdivisionsHeight"),
+    "polyPyramid": ("sideLength", "numberOfSides", "subdivisionsHeight", "subdivisionsCaps"),
+    "polyPrism": ("length", "sideLength", "numberOfSides", "subdivisionsHeight", "subdivisionsCaps"),
+    "polyPipe": ("radius", "height", "thickness", "subdivisionsAxis", "subdivisionsHeight", "subdivisionsCaps"),
+    "polyHelix": ("coils", "height", "width", "radius", "subdivisionsAxis", "subdivisionsCoil", "subdivisionsCaps"),
+    "polyPrimitiveMisc": ("radius", "sideLength"),
+}
+NO_BOX = {"polyDisc", "polyPlatonic", "polyGear", "polySuperShape"}
+# Where a row drag stops, like Maya: the attribute's minimum and its slider maximum (a typed value may go past the
+# slider end). Lengths 0.01 .. 100, subdivisions their minimum .. 50, besides these:
+CREATION_DRAG = {("polyHelix", "coils"): (0.5, 20.0), ("polyHelix", "radius"): (0.01, 20.0),
+                 ("polyHelix", "subdivisionsAxis"): (3, 100), ("polyHelix", "subdivisionsCoil"): (2, 1000),
+                 ("polySphere", "subdivisionsHeight"): (3, 50), ("polyPipe", "subdivisionsCaps"): (1, 50),
+                 ("polyPrism", "numberOfSides"): (3, 10), ("polyTorus", "twist"): (0.0, 360.0)}
+
+
+def creation_drag_limits(node_type, name):
+    """(low, high) a row drag of creation attribute ``name`` stops at (None: open)."""
+    if (node_type, name) in CREATION_DRAG:
+        return CREATION_DRAG[node_type, name]
+    a = prim_shapes.spec(node_type, name)
+    if a[3] == "length":
+        return 0.01, 100.0
+    if a[3] == "int" and name.startswith("subdivisions"):
+        return a[4], 50
+    return None, None
+
+
 def creation_rows(node_type):
-    """The In-View Editor rows of a creation node: its Channel Box values without the axis / pivot / normal /
-    centre ones and the choice lists (polyCube: Width, Height, Depth, Subdivisions Width / Height / Depth).
-    Height Baseline shows here for the Cylinder only."""
+    """The In-View Editor rows of a creation node (``CREATION_ROWS``; a node type without an entry: its Channel Box
+    values without the axis / pivot / normal / centre ones and the choice lists); none (no box) for ``NO_BOX`` and
+    NURBS creation nodes."""
+    if node_type in prim_shapes.NURBS or node_type in NO_BOX:
+        return ()
+    rows = CREATION_ROWS.get(node_type)
+    if rows is not None:
+        return rows
     return tuple(n for n in creation_inputs.node_rows(node_type)
                  if n not in creation_inputs.AXIS_ATTRS and prim_history.entry_kind(node_type, n) != "ENUM"
-                 and (n != "heightBaseline" or node_type == "polyCylinder"))
+                 and n != "heightBaseline")
 
 
 class _CreationSpec:
@@ -50,9 +91,11 @@ class _CreationSpec:
 
     def __init__(self, node_type):
         self.node = self.node_type = node_type
-        self.view_fields = self.fields = creation_rows(node_type)
+        self.view_fields = creation_rows(node_type)       # the rows shown
+        self.fields = tuple(creation_inputs.node_rows(node_type))   # every value of the node (Channel Box order)
         self.labels = {n: prim_shapes.spec(node_type, n)[1] for n in self.fields}
         self.kinds = {n: prim_history.entry_kind(node_type, n) for n in self.fields}
+        self.choices = {n: prim_history.enum_labels(node_type, n) for n in self.fields if self.kinds[n] == "ENUM"}
 
 
 class CreationNode:
@@ -69,6 +112,16 @@ class CreationNode:
 
     def clamp(self, field, value):
         return prim_shapes.clamp(self.node["type"], field, value)
+
+    def drag_clamp(self, field, value):
+        """``value`` of a row drag: within the attribute's limits and stopped at the row's drag range (a value already
+        outside it jumps in)."""
+        lo, hi = creation_drag_limits(self.node["type"], field)
+        if lo is not None:
+            value = max(lo, value)
+        if hi is not None:
+            value = min(hi, value)
+        return self.clamp(field, value)
 
     def apply(self, context, changes):
         """Rebuild the shape with ``changes`` (no undo step); True when the node was still there."""
@@ -88,7 +141,12 @@ def object_node(ob):
     """Object mode: the input node T shows for ``ob`` - the one picked in Channel Box INPUTS when the kit can show
     it, else the newest: the last kit operation (``extrude_record.object_record``), else the creation node. None when
     there is none."""
+    from . import channel_box, in_view_modifiers
+    picked = channel_box.picked_node(ob)
     nodes = []
+    modifier = in_view_modifiers.node_of(ob, picked)      # Reduce / Remesh: a modifier after the mesh's own nodes
+    if modifier is not None:
+        nodes.append(modifier)
     rec = extrude.object_record(ob)
     if rec is not None and rec.spec.in_view:
         nodes.append(rec)
@@ -97,9 +155,8 @@ def object_node(ob):
         nodes.append(CreationNode(ob, owner, node))
     if not nodes:
         return None
-    from . import channel_box
-    picked = channel_box.picked_node(ob)
-    return next((n for n in nodes if picked == channel_box.history_node(n.name)), nodes[0])
+    return next((n for n in nodes if picked == (getattr(n, "key", None) or channel_box.history_node(n.name))),
+                nodes[0])
 
 
 def object_shown(context):

@@ -148,7 +148,7 @@ def _read_bmesh(bm, uv):
 # shell; Python stack always uv_display.border_segments or uv_hud -> uv_shells._index_loops; none with the kit's UV
 # draw options off, #170 #172). So while one of these modals runs the handlers touch neither the
 # BMesh nor the evaluated mesh.
-EDIT_MODALS = ("TRANSFORM_OT", "UV_OT", "SCULPT_OT", "MESH_OT")
+EDIT_MODALS = ("TRANSFORM_OT", "UV_OT", "SCULPT_OT", "MESH_OT", "ALLSET_OT_uv_manip_drag")
 
 
 def editing_now(wm):

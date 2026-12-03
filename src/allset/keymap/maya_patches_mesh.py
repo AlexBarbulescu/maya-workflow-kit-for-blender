@@ -39,6 +39,10 @@ def patch_mesh_components(kd):
     _add(kd, "Mesh", "allset.hold", make_event("D"), {"name": "component_pivot"})
     # Insert = the same pivot edit as a toggle
     _add(kd, "Mesh", "allset.pivot_toggle", make_event("INSERT"))
+    # #641: the same D / Insert pivot edit for curve and surface CVs and lattice points
+    for km in ("Curve", "Lattice"):
+        _add(kd, km, "allset.hold", make_event("D"), {"name": "component_pivot"})
+        _add(kd, km, "allset.pivot_toggle", make_event("INSERT"))
     # #160: D held / Insert on joints in Edit mode = Maya Preserve Children (move the joint only,
     # like Maya's `move -pcp`)
     kd.remove("Armature", "wm.tool_set_by_id", type="D")                   # annotate tool
@@ -121,7 +125,11 @@ def patch_uv(kd):
     kd.remove(UV_KM, "wm.call_menu", type="RIGHTMOUSE")
     for trigger, mods in (("RMB", {}), ("SHIFT_RMB", {"shift": True}), ("CTRL_RMB", {"ctrl": True}),
                           ("TOOL_OPTIONS", {"ctrl": True, "shift": True})):
-        _add(kd, UV_KM, "allset.marking_menu", make_event("RIGHTMOUSE", **mods), {"trigger": trigger})
+        _add(kd, UV_KM, "allset.marking_menu", make_event("RIGHTMOUSE", **mods), {"trigger": trigger},
+             shadows=("Image",) if trigger == "RMB" else ())
+    # #603: the UV Editor keymap works only in edit mode; in object mode RMB there opens the component menu through
+    # the Image Editor's keymap (passes through everywhere else)
+    _add(kd, "Image", "allset.marking_menu", make_event("RIGHTMOUSE"), {"trigger": "RMB"})
     kd.remove(UV_KM, "wm.call_menu_pie", type="X", shift=True)
     kd.remove(UV_KM, "uv.select_linked", type="L", ctrl=True)
     _add(kd, UV_KM, "allset.uv_cut", make_event("X", shift=True))
@@ -288,10 +296,48 @@ def patch_key_batch_3(kd):
     else:       # 5.x IC: island picking is a toggle of tool_settings.use_uv_select_island on the same key
         kd.remove("UV Editor", "wm.context_toggle", type="FOUR")
     kd.remove("UV Editor", "mesh.select_mode", type="ONE", ctrl=True)
+    # #602: C (snap to curves) and D (pivot) are hold keys in Maya and never change the UV Editor's tool; IC's tool
+    # keys there (UV Editor and the Image Editor's own keymap) would switch to the Cursor / Annotate tool, whose drag
+    # moves the 2D cursor or draws.
+    for km in ("UV Editor", "Image"):
+        for key in ("C", "D"):
+            kd.remove(km, "wm.tool_set_by_id", type=key)
+    # #641: D (hold, or a short tap to toggle) and Insert (a toggle) edit the UV manipulator's pivot, like Maya
+    _add(kd, "UV Editor", "allset.hold", make_event("D"), {"name": "uv_pivot"})
+    _add(kd, "UV Editor", "allset.hold", make_event("INSERT"), {"name": "uv_pivot", "toggle": True})
+    # #612: the same tool keys in curve edit mode, the paint modes and the other 3D modes (the Cursor / Annotate tool
+    # there would select or paint no more); C then reaches the 3D View's snap-to-curves hold
+    for km, keys in (("Curve", ("D",)), ("Metaball", ("D",)), ("Curves", ("D",)), ("Sculpt Curves", ("D",)),
+                     ("Image Paint", ("D",)), ("Vertex Paint", ("D",)), ("Weight Paint", ("C", "D"))):
+        for key in keys:
+            kd.remove(km, "wm.tool_set_by_id", type=key)
+    # #611: X / V / J over the UV Editor snap UVs while held (grid / UV points / step) like Maya; IC's X toggled the
+    # 3D View's snapping there
+    kd.remove("UV Editor", "wm.context_toggle", type="X")
+    for key, name in (("X", "uv_grid"), ("V", "uv_point"), ("J", "uv_step")):
+        _add(kd, "UV Editor", "allset.hold", make_event(key), {"name": name},
+             shadows=("Image",) if key == "J" else ())      # the Image Editor's J (render slots) outside edit mode
+    # #634: the middle drag of the UV Move / Rotate / Scale tools is the kit's UV drag, like their handles: X / V / J
+    # pressed or released during it snap (Blender's transform took the keys as axis keys)
+    for tool, kind, idname in (("Move", 'TRANSLATE', "transform.translate"), ("Rotate", 'ROTATE', "transform.rotate"),
+                               ("Scale", 'RESIZE', "transform.resize")):
+        km = "Image Editor Tool: Uv, " + tool
+        kd.remove(km, idname, type="MIDDLEMOUSE")
+        _add(kd, km, "allset.uv_manip_drag", make_event("MIDDLEMOUSE"), {"kind": kind, "button": 'MIDDLEMOUSE'})
+        if kind != 'ROTATE':
+            # Shift + middle drag: along U or V, whichever the drag goes along first, like Maya (and the 3D View)
+            _add(kd, km, "allset.uv_manip_drag", make_event("MIDDLEMOUSE", shift=True),
+                 {"kind": kind, "button": 'MIDDLEMOUSE', "handle": 'AUTO'})
     for key, mode in (("FOUR", 'WIREFRAME'), ("FIVE", 'SHADED'), ("SIX", 'IMAGE'), ("EIGHT", 'SHELL_BORDERS'),
                       ("NINE", 'TEXTURE_BORDERS')):
         _add(kd, "UV Editor", "allset.uv_display", make_event(key), {"mode": mode})
     _add(kd, "UV Editor", "allset.uv_isolate", make_event("ONE", ctrl=True))          # macOS: Cmd+1 too
+    # #613: A / F frame the UVs the UV Editor shows (object mode: the selected meshes'), like Maya; IC's Frame All
+    # framed the 0-1 image area, and Frame Selection did nothing in object mode
+    kd.remove("Image", "image.view_all", type="A")
+    kd.remove("Image", "image.view_selected", type="F")
+    _add(kd, "Image", "allset.uv_frame", make_event("A"))
+    _add(kd, "Image", "allset.uv_frame", make_event("F"), {"selected": True})
     _add(kd, "UV Editor", "allset.uv_delete", make_event("DEL"))
     _add(kd, "UV Editor", "allset.uv_create_shell", make_event("X", ctrl=True, shift=True))
 

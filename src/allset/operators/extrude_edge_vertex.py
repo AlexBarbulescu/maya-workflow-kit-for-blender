@@ -5,10 +5,10 @@ at once, no drag), the edge frame of an extruded edge (``edge_frame``), ``desele
 """
 
 import bmesh
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
-from .extrude_face import _offset_dir
-from .extrude_spec import LABELS, Spec, add_spec
+from .extrude_face import SMOOTHING_ANGLE, _offset_dir, apply_smoothing, bbox_centre, position, world_space
+from .extrude_spec import DEFAULTS, DIRECTION, LABELS, MANIP_LABELS, MORE_LABELS, PIVOT, Spec, add_spec
 
 
 # --- polyExtrudeEdge / polyExtrudeVertex ------------
@@ -42,12 +42,20 @@ def _edge_ends(e):
     return e.verts[0], e.verts[1]
 
 
+def _mean(vectors):
+    return sum(vectors, Vector()) / len(vectors)
+
+
 def extrude_edges(bm, edges, thickness=0.0, local_translate_z=0.0, offset=0.0, divisions=1, keep_faces_together=True,
-                  unit=1.0, levels=None, **_unused):
+                  unit=1.0, levels=None, matrix=None, smoothing_angle=SMOOTHING_ANGLE, **manip):
     """Maya polyExtrudeEdge: every edge gets ``divisions`` quads ``(a, b, b', a')``. Keep Faces Together on (like
     Maya's Edit Mesh > Extrude) = connected edges share their new vertices; off = every edge alone.
-    A new vertex moves by Local Translate Z x the mean Z of its edges + Thickness x the unit mean Z + Offset out of
-    the face (border edges only, mitred at a corner; an edge between two faces gets none), in Maya units.
+    Every edge has a local frame (``edge_frame``): Local Translate X / Y / Z move along its X / Y and the mean Z of
+    a vertex's edges, Thickness along the unit mean Z, Offset out of the face (border edges only, mitred at a corner;
+    an edge between two faces gets none); Local Scale and Local Rotate act in each edge's frame about its middle (a
+    vertex on several edges takes the mean). Translate / Rotate / Scale (``manip``) act in world space about the
+    node's Pivot, like polyExtrudeFace (``extrude_face.position``); a ring of a divided extrusion takes its share.
+    Lengths in Maya units; ``matrix`` = the object's world matrix. Smoothing Angle sets the new edges hard / soft.
     The outer edges end up selected. Returns the new vertices; ``levels`` (a dict) gets {new vertex: (division,
     vertex it comes from)}."""
     bm.normal_update()
@@ -56,44 +64,61 @@ def extrude_edges(bm, edges, thickness=0.0, local_translate_z=0.0, offset=0.0, d
     plan = []
     for e in edges:
         a, b = _edge_ends(e)
-        _x, y, z = edge_frame(e)
-        plan.append((e, a, b, y if len(e.link_faces) == 1 else None, z))
+        x, y, z = edge_frame(e)
+        plan.append((e, a, b, y if len(e.link_faces) == 1 else None, (x, y, z), (a.co + b.co) / 2))
 
-    def move(zs, ys):
-        mean_z = sum(zs, Vector()) / len(zs)
-        d = mean_z * local_translate_z + _unit_or(mean_z, zs[0]) * thickness
-        if ys and offset:
-            d += _offset_dir(ys) * offset      # each border edge moves out by Offset
-        return d * unit
+    def vectors(entries, p0):
+        """(T, L, O, X, Y, SX, SY, SZ, turn) of a vertex at ``p0`` from its edges' (frame, middle, border Y)."""
+        zs = [fr[2] for fr, _m, _y in entries]
+        ys = [by for _fr, _m, by in entries if by is not None]
+        mean_z = _mean(zs)
+        turn = tuple((fr[0], fr[1], fr[2], p0 - mid) for fr, mid, _y in entries)
+        xs = [fr[0] for fr, _m, _y in entries]
+        yy = [fr[1] for fr, _m, _y in entries]
+        sx = _mean([fr[0] * (p0 - mid).dot(fr[0]) for fr, mid, _y in entries])
+        sy = _mean([fr[1] * (p0 - mid).dot(fr[1]) for fr, mid, _y in entries])
+        sz = _mean([fr[2] * (p0 - mid).dot(fr[2]) for fr, mid, _y in entries])
+        o = _offset_dir(ys) if ys else Vector()
+        return (_unit_or(mean_z, zs[0]), mean_z, o, _mean(xs), _mean(yy), sx, sy, sz, turn)
 
     if keep_faces_together:
-        zs, ys = {}, {}
-        for _e, a, b, y, z in plan:
+        per = {}
+        for _e, a, b, by, fr, mid in plan:
             for v in (a, b):
-                zs.setdefault(v, []).append(z)
-                if y is not None:
-                    ys.setdefault(v, []).append(y)
-        disp = {v: move(zs[v], ys.get(v, [])) for v in zs}
-        cols = {v: [v] + [bm.verts.new(v.co + disp[v] * (j / k)) for j in range(1, k + 1)] for v in zs}
-        new = [c for col in cols.values() for c in col[1:]]
-        if levels is not None:
-            levels.update({c: (j, col[0]) for col in cols.values() for j, c in enumerate(col[1:], 1)})
-        ends = [(cols[a], cols[b], e) for e, a, b, _y, _z in plan]
+                per.setdefault(v, []).append((fr, mid, by))
+        sources = [(v, v, per[v]) for v in per]
     else:
-        new, ends = [], []
-        for e, a, b, y, z in plan:
-            d = move([z], [y] if y is not None else [])
-            ca = [a] + [bm.verts.new(a.co + d * (j / k)) for j in range(1, k + 1)]
-            cb = [b] + [bm.verts.new(b.co + d * (j / k)) for j in range(1, k + 1)]
-            new += ca[1:] + cb[1:]
-            ends.append((ca, cb, e))
-            if levels is not None:
-                levels.update({c: (j, col[0]) for col in (ca, cb) for j, c in enumerate(col[1:], 1)})
-    outer = []
+        sources = []
+        for e, a, b, by, fr, mid in plan:
+            for v in (a, b):
+                sources.append(((e, v), v, [(fr, mid, by)]))
+    moved = []          # (column key, level, P0, vecs) like extrude_face.moved_vertices
+    for key, v, entries in sources:
+        t, l, o, x, y, sx, sy, sz, turn = vectors(entries, v.co.copy())
+        for j in range(1, k + 1):
+            frac = j / k
+            f = frac * unit
+            moved.append((key, j, v.co.copy(), (t * f, l * f, o * f, x * f, y * f, sx * frac, sy * frac, sz * frac,
+                                                frac, turn)))
+    params = dict(manip, thickness=thickness, local_translate_z=local_translate_z, offset=offset)
+    world = world_space([(None, m[2]) for m in moved], matrix, params, unit)
+    cols = {key: [v] for key, v, _entries in sources}
+    new = []
+    for key, j, p0, vecs in moved:
+        nv = bm.verts.new(position(p0, vecs, params, world))
+        cols[key].append(nv)
+        new.append(nv)
+        if levels is not None:
+            levels[nv] = (j, cols[key][0])
+    if keep_faces_together:
+        ends = [(cols[a], cols[b], e) for e, a, b, _y, _fr, _m in plan]
+    else:
+        ends = [(cols[(e, a)], cols[(e, b)], e) for e, a, b, _y, _fr, _m in plan]
+    outer, made = [], []
     for ca, cb, e in ends:
         example = e.link_faces[0] if e.link_faces else None
         for j in range(k):
-            bm.faces.new((ca[j], cb[j], cb[j + 1], ca[j + 1]), example)
+            made.append(bm.faces.new((ca[j], cb[j], cb[j + 1], ca[j + 1]), example))
         outer.append(bm.edges.get((ca[k], cb[k])))
     deselect_all(bm)
     for e in outer:
@@ -101,6 +126,7 @@ def extrude_edges(bm, edges, thickness=0.0, local_translate_z=0.0, offset=0.0, d
             e.select_set(True)
     bm.select_flush_mode()
     bm.normal_update()
+    apply_smoothing({e for f in made for e in f.edges}, smoothing_angle)
     return new
 
 
@@ -195,8 +221,20 @@ def extrude_vertices(bm, verts, width=0.5, length=1.0, divisions=1, unit=1.0, **
     return out
 
 
-def _build_edges(bm, params, unit):
-    return extrude_edges(bm, [e for e in bm.edges if e.select], unit=unit, **params)
+def _build_edges(bm, params, unit, ob=None):
+    return extrude_edges(bm, [e for e in bm.edges if e.select], unit=unit,
+                         matrix=ob.matrix_world if ob is not None else Matrix.Identity(4), **params)
+
+
+def _edge_pivot(bm, ob, unit):
+    """{pivot_x / y / z} a new polyExtrudeEdge starts with: the centre of the picked edges' bounding box (world,
+    Maya units)."""
+    mw = ob.matrix_world if ob is not None else Matrix.Identity(4)
+    points = [mw @ v.co for e in bm.edges if e.select for v in e.verts]
+    if not points:
+        return {}
+    c = bbox_centre(points) / (unit or 1.0)
+    return dict(zip(PIVOT, (c.x, c.y, c.z)))
 
 
 def _build_vertices(bm, params, unit):
@@ -204,12 +242,16 @@ def _build_vertices(bm, params, unit):
 
 
 EDGE_FIELDS = ("thickness", "local_translate_z", "offset", "divisions", "keep_faces_together")
-EDGE = add_spec(Spec('EDGE', "polyExtrudeEdge", EDGE_FIELDS, {k: LABELS[k] for k in EDGE_FIELDS},
-                     {"thickness": 0.0, "local_translate_z": 0.0, "offset": 0.0, "divisions": 1,
-                      "keep_faces_together": True},
-                     {"thickness": "NONE", "local_translate_z": "NONE", "offset": "NONE", "divisions": "INT",
-                      "keep_faces_together": "BOOL"},
-                     "local_translate_z", "extrude_edge_edit", _build_edges))
+# Channel Box rows in Maya's attribute order
+EDGE_ROWS = (*(f"{t}_{a}" for t in ("translate", "rotate", "scale") for a in "xyz"), *PIVOT,
+             *(f"local_translate_{a}" for a in "xyz"), *DIRECTION,
+             *(f"local_{t}_{a}" for t in ("rotate", "scale") for a in "xyz"),
+             "keep_faces_together", "divisions", "offset", "thickness", "smoothing_angle")
+EDGE = add_spec(Spec('EDGE', "polyExtrudeEdge", EDGE_ROWS, dict(LABELS, **MANIP_LABELS, **MORE_LABELS),
+                     {f: DEFAULTS[f] for f in EDGE_ROWS},
+                     dict({f: "NONE" for f in EDGE_ROWS}, divisions="INT", keep_faces_together="BOOL"),
+                     "local_translate_z", "extrude_edge_edit", _build_edges, view_fields=EDGE_FIELDS,
+                     with_object=True, start=_edge_pivot))
 VERTEX = add_spec(Spec('VERTEX', "polyExtrudeVertex", ("width", "length", "divisions"),
                        {"width": "Width", "length": "Length", "divisions": "Divisions"},
                        {"width": 0.5, "length": 1.0, "divisions": 1},

@@ -129,7 +129,10 @@ def test_extrude_operator_and_node_name():
     assert bpy.ops.allset.extrude() == {'FINISHED'}
     assert _counts(ob) == (12, 10)
     o, rec = ex.active(bpy.context)
-    assert o is ob and rec.name == "polyExtrudeFace1" and rec.params == ex.DEFAULTS, rec and rec.params
+    assert o is ob and rec.name == "polyExtrudeFace1", rec and rec.name
+    # every value at its start; the Pivot starts at the centre of the picked faces
+    assert {k: v for k, v in rec.params.items() if k not in ex.PIVOT} == {
+        k: v for k, v in ex.DEFAULTS.items() if k not in ex.PIVOT}, rec.params
     assert ex.caps_selected(ob, rec)
     # a second extrusion is a new node
     assert bpy.ops.allset.extrude(local_translate_z=0.5) == {'FINISHED'}

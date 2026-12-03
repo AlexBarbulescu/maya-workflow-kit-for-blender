@@ -5,6 +5,294 @@ All notable changes to Maya Workflow Kit (earlier versions were called Allset fo
 
 ## [Unreleased]
 
+## [0.27.2] — 2026-12-03
+
+**Pivots, snap keys, edge selection and the In-View Editor, from your reports:** D / Insert pivot editing snaps to
+any mesh and works for curves, lattices and in the UV Editor; snap keys work at any moment of a drag, with no axis line
+across the view; Shift+double-click on edge rings and borders; a thinner component wire and no grey last face in the
+UV Editor; joints with driven keys and editable driven-key curves in the Graph Editor; and In-View Editor boxes with
+Maya's rows, row drag and configure menu.
+
+### Fixed
+- **Add Divisions with Divisions 2 or more** (#657): Divisions is the number of levels, like Maya's: each level cuts
+  every face into quads at its edges' middles and its middle (the centre of its outline), so Divisions 2 makes a quad
+  a 4 x 4 grid, and a triangle or a five-sided face becomes quads too; before, Divisions 2 made a 3 x 3 grid, a
+  triangle four triangles and a five-sided face kept its shape.
+- **Local Translate X / Y inside a curved extrusion** (#656): on a curved region of faces (a band round a sphere, a
+  cylinder's side) the vertices inside the extruded region move along their own surface, like Maya's; before, they
+  took the mean of their faces' directions and the region tore (some vertices hardly moved).
+- **D / Insert pivot editing for curves, lattices and in the UV Editor** (#641): with the Move, Rotate or Scale tool, D
+  (held, or a short tap to toggle) and Insert edit the pivot of curve CVs, surface CVs and lattice points like mesh
+  components: the handles move and turn only the pivot and the points stay; the placed pivot then stays for Rotate
+  and Scale, goes along with a Move drag and is dropped by a new selection. A click on a mesh places it; a click on
+  the CVs or on empty space changes nothing, like Maya. In the UV Editor D / Insert edit the UV manipulator's pivot
+  the same way: the U and V arrows drag it along U or V, the centre freely, the UVs stay; Rotate and Scale then turn
+  and scale about it, a Move drag takes it along, a new UV selection drops it, and a click away from the manipulator
+  ends the edit; X held or pressed during a pivot drag puts the pivot on the UV grid point nearest the mouse. Before,
+  D and Insert did nothing there.
+- **Undo of a component pivot edit** (#648): in component mode (and in the UV Editor) each pivot edit is one undo step, like
+  Maya's: Ctrl+Z puts a dragged, turned, picked or reset pivot back and Shift+Z brings it forward again, and Ctrl+Z
+  after a Move drag that took a UV pivot along takes both back. A pivot drag with X / C / V snapping is one step too
+  (before, it also left an empty step). Before, Ctrl+Z left the pivot where it was.
+- **UV Toolkit Pivot with Rotate and Scale** (#649): after the UV Toolkit's Pivot buttons, the UV Editor's Rotate and Scale
+  turn and scale the UVs about the picked point, with Pixel Coordinates on or off. Before, with Pixel Coordinates off
+  (the default) they turned them about a point far outside the UV range.
+- **Curves, lattices and joints: only the manipulator during a drag** (#646): Move, Rotate and Scale manipulator drags on
+  curve and surface CVs, lattice points and joints (joint Edit Mode and Pose Mode) draw only the manipulator, like on
+  objects and mesh components, and X / C / V / J pressed or let go during the drag snap at once. Joints now get the
+  Maya manipulator too, at the joint's pivot with its axes; a click on it still picks the joint under it. Before, a
+  long line ran across the view along the axis and the snap keys did nothing during the drag.
+- **Shift+double-click on edge rings and borders** (#628): pick an edge, then Shift+double-click the parallel edge right
+  next to it across one quad = the whole edge ring; Shift+double-click a second border edge = the border edges between
+  the two (round corners, the shorter way), a neighbouring one = the whole border, like Maya. Before, the neighbours
+  gave only the two edges and two border edges the whole border. In the UV Editor a double-click on a UV border edge
+  selects just that edge (Shift adds it), like Maya; before, it took the whole side.
+- **Custom pivot slide and its axes** (#610): Esc during a D + drag slide no longer stops it; the pivot slides on until
+  the button is let go, like Maya. In component mode a picked component's axes always make the Move and Rotate axis
+  orientation Custom, also when they are the World axes; before, the orientation stayed as it was then (World, or the
+  object's axes with Object).
+- **No band on the last edge picked** (#637): in edge mode, edges picked around a face (or every edge selected and one
+  clicked) all look the same, like Maya; before, the last one had a thick white band. The Wedge hinge mark now shows
+  only for an edge picked on a face that was picked as a face (face mode, then edge mode and the edge, or the face and
+  the edge in Multi-Component mode).
+- **Custom pivot (D / Insert) snaps to any mesh** (#610): while the pivot is edited, a click on a vertex, edge or
+  face of any visible mesh, not only the selected ones, puts the pivot there (Shift: position only, Ctrl:
+  orientation only), in object and component mode; the pre-selection highlight shows that component, and the
+  selection stays. Press and drag slides the pivot over the meshes under the mouse, one undo step for the whole
+  slide. The picked axes are Maya's: X along the surface normal, Y along an edge. The pivot orientation rings show
+  only their front halves and the arrows, plane handles and centre win where they cross, so grabbing the pivot no
+  longer turns it by accident.
+- **Hold keys end after an undo** (#639): pressing Ctrl+Z while holding D (pivot edit) or X / C / V / J (snapping) and then
+  letting the key go ends the hold as usual; before, Affect Only Origins or snapping stayed on.
+- **Object mode D / Insert only with Move, Rotate and Scale** (#640): with the Select tool, D and Insert no longer turn
+  pivot editing on, so D + click selects as usual, like Maya and like component mode.
+- **Thin component-mode wire** (#624): the blue wire of a mesh in component mode and its orange selected edges are
+  one pixel wide, like the green object-mode wire (two pixels at UI scale 2, the width of Blender's own edit edges).
+  Before, they were drawn about twice as thick. In UV mode (F12) the wire stays two pixels, so no orange line of the
+  selected mesh edges shows beside it. **Shading > Smooth Wireframe** in the view's menu bar now works (#636): it
+  antialiases the Maya selection and component wires of that view, like the panel toolbar's anti-aliasing button.
+- **Snap keys at any moment of a Move drag** (#622): X / C / V / J held before the drag and let go during it stop
+  snapping at once, and can be pressed and let go again as often as you like, like the keys pressed during the drag.
+  The middle drag with no active handle and Shift + middle drag snap with keys pressed during them too, and a key
+  given to these snaps in the Hotkey Editor works during the drag the same way. Before, a key let go during the drag
+  kept snapping until the drag ended, and those middle drags ignored the keys.
+- **UV Editor: snap keys at any moment of a manipulator drag** (#634): X (grid), V (UV points) and J (step) pressed
+  during a drag of the UV Move, Rotate or Scale manipulator, or during the middle drag of these tools, snap at once,
+  and let go stop snapping at once, as often as you like; a key held before the drag works as before, and a key given
+  to these snaps in the Hotkey Editor works the same way. The snapped results are those of Blender's UV snapping.
+  Only the manipulator is drawn, and the drag is one undo step. Before, the keys pressed during the drag did nothing
+  (X drew an axis line), and a key let go during it kept snapping until the drag ended.
+- **UV Editor: Shift + middle drag** (#642): with the UV Move or Scale tool, Shift + middle drag moves or scales the
+  selected UVs along U or V, whichever the drag goes along first, like Maya and like the 3D View; before, it did
+  nothing.
+- **UV Editor: Scale drag by the drag length** (#644): the UV Scale manipulator's factor is 1 plus the horizontal drag
+  (the vertical drag for the V box) over a fixed screen length, wherever the handle was grabbed, like Maya and the
+  3D View's Scale drag; a middle drag up or down changes nothing and to the left shrinks. Before, the factor was the
+  mouse's distance from the pivot over the press point's, so a press near the pivot scaled far too fast and moving
+  up or down changed it.
+- **Scale manipulator: J at any moment of the drag** (#643): J pressed during an object Scale drag (handle or middle
+  drag) steps the scale in tenths at once, and let go stops at once, as often as you like, like the Move and Rotate
+  drags; before, J pressed during the drag did nothing and a J held before the drag kept stepping until it ended.
+- **No axis line in Shift + middle drags** (#623): Shift + middle drag with the Move and Scale tools draws only the
+  manipulator, like the other Move and Scale drags; before, a long line ran across the view along the axis.
+- **Rotate manipulator: no axis line across the view** (#632): dragging a Rotate ring, or middle-dragging with an active
+  ring, draws only the manipulator, like Maya, and J pressed or let go during the drag steps the angle on / off.
+  Before, a long line along the rotation axis and a dashed line to the cursor were drawn and keys during the drag did
+  nothing.
+- **Move and Scale drags keep the rotation numbers** (#633): an object at Rotate Z 200 (or X 370) keeps those values after a
+  Move or Scale manipulator drag; before, they turned into the same rotation written another way (-160, 10).
+- **Graph Editor: joints with driven keys** (#630): a joint whose channel has a Set Driven Key is listed under its
+  own name with the driven channel, like a keyed joint; a selected joint without keys is listed as its own node too.
+  Driven-key curves of joints and objects are now drawn in the graph (the driver's value across, the driven value
+  up, in the channel's colour, with their keys). Before, the list showed only the skeleton's node and the graph
+  stayed empty.
+- **Shift + double-click on an edge ring** (#628): pick an edge, then Shift + double-click a parallel edge across the
+  same row of quads to select the edges of the ring between them (the shorter way round a closed ring), ready for
+  Edit Mesh > Collapse. Before, the clicked edge's whole loop was added instead.
+- **UV Editor: every selected face looks selected** (#621): in face mode the selected faces are drawn with the same
+  orange stipple as in the 3D View, all of them alike, and the other faces are not filled, like Maya. Before, the
+  last face picked was drawn grey like an unselected face lying over another shell, and in UV and vertex mode faces
+  whose corners were all selected were filled too. The stipple follows the faces during a drag. It belongs to
+  **Component Colors** in the kit preferences: with it off, or after switching to Blender, the UV Editor fills its
+  faces itself again.
+- **Shift + double-click on the neighbouring edge selects the whole loop** (#647): pick an edge, then Shift + double-click
+  the edge right next to it along its loop, and the whole edge loop through both is selected, like neighbouring
+  faces; before, only the two edges stayed selected.
+- **Graph Editor: edit driven-key curves** (#635): the keys of a driven-key curve are picked and edited like other
+  keys: click (Shift toggles, Ctrl+Shift adds), marquee, left drag on a key or middle drag with the key tools (move,
+  turn tangents, scale), Shift drags along one axis, a left drag from a selected key's tangent end turns it, Tangents
+  and Curves > Pre / Post Infinity menus, Delete, and F / A frame the curve. Selected driven keys and time keys move
+  together, auto tangents stay automatic, the driven channel follows at once, and every edit is one undo step.
+  Deleting a curve's last key leaves the channel no longer driven at its current value, like Maya. New driven keys
+  are no longer selected when they're made.
+- **Graph Editor: copy and paste driven keys** (#645): Ctrl+C / Ctrl+V and Edit > Copy / Paste take the keys of
+  driven-key curves, like Maya: the first pasted key lands at the current time number on the driver axis (with the
+  paste options' Time Range Clipboard, where it was copied), Merge replaces only keys at the same place, values are
+  the ones shown (degrees for rotations), and the pasted keys are selected. They go onto the driven-key curves with
+  selected keys, else back onto the curves they came from. Before, nothing was copied.
+- **Bevel with Segments 2 or more** (#650): at the end of a bevelled chain on a flat surface the profile runs straight
+  across through the old end vertex, and a box corner where two bevelled edges meet keeps the same two corner points
+  as with Segments 1, like Maya. Before, the chain end lost a vertex and bent, and the corner points moved.
+- **In-View Editor rows** (#650): each node shows Maya's rows in Maya's order. Bevel: Fraction, Segments, Depth and
+  Chamfer (Offset stays in Channel Box INPUTS); Add Divisions: Divisions only; Duplicate: Offset, Local Translate Z and
+  Keep Faces Together, now a working switch (off: every copied face is a piece of its own); extrude along a curve: the
+  plain extrusion's five rows (Twist and Taper stay in Channel Box INPUTS); Bridge: Divisions, Taper, Twist, Direction
+  (Source), Direction (Target), Bridge Offset and Curve Type; Cylinder, Cone, Torus, Pipe and Helix lose the extra rows
+  and Pyramid gets Number Of Sides. Before, these boxes showed other rows. The Soccer Ball's Radius and Side Length
+  change together, like Maya.
+- **In-View Editor boxes** (#651, #652): Smooth, Add Divisions (polySubdFace on faces, polySubdEdge on edges, Divisions
+  down to 0) and Bridge show their box after the command (Smooth in object mode too), like Maya; Edit Mesh > Transform,
+  Disc, Platonic Solids, Gear, Super Shape and the NURBS primitives show none (Transform keeps its manipulator).
+- **Reduce and Remesh start values** (#651): Mesh > Reduce starts at Percentage 50, and switching Reduction Method to
+  Vertex Count or Triangle Count starts that count at the current result's, so the shape stays; Mesh > Remesh starts
+  with Max Edge Length = the mesh's average edge length, like Maya. Before, Reduce started at 0 % and Remesh at
+  Blender's voxel size.
+- **Primitive rows stop at the slider end** (#653): a row drag on a primitive's In-View Editor stops where Maya's does:
+  sizes at 0.01 and 100, subdivisions at their minimum and 50 (Helix, Prism Number Of Sides and Torus Twist at their
+  own ends); a typed value can still go past. Before, a drag went on past them.
+- **In-View Editor row drag** (#653): a row drag changes a value: a number 0.1 per pixel (Ctrl finer, Shift
+  coarser, both together finest), a whole number one per 10 pixels, an angle (Bridge Twist, Wedge Angle) about one
+  degree per pixel, and it stops at the value's limits (Fraction 0 to 1, Segments 1 to 12, extrude Divisions 1 to 25,
+  Bridge and Add Divisions down to 0, Merge Threshold 0 to 1, a value outside the range comes back into it ...). An On /
+  Off row doesn't drag: a click on its value toggles it, a click on its name only selects the row (the same for the
+  other rows: a click on the value types it). Rows that don't apply are grey and take no edit, locked values have a
+  blue-grey field, and the box widens to fit its names and values.
+
+### Added
+- **Pyramid, Prism, Pipe, Helix and Soccer Ball: Height Baseline and Create UVs** (#655): their creation nodes have
+  Height Baseline (-1 puts the bottom on the origin, 1 the top; the helix moves by half its Height) and Create UVs
+  (None: no UVs; the Soccer Ball keeps its UVs whatever the value), in Channel Box INPUTS and as In-View rows; the
+  Pipe has Round Cap Height Compensation (the round caps stay inside the Height).
+- **Bevel: Subdivide Ngons and Merge Vertices** (#655): Subdivide Ngons off leaves each corner where three or more
+  bevelled edges meet one polygon; Merge Vertices off keeps the vertices the bevel makes on top of each other apart
+  (Fraction 1), on merges them within Merge Vertex Tolerance, like Maya's. Force Parallel shows greyed out.
+- **Add Divisions: Divisions U / V, Mode, Subd Method; Size on edges** (#655): polySubdFace keeps Mode (Quads or
+  Triangles: a fan from each face's middle) and Subd Method (Linear: a quad cut into Divisions U x Divisions V, a
+  triangle's edges into Divisions V pieces), polySubdEdge keeps Size (each edge cut into whole pieces at least that
+  long), in Channel Box INPUTS and as In-View rows.
+- **Smooth: Keep Hard Edge and Keep Selection Border; Circularize: Smoothing Angle** (#655): Keep Hard Edge keeps hard
+  edges where they are (their middles and the vertices on them); Keep Selection Border off lets the vertices on the
+  border of the smoothed faces slide along it, like Maya's (Method Linear and its rows show greyed out). Circularize
+  sets the edges at the vertices it moves hard where their faces meet at Smoothing Angle or more, soft otherwise.
+- **Extrude and Duplicate: Pivot, Local Direction, Smoothing Angle, the edge extrusion's handles** (#655): the
+  polyExtrudeFace, polyExtrudeEdge and polyChipOff (Duplicate, Extract) nodes keep Pivot (what Rotate and Scale turn
+  and scale about; it starts at the centre of the picked components) and Local Direction (what the local X axis
+  follows; along a face's normal it takes world Z, then world Y, like Maya's), in Channel Box INPUTS and as editable
+  In-View Editor rows. Extrusions keep Smoothing Angle: the edges they make are hard where their faces meet at that
+  angle or more (30 at the start), soft otherwise, like Maya's; before, every side edge was hard. The edge extrusion
+  now has Translate, Rotate, Scale, Local Translate X / Y, Local Rotate and Local Scale too (each edge turns and
+  scales about its middle), and polyChipOff's Duplicate switches between keeping the faces the copies come from and
+  taking them out (Extract).
+- **Merge, Wedge, Edit Edge Flow, Circularize, Chamfer Vertices and Extract keep their values editable** (#651): each
+  leaves its Maya node (polyMergeVert, polyWedgeFace, polyEditEdgeFlow, polyCircularize, polyChamfer, polyChipOff) with
+  Maya's In-View Editor rows and Channel Box INPUTS: Merge's Distance Threshold, Wedge Angle and Divisions, Edge Flow
+  and Adjust Edge Flow, Circularize's Normal Offset, Radial Offset, Twist, Relax Interior, Evenly Distribute and Add
+  Divisions (Normal Orientation, Alignment and Supporting Edges show greyed out), the chamfer's Width (Length and
+  Divisions locked), and Extract's Offset, Local Translate Z and Keep Faces Together with its manipulator. Merge to
+  Center and Chamfer Vertices show their box after T (Show Manipulator Tool), like Maya. Extract with Separate extracted
+  faces on makes the faces an object of their own and shows the node there, still in object mode; so does Duplicate with
+  Separate duplicated faces on (before, it ended with the Move Tool and no box).
+- **Bevel Mitering and Miter Along** (#650): the polyBevel node has Mitering and Miter Along, in Channel Box INPUTS and in
+  the In-View Editor, whose rows are now Fraction, Segments, Depth, Mitering, Miter Along and Chamfer, like Maya's.
+  Mitering shapes the corner where two bevelled edges turn in a flat surface: Auto and Uniform keep a sharp outer
+  corner, Patch makes the corner a square of quads, Radial rounds its outside with an arc about the inner corner, None
+  leaves out the outer corner (each edge stops on the next edge, an arc between them). Miter Along shows Auto greyed
+  out (its other choices keep that shape). The Bevel Options window offers Mitering and Miter along too, after Depth,
+  and puts them on the node; Miter along is off while Mitering is None, like Maya's.
+- **Reduce and Remesh In-View Editors** (#651): Mesh > Reduce and Mesh > Remesh show Maya's rows (Reduction Method,
+  Percentage, Vertex Count, Triangle Count; Max Edge Length, with Collapse Threshold and Smooth Strength greyed out) and
+  set the Decimate / Remesh modifier from them.
+- **In-View Editor configure menu** (#631): every In-View Editor box has Maya's ≡ icon at the right end of its title.
+  It opens Copy Attributes / Paste Attributes (the values of one node onto another node of the same type, one undo
+  step; another node type keeps its values), Layout: Size (Small, Medium, Large: the box at 1x, 1.5x or 4x, growing to
+  the left) and Reset (the node type's default rows), and the node's attributes in Maya's order: a checked one is a
+  row of the box, a newly checked one is added at the bottom. A right click on a row opens Move to Top, Move Up, Move
+  Down, Remove Attribute and Reset Attribute (the value back to the node's start value, one undo step). The rows and
+  the size are kept per node type, for every node of that type, in a new scene and after a restart. Attributes the
+  kit doesn't compute yet are listed too and show the node's start value greyed out. Smooth's Continuity now works
+  (from a plain split at 0 to the full smoothing at 1), in Channel Box INPUTS and as a row.
+
+## [0.27.1] — 2026-12-01
+
+**UV Editor, Hypergraph and hidden skeletons, from your reports:** UV Editor drag selection, snap keys and framing,
+UVs shown in object mode, the Shift+RMB edge / vertex menus and used UV space; the Hypergraph's zoom, keys and hidden
+nodes; skeletons hidden with Ctrl+H stay pickable; Show > Lights keeps the lighting; Ctrl / Shift+click on menu items
+and Alt+LMB with Emulate 3 Button Mouse on macOS and Linux.
+
+### Added
+- **Mirror Plane Rotate on the polyMirror node** (#600): Channel Box INPUTS shows Mirror Plane Rotate X / Y / Z and the
+  Mirror manipulator has X / Y / Z rotate rings on the plane's own turned axes (a drag turns the plane about that
+  ring's axis); the cut, the copy and the merged seam follow the turned plane like Maya. The manipulator sits at the
+  mirror plane centre, its arrow in the mirror axis's colour and turned with the plane, and its yellow centre square
+  drags Offset like the arrow.
+- **UV Editor Shift+RMB edge and vertex marking menus** (#604): with edges selected Shift+RMB opens the edge menu
+  (Move and Sew Edges, Straighten Shell, Optimize, Sew, Stitch Together, Cut, Unfold, Orient Shell to Edges), with
+  vertices selected the vertex menu (Optimize, Create UV Shell, Layout, Unfold, Normalize), each with the UV Editor
+  tool list below, like Maya. Before, both opened the UV menu.
+- **UV Statistics option box** (#604): View > Heads-Up Display > UV Statistics □ turns the shell, overlapping and
+  reversed counts off one by one and adds the percentage of used UV space (off at first) for a U / V range (0 - 1 at
+  first), counted on a 100 x 100 grid of points.
+- **UV Editor in object mode** (#603): the selected meshes' UVs are drawn at full strength (with the Shaded colours
+  when Shaded is on), and RMB opens the Face / Edge / UV / Vertex / UV Shell marking menu, which enters that
+  component mode, like Maya.
+
+### Changed
+- **In-View Editor choice rows like Maya** (#600): a click shows a plain list of the choices with a radio mark on the
+  current one (no title); a sideways drag moves one entry per 100 px.
+- **Mirror's Automatic merge threshold** (#600) is worked out once when the node is made and then shown and kept as
+  its Merge Threshold value, like Maya.
+
+### Fixed
+- **UV Editor drag selection after C or D** (#602): C and D over the UV Editor no longer switch Blender's tool to
+  Cursor or Annotate (with the toolbar hidden), after which a drag moved the 2D cursor or drew instead of drawing a
+  marquee. Q / W / E / R still pick the select / move / rotate / scale tools.
+- **UV Editor X / V / J snap the UVs while held** (#611): snap to the grid, to UV points or in steps during a drag,
+  and back to the earlier setting on release, like Maya. Before, X turned the 3D View's snapping on and left it on,
+  and V / J did nothing there. A new key given to these snaps in the Hotkey Editor works in the UV Editor too.
+- **C and D switch no tool in other modes either** (#612): in curve edit, Weight / Vertex / Texture Paint, Metaball
+  and the hair-curve modes D no longer picks Annotate, and in Weight Paint C no longer picks Cursor.
+- **UV Editor A / F frame the UVs on screen** (#613), also in object mode (the selected meshes' UVs), like Maya;
+  View > Frame All / Frame Selection do the same. Before, A framed the 0 - 1 area and F did nothing in object mode.
+- **Show > Lights off keeps the lighting** (#605) in views lit by the scene lights (Material Preview / Rendered with
+  Scene Lights): only the light shapes are hidden, like Maya. Turning Cameras or Locators on there brings the light
+  shapes back with them; Solid / Wireframe views hide the lights as before.
+- **Hypergraph** (#606, #607, #608): Alt+LMB+MMB zooms whichever button goes down first (Alt+MMB alone tracks); keys
+  over the graph run the 3D View's object keys (for example Ctrl+H, P / Shift+P, F8 / F9, your own edits included);
+  a hidden object picked in the graph counts as selected, so show / hide keys and Delete act on it and its node is
+  drawn selected.
+- **More keys over the Hypergraph, like Maya** (#615, #617): Q / W / E / R, Ctrl+T, the Space hold and Ctrl+C work
+  with the pointer over the graph, and [ / ] (Alt+Z / Alt+Y) step back and forward through the graph's own zooms and
+  frames.
+- **Hypergraph Alt+RMB and Alt+LMB+MMB zoom** (#619) follows only left / right movement and at a gentler speed, zooms
+  out a little faster than in, like Maya, and follows Blender's Invert Zoom setting.
+- **Hidden skeletons can be picked again** (#616): in Object Mode, Ctrl+H (h, Hide Unselected, Hide All) on a
+  skeleton hides its root joint instead of the object, like Maya, so its joints can still be picked in the Hypergraph
+  and Outliner. Show Last Hidden, Show All, Shift+H, the Outliner eye and the Channel Box Visibility bring them back.
+  Delete over the Hypergraph deletes picked joints with the joints below them. Select All, Invert Selection and a
+  marquee or lasso leave the hidden skeleton out, like Maya; Select All by Type > Joints and Select > Hierarchy still
+  pick it.
+- **Hypergraph middle-mouse drag left hidden nodes behind** (#620): dragging a selected node parents the whole
+  selection, hidden nodes included; an unselected node goes alone and becomes the selection.
+- **Showing a hidden joint left the joints below it hidden** (#625): a joint hidden with Ctrl+H and shown again with
+  its Outliner eye or Channel Box Visibility now brings the joints below it back too, like Maya (a joint below that
+  was hidden on its own stays hidden).
+- **Delete did nothing on joints picked in the viewport** (#626): Delete / Backspace in Pose Mode and skeleton Edit
+  Mode delete the picked joints with the joints below them, like Maya.
+- **Ctrl+Shift+click to add a menu item to the shelf, and Shift / Ctrl+click for the option box, on macOS and Linux**
+  (#609): the menu item reads the modifiers from the click itself where the system key state can't be read.
+  The hotbox's Maya menus do the same (#627).
+- **Alt+LMB tumble with Emulate 3 Button Mouse on macOS and Linux** (#629): with Blender's middle-mouse emulation on,
+  Alt+LMB drag now tumbles there too, as on Windows.
+- **Channel Box INPUTS value fields** of polyMirror, polySmartBevel, polyBridgeEdge, polySubdFace and
+  polyAverageVertex were missing.
+- **No axis line in the other Move manipulator drags either** (#601): C pressed during the drag, a Status Line snap
+  button turned on, Ctrl held at the press or pressed during the drag, Shift during the drag, the middle drag along
+  the active handle, and X / J in a front / side / top view or on a rotated handle now show only the manipulator,
+  like Maya. C puts the pivot onto the edge or curve drawn near the mouse, X onto the grid point nearest the mouse
+  and J moves in whole steps along the handle, as Blender's snapping does; in an orthographic view the grid step
+  follows the zoom as before. Blender-only snapping (faces, edge midpoints, aligned rotation) still uses Blender's
+  move.
+
 ## [0.27.0] — 2026-11-30
 
 **Mirror, Transfer Attributes and the Move manipulator work the Maya way:** Mirror keeps a polyMirror node with its

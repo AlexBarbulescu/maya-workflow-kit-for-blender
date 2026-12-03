@@ -94,6 +94,22 @@ def _run_uv_grid(context, v):
     return {'FINISHED'}
 
 
+def _run_uv_statistics(context, v):
+    """The UV Statistics display shows the chosen parts (ui/uv_hud.py reads the saved values) and turns on."""
+    from ..ui import uv_hud
+    from . import option_windows
+    option_windows.store(uv_hud.OPTIONS_KEY, v)
+    wm = context.window_manager
+    uv_hud._invalidate()
+    if wm is not None:
+        wm.allset_uv_hud_statistics = True
+        for win in wm.windows:
+            for area in win.screen.areas:
+                if area.type == 'IMAGE_EDITOR':
+                    area.tag_redraw()
+    return {'FINISHED'}
+
+
 WINDOWS = [
     Window("uv_unfold", "Unfold UVs Options", "Unfold", None, [
         F("iterations", "Iterations:", "int", 1, lo=0, hi=10),
@@ -162,4 +178,14 @@ WINDOWS = [
         F("tiles_u", "UDIM tiles across (U):", "int", 1, lo=1, hi=10),
         F("tiles_v", "UDIM tiles up (V):", "int", 1, lo=1, hi=10),
     ], _run_uv_grid, paths=("UV Editor/View/Grid",), click_saved=False),
+    Window("uv_statistics_hud", "UV Statistics HUD Options", "Apply and Close", None, [
+        F("shells", "Display:", "bool", True, text="UV Shell count"),
+        F("overlapping", "", "bool", True, text="Overlapping UV count"),
+        F("reversed", "", "bool", True, text="Reversed UV count"),
+        F("used", "", "bool", False, text="Percentage of used UV space"),
+        F("min_u", "U:", "float", 0.0),
+        F("max_u", "", "float", 1.0),
+        F("min_v", "V:", "float", 0.0),
+        F("max_v", "", "float", 1.0),
+    ], _run_uv_statistics, paths=("UV Editor/View/Heads-Up Display/UV Statistics",), click_saved=False),
 ]

@@ -11,6 +11,11 @@ the view's left / right edge, baseline 7 px above its bottom; a second line 20 p
   any UV, a corner is enough. Overlapping UVs = UVs lying exactly on
   a UV of another shell (stacked shells counted 8, a partly overlapping shell 0), reversed UVs = UVs of
   faces whose UV winding is clockwise.
+  View > Heads-Up Display > UV Statistics □ (``UV Statistics HUD Options``) picks the parts: UV Shell count,
+  Overlapping UV count, Reversed UV count (on) and Percentage of used UV space (off), with its U / V range (0-1).
+  The percentage = the share of a 100 x 100 grid of points over the range (the range's lower edges included, the
+  upper ones not) that lie in a shown UV face, edges included; stacked faces count once:
+  "51% used UV space (U  0- 1, V  0- 1)" for the default cube.
 - UV Position, bottom left: "U:  <u> V:  <v>" = centre of the selected UVs' bounding box (UVs 0.1 0.1 0.3 0.5 ->
   0.3), 3 decimals without trailing zeros; nothing when nothing is selected.
 - Isolate Select: "Isolated Selection (Ctrl + 1)" centred one line above the bottom while the view is isolated.
@@ -19,6 +24,7 @@ the view's left / right edge, baseline 7 px above its bottom; a second line 20 p
 import time
 
 import blf
+import numpy as np
 import bmesh
 import bpy
 from bpy.props import BoolProperty
@@ -56,9 +62,105 @@ def position_text(points):
     return "U:  %s V:  %s" % (fmt((min(us) + max(us)) / 2), fmt((min(vs) + max(vs)) / 2))
 
 
-def statistics_text(sel_shells, shells, sel_overlap, overlap, sel_reversed, reversed_):
-    return "(%d/%d) UV shells, (%d/%d) overlapping UVs, (%d/%d) reversed UVs" % (
-        sel_shells, shells, sel_overlap, overlap, sel_reversed, reversed_)
+OPTIONS_KEY = "uv_statistics_hud"        # the option window's saved values (operators/option_windows_uv.py)
+DEFAULT_PARTS = {"shells": True, "overlapping": True, "reversed": True, "used": False,
+                 "min_u": 0.0, "max_u": 1.0, "min_v": 0.0, "max_v": 1.0}
+GRID = 100                               # used UV space: GRID x GRID points over the range
+EDGE_EPS = 1e-6                          # a point this close to a face edge (UV units) is on the edge
+
+
+def parts():
+    """The UV Statistics parts and the used-space range saved in its option window (defaults otherwise)."""
+    from ..operators import option_windows
+    out = dict(DEFAULT_PARTS)
+    out.update({k: v for k, v in (option_windows.saved(OPTIONS_KEY) or {}).items() if k in out})
+    return out
+
+
+def _range_number(x):
+    s = ("%.2f" % x).rstrip("0").rstrip(".")
+    return "%2s" % ("0" if s in ("-0", "") else s)
+
+
+def used_text(fraction, rng):
+    u0, v0, u1, v1 = rng
+    return "%d%% used UV space (U %s-%s, V %s-%s)" % (int(fraction * 100.0 + 1e-9), _range_number(u0),
+                                                       _range_number(u1), _range_number(v0), _range_number(v1))
+
+
+def statistics_text(sel_shells, shells, sel_overlap, overlap, sel_reversed, reversed_, show=None, used=None):
+    """The UV Statistics line: the parts ``show`` turns on (all three counts when None), then ``used`` (the used
+    UV space text) when given."""
+    show = show or DEFAULT_PARTS
+    out = []
+    if show.get("shells", True):
+        out.append("(%d/%d) UV shells" % (sel_shells, shells))
+    if show.get("overlapping", True):
+        out.append("(%d/%d) overlapping UVs" % (sel_overlap, overlap))
+    if show.get("reversed", True):
+        out.append("(%d/%d) reversed UVs" % (sel_reversed, reversed_))
+    if used:
+        out.append(used)
+    return ", ".join(out)
+
+
+def coverage(tris, rng=(0.0, 0.0, 1.0, 1.0), grid=GRID, chunk=2_000_000):
+    """Share of the ``grid`` x ``grid`` points u0 + i (u1 - u0) / grid, v0 + j (v1 - v0) / grid (i, j = 0 .. grid - 1)
+    inside at least one triangle of ``tris`` (T x 3 x 2 UVs), edges included."""
+    u0, v0, u1, v1 = (float(x) for x in rng)
+    du, dv = (u1 - u0) / grid, (v1 - v0) / grid
+    tris = np.asarray(tris, np.float64).reshape(-1, 3, 2)
+    if du <= 0.0 or dv <= 0.0 or not len(tris):
+        return 0.0
+    a, b, c = tris[:, 0], tris[:, 1], tris[:, 2]
+    area = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0])
+    keep = np.abs(area) > 1e-14
+    tris, area = tris[keep], area[keep]
+    lo, hi = tris.min(axis=1), tris.max(axis=1)
+    i0 = np.ceil((lo[:, 0] - EDGE_EPS - u0) / du)
+    i1 = np.floor((hi[:, 0] + EDGE_EPS - u0) / du)
+    j0 = np.ceil((lo[:, 1] - EDGE_EPS - v0) / dv)
+    j1 = np.floor((hi[:, 1] + EDGE_EPS - v0) / dv)
+    keep = (i1 >= 0) & (i0 <= grid - 1) & (j1 >= 0) & (j0 <= grid - 1)
+    i0, i1 = np.clip(i0[keep], 0, grid - 1).astype(np.int64), np.clip(i1[keep], 0, grid - 1).astype(np.int64)
+    j0, j1 = np.clip(j0[keep], 0, grid - 1).astype(np.int64), np.clip(j1[keep], 0, grid - 1).astype(np.int64)
+    tris, sign = tris[keep], np.sign(area[keep])
+    keep = (i1 >= i0) & (j1 >= j0)
+    tris, sign, i0, i1, j0, j1 = tris[keep], sign[keep], i0[keep], i1[keep], j0[keep], j1[keep]
+    covered = np.zeros((grid, grid), bool)
+    w = j1 - j0 + 1
+    counts = (i1 - i0 + 1) * w
+    start = 0
+    while start < len(tris):
+        stop = start + max(1, int(np.searchsorted(np.cumsum(counts[start:]), chunk, side="right")))
+        n = counts[start:stop]
+        t = np.repeat(np.arange(start, stop), n)
+        offs = np.arange(int(n.sum())) - np.repeat(np.cumsum(n) - n, n)
+        ii = i0[t] + offs // w[t]
+        jj = j0[t] + offs % w[t]
+        p = np.stack((u0 + ii * du, v0 + jj * dv), axis=1)
+        inside = np.ones(len(t), bool)
+        for k in range(3):
+            e0, e1 = tris[t, k], tris[t, (k + 1) % 3]
+            edge = e1 - e0
+            cross = edge[:, 0] * (p[:, 1] - e0[:, 1]) - edge[:, 1] * (p[:, 0] - e0[:, 0])
+            inside &= sign[t] * cross >= -EDGE_EPS * np.hypot(edge[:, 0], edge[:, 1])
+        covered[ii[inside], jj[inside]] = True
+        start = stop
+    return float(covered.mean())
+
+
+def face_triangles(a, faces):
+    """Fan triangles (T x 3 x 2 UVs) of the faces ``faces`` (indices) of arrays ``a`` (operators/uv_arrays.py)."""
+    if not len(faces):
+        return np.zeros((0, 3, 2))
+    starts, totals = a.loop_start[faces], a.loop_total[faces]
+    n = np.maximum(totals - 2, 0)
+    f = np.repeat(np.arange(len(faces)), n)
+    k = np.arange(int(n.sum())) - np.repeat(np.cumsum(n) - n, n)
+    first = starts[f]
+    idx = np.stack((first, first + k + 1, first + k + 2), axis=1)
+    return np.asarray(a.uv, np.float64).reshape(-1, 2)[idx]
 
 
 def _signed_area(face, uv):
@@ -148,18 +250,27 @@ def collect(context):
     shared = watched or _cache["value"] is None
     tot = [0] * 6
     coords = []
+    show = parts()
+    tris = []
     depsgraph = context.view_layer.depsgraph
     for ob in _edit_meshes(context):
         bm = bmesh.from_edit_mesh(ob.data)
         uv = bm.loops.layers.uv.active
         if uv is None:
             continue
-        got = uv_arrays.statistics(uv_arrays.read(ob, bm, uv, depsgraph, cached=shared), bm, uv, synced, STACK_EPS,
+        a = uv_arrays.read(ob, bm, uv, depsgraph, cached=shared)
+        got = uv_arrays.statistics(a, bm, uv, synced, STACK_EPS,
                                    epoch=epoch)
         for i in range(6):
             tot[i] += got[i]
         coords += got[6]
-    value = (statistics_text(tot[1], tot[0], tot[3], tot[2], tot[5], tot[4]), position_text(coords))
+        if show["used"]:
+            tris.append(face_triangles(a, np.nonzero(uv_arrays.shown_faces(a, synced))[0]))
+    used = None
+    if show["used"]:
+        rng = (show["min_u"], show["min_v"], show["max_u"], show["max_v"])
+        used = used_text(coverage(np.concatenate(tris) if tris else (), rng), rng)
+    value = (statistics_text(tot[1], tot[0], tot[3], tot[2], tot[5], tot[4], show, used), position_text(coords))
     _cache.update(at=now, key=key, value=value, last=value, centre=_centre(coords), epoch=epoch)
     return value
 
@@ -233,7 +344,8 @@ PROPS = (
     ("allset_uv_hud_isolate", "Isolate Select", "Maya UV Editor HUD: 'Isolated Selection' while the view is isolated"),
     ("allset_uv_hud_position", "UV Position", "Maya UV Editor HUD: centre of the selected UVs (bottom left)"),
     ("allset_uv_hud_statistics", "UV Statistics",
-     "Maya UV Editor HUD: UV shells, overlapping UVs and reversed UVs, selected / total (bottom right)"),
+     "Maya UV Editor HUD: UV shells, overlapping UVs and reversed UVs, selected / total, and the used UV space "
+     "when its option box turns it on (bottom right)"),
 )
 
 

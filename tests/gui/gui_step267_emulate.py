@@ -72,6 +72,31 @@ def s_on_alt_held_tumbles():
     import sim
     sim._down.discard('LEFT_ALT')
     check("Emulate on + Alt held: the converted Alt+LMB tumbles", tuple(rv3d().view_rotation) != C["rot"])
+    # an OS that can't tell key states (macOS, Linux): Alt is read from the window's key state, which the Alt key
+    # press sets and the converted middle press leaves alone
+    keystate = import_module(MODULE + ".operators.keystate")
+    C["is_down"] = keystate.is_down
+    keystate.is_down = lambda t: None
+    C["rot"] = tuple(rv3d().view_rotation)
+    ev('LEFT_ALT', 'PRESS', x=C["x"], y=C["y"], alt=True)
+    drag('MIDDLEMOUSE', 150, 40)
+
+
+@step
+def s_unknown_os_alt_held_tumbles():
+    check("Emulate on, OS key state unknown, Alt key down: the converted Alt+LMB tumbles",
+          tuple(rv3d().view_rotation) != C["rot"])
+    ev('LEFT_ALT', 'RELEASE', x=C["x"], y=C["y"])
+    C["rot"] = tuple(rv3d().view_rotation)
+    drag('MIDDLEMOUSE', 150, 40)
+
+
+@step
+def s_unknown_os_no_alt_no_tumble():
+    keystate = import_module(MODULE + ".operators.keystate")
+    keystate.is_down = C.pop("is_down")
+    check("Emulate on, OS key state unknown, Alt let go: a plain MMB drag does not tumble",
+          tuple(rv3d().view_rotation) == C["rot"])
 
 
 @step

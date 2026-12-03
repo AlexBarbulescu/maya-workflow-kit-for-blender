@@ -328,6 +328,23 @@ def node_drivers(node):
     return list(every)
 
 
+def joint_nodes(ob, joints=None):
+    """[(pose bone, its keyed curves + driver curves)] of the armature's animated joints in bone order: a joint whose
+    only animation is a driver (Maya: a driven key) is a node too. ``joints`` = ``split_object_curves(ob)[1]``."""
+    if joints is None:
+        joints = split_object_curves(ob)[1]
+    keyed = {pb.name: curves for pb, curves in joints}
+    ad = ob.animation_data if ob.type == 'ARMATURE' and ob.pose is not None else None
+    driven = set()
+    if ad is not None and ad.drivers:
+        _every, by_joint = _memo_get(("drivers", ob.as_pointer()), lambda: _drivers_by_joint(ob, ad))
+        driven = {name for name in by_joint if name is not None and name in ob.pose.bones}
+    if not driven:
+        return [(pb, list(curves)) for pb, curves in joints]
+    names = keyed.keys() | driven
+    return [(pb, keyed.get(pb.name, []) + node_drivers(pb)) for pb in ob.pose.bones if pb.name in names]
+
+
 def _drivers_by_joint(owner, ad):
     """(every driver curve, {joint name or None: its driver curves}) of one owner, in Blender's order."""
     every, by_joint = list(ad.drivers), {}

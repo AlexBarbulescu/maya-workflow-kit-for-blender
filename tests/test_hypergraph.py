@@ -228,3 +228,151 @@ def test_operators_pass_outside_the_window():
     # no Hypergraph region in the context: every input item polls False (other Properties editors keep their keys)
     for name in ("hg_click", "hg_mmb", "hg_rmb", "hg_zoom", "hg_frame"):
         assert not getattr(bpy.ops.allset, name).poll(), name
+
+
+def test_hidden_objects_are_picked_from_the_graph():
+    """#608: a hidden object picked in the graph counts as selected (the Outliner's pick of a hidden object), so the
+    show / hide keys and Delete act on it, and its node is drawn selected."""
+    vis = import_module(kit.MODULE + ".operators.visibility")
+    ots = import_module(kit.MODULE + ".ui.outliner_tree_select")
+    g, cube, other = _scene()
+    cube.hide_viewport = True                    # the kit's h hides through the visibility attribute
+    ctx = bpy.context
+    _nodes, by = hg.graph(ctx.scene)
+    hg.select(ctx, by, [cube.session_uid], 'REPLACE', lead=cube.session_uid)
+    sig = ots.visible_signature(ctx)
+    assert ots.is_picked(cube, sig) and ctx.view_layer.objects.active == cube
+    assert hg.node_state(ctx, cube.session_uid, cube)[0]
+    hg.select(ctx, by, [other.session_uid], 'TOGGLE', lead=other.session_uid)       # Shift adds a visible one
+    assert other.select_get() and ots.is_picked(cube, ots.visible_signature(ctx))
+    hg.select(ctx, by, [cube.session_uid], 'TOGGLE')                               # Shift again drops the hidden
+    assert not ots.is_picked(cube, ots.visible_signature(ctx)) and other.select_get()
+    hg.select(ctx, by, [g.session_uid, cube.session_uid], 'REPLACE')               # a marquee over both
+    assert g.select_get() and not other.select_get() and ots.is_picked(cube, ots.visible_signature(ctx))
+    assert vis.KEPT in cube
+    hg.select(ctx, by, [], 'REPLACE')
+    assert not ots.is_picked(cube, ots.visible_signature(ctx))
+    cube.hide_viewport = False
+
+
+def test_objects_hidden_in_the_view_layer_are_picked_too():
+    """#608: an object hidden with Blender's own hide (the view layer's eye, ``hide_set``) is picked from the graph
+    like one hidden through its visibility attribute: its node is drawn selected and Delete finds it."""
+    ots = import_module(kit.MODULE + ".ui.outliner_tree_select")
+    g, cube, other = _scene()
+    ctx = bpy.context
+    cube.hide_set(True)
+    try:
+        assert not cube.visible_get() and not cube.hide_viewport
+        _nodes, by = hg.graph(ctx.scene)
+        hg.select(ctx, by, [cube.session_uid], 'REPLACE', lead=cube.session_uid)
+        sig = ots.visible_signature(ctx)
+        assert ots.is_picked(cube, sig) and ctx.view_layer.objects.active == cube
+        assert hg.node_state(ctx, cube.session_uid, cube)[0]
+        assert cube in ots.picked_unselectable(ctx)
+        hg.select(ctx, by, [other.session_uid], 'TOGGLE', lead=other.session_uid)
+        assert other.select_get() and ots.is_picked(cube, ots.visible_signature(ctx))
+        hg.select(ctx, by, [cube.session_uid], 'TOGGLE')
+        assert not ots.is_picked(cube, ots.visible_signature(ctx)) and other.select_get()
+        hg.select(ctx, by, [], 'REPLACE')
+        assert not ots.is_picked(cube, ots.visible_signature(ctx))
+    finally:
+        cube.hide_set(False)
+
+
+def test_hotkeys_over_the_graph_find_the_3d_view_item():
+    """#607: a key over the graph runs the 3D View's object keymap item (Ctrl+H hide, P / Shift+P, F8 / F9), user
+    keys included; keys whose command follows the mouse in a view stay out."""
+    import types
+    ev = lambda t, **m: types.SimpleNamespace(type=t, value='PRESS', is_repeat=False, shift=m.get("shift", False),  # noqa: E731
+                                             ctrl=m.get("ctrl", False), alt=m.get("alt", False), oskey=False)
+    ctx = bpy.context
+    if ctx.mode != 'OBJECT':
+        bpy.ops.object.mode_set(mode='OBJECT')
+    want = {("H", "ctrl"): ("allset.visibility", "HIDE"), ("P", ""): ("allset.parent", None),
+            ("P", "shift"): ("allset.unparent", None), ("F8", ""): ("allset.toggle_sel_mode", None),
+            ("F9", ""): ("allset.component_mode", None)}
+    for (key, mod), (idname, action) in want.items():
+        kmi = hg.forward_item(ctx, ev(key, **({mod: True} if mod else {})))
+        assert kmi is not None and kmi.idname == idname, (key, mod, kmi and kmi.idname)
+        if action:
+            assert kmi.properties.action == action
+    assert hg.forward_item(ctx, ev("D")) is None          # a hold key (pivot): needs the pointer in a view
+    assert hg.forward_item(ctx, ev("F8", ctrl=True, alt=True, shift=True)) is None
+    km = kit.maya_kc().keymaps["View2D Buttons List"]
+    keys = [k for k in km.keymap_items if k.idname == "allset.hg_key"]
+    assert {k.type for k in keys} >= {"H", "P", "F8", "F9"} and all(k.any for k in keys)
+    first = [k.idname for k in km.keymap_items]
+    assert first.index("allset.hg_frame") < first.index("allset.hg_key")      # F / A frame the graph first
+    assert not bpy.ops.allset.hg_key.poll()
+
+
+def test_tool_keys_copy_and_space_over_the_graph():
+    """#615: Q / W / E / R / Ctrl+T over the graph pick their tool, Ctrl+C copies the selection, Space opens the
+    hotbox, like with the pointer over Maya's Hypergraph; the tools' hold menus and the view's own keys stay out."""
+    import types
+
+    def ev(t, **m):
+        return types.SimpleNamespace(type=t, value='PRESS', is_repeat=False, shift=m.get("shift", False),
+                                     ctrl=m.get("ctrl", False), alt=m.get("alt", False), oskey=False)
+    ctx = bpy.context
+    if ctx.mode != 'OBJECT':
+        bpy.ops.object.mode_set(mode='OBJECT')
+    for key, binding in (("Q", "tool_select"), ("W", "tool_move"), ("E", "tool_rotate"), ("R", "tool_scale")):
+        kmi = hg.forward_item(ctx, ev(key))
+        assert kmi is not None and kmi.idname == "allset.tap_hold" and kmi.properties.binding == binding, (
+            key, kmi and kmi.idname)
+    kmi = hg.forward_item(ctx, ev("C", ctrl=True))
+    assert kmi is not None and kmi.idname == "view3d.copybuffer", kmi and kmi.idname
+    kmi = hg.forward_item(ctx, ev("T", ctrl=True))           # Ctrl+T: the Universal Manipulator's tool
+    assert kmi is not None and kmi.idname == "wm.tool_set_by_id", kmi and kmi.idname
+    for key, mods in (("FOUR", {}), ("ONE", {"ctrl": True}), ("X", {}), ("LEFT_BRACKET", {})):
+        kmi = hg.forward_item(ctx, ev(key, **mods))       # view display / isolate / snap hold / view history
+        assert kmi is None, (key, kmi.idname)
+    km = kit.maya_kc().keymaps["View2D Buttons List"]
+    assert any(k.idname == "allset.hg_key" and k.type == "SPACE" for k in km.keymap_items)
+
+
+
+def test_graph_zoom_follows_the_invert_zoom_settings():
+    """#619: Alt+RMB / Alt+LMB+MMB drag zoom follows Invert Zoom Direction and the wheel follows Invert Wheel Zoom
+    Direction in the Hypergraph, like the kit's other views (right / up drag and wheel up zoom in by default)."""
+    ctx = bpy.context
+    inputs = ctx.preferences.inputs
+    old = inputs.invert_mouse_zoom, inputs.invert_zoom_wheel
+    try:
+        inputs.invert_mouse_zoom = inputs.invert_zoom_wheel = False
+        assert hg.dolly_factor(ctx, 40) > 1.0 > hg.dolly_factor(ctx, -40)
+        assert hg.wheel_factor(ctx, True) > 1.0 > hg.wheel_factor(ctx, False)
+        # a gentle zoom in to the right, a faster zoom out to the left (Maya's Hypergraph dolly)
+        assert 1.1 < hg.dolly_factor(ctx, 120) < 1.25 and 0.6 < hg.dolly_factor(ctx, -120) < 0.8
+        inputs.invert_mouse_zoom = inputs.invert_zoom_wheel = True
+        assert hg.dolly_factor(ctx, 40) < 1.0 < hg.dolly_factor(ctx, -40)
+        assert hg.wheel_factor(ctx, True) < 1.0 < hg.wheel_factor(ctx, False)
+    finally:
+        inputs.invert_mouse_zoom, inputs.invert_zoom_wheel = old
+
+
+def test_mmb_drop_moves_hidden_picks_and_picks_an_unselected_node():
+    """#620: a selected node dragged onto another takes the whole selection with it, hidden picks too (whichever of
+    them is dragged); an unselected node goes alone and becomes the selection, like Maya's Hypergraph."""
+    ots = import_module(kit.MODULE + ".ui.outliner_tree_select")
+    ctx = bpy.context
+    for dragged in ("visible", "hidden"):
+        g, cube, other = _scene()
+        cube.parent = None
+        cube.hide_viewport = True
+        ctx.view_layer.update()
+        _nodes, by = hg.graph(ctx.scene)
+        hg.select(ctx, by, [other.session_uid, cube.session_uid], 'REPLACE')
+        src = other if dragged == "visible" else cube
+        n, _msg = hg.drop(ctx, by, src.session_uid, g.session_uid)
+        assert n == 2 and other.parent == g and cube.parent == g, (dragged, other.parent, cube.parent)
+        cube.hide_viewport = False
+    g, cube, other = _scene()
+    _nodes, by = hg.graph(ctx.scene)
+    hg.select(ctx, by, [cube.session_uid], 'REPLACE')
+    n, _msg = hg.drop(ctx, by, other.session_uid, g.session_uid)          # other is not selected
+    assert n == 1 and other.parent == g and cube.parent == g
+    assert other.select_get() and not cube.select_get() and ctx.view_layer.objects.active == other
+    assert not ots.picked_unselectable(ctx)

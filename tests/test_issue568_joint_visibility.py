@@ -219,3 +219,58 @@ def test_keys_in_pose_and_edit_mode():
                 f"{first and first.idname}"
         assert not any(it.active and it.type == "H" and it.value == 'PRESS' and it.alt
                        and not (it.ctrl or it.shift or it.oskey) for it in items), km
+
+
+def test_outliner_eye_and_channel_box_bring_back_the_joints_below():
+    """#625: a joint hidden with Ctrl+H in Pose mode, shown again with its Outliner eye or its Channel Box
+    Visibility, brings the joints below it back too (Maya: only its own Visibility was off)."""
+    import types
+    ote = import_module(kit.MODULE + ".ui.outliner_tree_edit")
+    cbv = import_module(kit.MODULE + ".ui.cb_values")
+    arm, n = _chain()
+    _pick(arm, [n[1]])
+    _vis('HIDE')
+    assert _hidden(arm) == sorted(n[1:4])
+    row = types.SimpleNamespace(kind='JOINT', ob=arm.name, sub=n[1], top=False)
+    assert ote.set_column(bpy.context, row, 'EYE', True)
+    assert _hidden(arm) == [], _hidden(arm)
+    _pick(arm, [n[1]])
+    _vis('HIDE')
+    cbv.set_value(arm.pose.bones[n[1]], "v", True)
+    assert _hidden(arm) == [], _hidden(arm)
+    _pick(arm, [n[2]])                  # joint3 hidden on its own, then joint2: showing joint2 leaves joint3 hidden
+    _vis('HIDE')
+    _pick(arm, [n[1]])
+    _vis('HIDE')
+    cbv.set_value(arm.pose.bones[n[1]], "v", True)
+    assert _hidden(arm) == sorted(n[2:4]), _hidden(arm)
+
+
+def test_outliner_eye_brings_back_the_joints_below_in_edit_mode_too():
+    """#625 in skeleton Edit mode: a joint hidden there with Ctrl+H, shown with its Outliner eye, brings the joints
+    below it back."""
+    import types
+    ote = import_module(kit.MODULE + ".ui.outliner_tree_edit")
+    arm, n = _chain()
+    bpy.ops.object.mode_set(mode='EDIT')
+    for eb in arm.data.edit_bones:
+        eb.select = eb.select_head = eb.select_tail = eb.name == n[1]
+    _vis('HIDE')
+    assert sorted(b.name for b in arm.data.edit_bones if b.hide) == sorted(n[1:4])
+    row = types.SimpleNamespace(kind='JOINT', ob=arm.name, sub=n[1], top=False)
+    assert ote.set_column(bpy.context, row, 'EYE', True)
+    assert [b.name for b in arm.data.edit_bones if b.hide] == [], [b.name for b in arm.data.edit_bones if b.hide]
+    bpy.ops.object.mode_set(mode='POSE')
+    assert _hidden(arm) == []
+
+
+def test_channel_box_visibility_brings_back_the_joints_below_in_edit_mode():
+    """#625: the Channel Box Visibility of a joint hidden in skeleton Edit mode shows it and the joints below it."""
+    cbv = import_module(kit.MODULE + ".ui.cb_values")
+    arm, n = _chain()
+    bpy.ops.object.mode_set(mode='EDIT')
+    for eb in arm.data.edit_bones:
+        eb.select = eb.select_head = eb.select_tail = eb.name == n[1]
+    _vis('HIDE')
+    cbv.set_value(arm.pose.bones[n[1]], "v", True)
+    assert [b.name for b in arm.data.edit_bones if b.hide] == [], [b.name for b in arm.data.edit_bones if b.hide]

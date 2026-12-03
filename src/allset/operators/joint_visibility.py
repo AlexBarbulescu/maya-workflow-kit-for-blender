@@ -6,6 +6,11 @@ attribute as an ID property on the bone (``OWN``, on ``Bone`` / ``EditBone``, wh
 writes the result to Blender's two hide flags: ``PoseBone.hide`` (Pose / Object mode) and ``Bone.hide`` /
 ``EditBone.hide`` (Edit mode), so a joint hidden in one mode stays hidden in the other.
 
+A kit skeleton (``skeleton<N>``, whose object stands for its root joint) hidden from Object Mode hides its root
+joints, not the object, like Maya hides the root joint (#616): only the roots' own Visibility changes (the joints
+below are hidden through it), its joints stay pickable and every way back (Show Selected, Show Last Hidden, Show All,
+the Outliner eye, the Channel Box Visibility) works on those joints.
+
 ``LAST`` marks the joints the latest hide hid (Show Last Hidden brings them back, also from Object mode), ``KEPT``
 the joints h hid while they were selected (h / Shift+H bring them back). A bone some other tool hid counts as a
 hidden joint; one some other tool showed again loses its flag.
@@ -85,6 +90,32 @@ def apply(ob):
     """Write every bone's hide flags from the joints' visibility (a hidden joint hides the joints below it)."""
     for b in _bones(ob):
         _write(ob, b, _own_or_above(b))
+
+
+def shown_by_hand(ob, names):
+    """Joints ``names`` were just shown one at a time (the Outliner eye, the Channel Box Visibility): their own
+    Visibility is on again, and the joints below them that a hide hid with them come back too (Maya: only the hidden
+    joint's own Visibility was off)."""
+    bones = _bones(ob)
+    for name in names:
+        b = bones.get(name)
+        if b is None:
+            continue
+        for d in b.children_recursive:
+            # hidden only because of ``b`` (no own Visibility off between them): shown with it
+            p, own = d, False
+            while p is not None and p != b:
+                if p.get(OWN):
+                    own = True
+                    break
+                p = p.parent
+            if not own and _hidden_now(ob, d):
+                _write(ob, d, False)
+        for key in (OWN, LAST, KEPT):
+            if key in b:
+                del b[key]
+    normalize(ob)
+    apply(ob)
 
 
 def _armatures(context, in_mode=True):
@@ -191,7 +222,8 @@ def hide(context, action):
             _hide(ob, roots)
             n += len(roots)
         elif action == 'SHOW_SELECTED':
-            kept = [b for b in bones if b.get(KEPT)]
+            # h-hidden joints, and hidden joints picked from the Outliner or the Hypergraph (Maya shows the selection)
+            kept = [b for b in bones if b.get(KEPT) or (b.get(OWN) and _selected(ob, b))]
             _show(ob, kept, select=True)
             n += len(kept)
         elif action == 'TOGGLE':
@@ -204,3 +236,50 @@ def hide(context, action):
             n += len(sel) + len(kept)
         apply(ob)
     return n
+
+
+# --- kit skeletons in Object Mode (#616) -----------------------------------------------------------------------------
+
+def is_kit_skeleton(ob):
+    """``ob`` is a kit skeleton: its object stands for its root joint(s)."""
+    if ob is None or ob.type != 'ARMATURE' or ob.data is None or ob.pose is None:
+        return False
+    from ..ui.outliner_tree_rows import _Bones, is_kit_skeleton as kit_skeleton
+    return kit_skeleton(ob, _Bones(ob))
+
+
+def _roots(ob):
+    return [b for b in _bones(ob) if b.parent is None]
+
+
+def roots_hidden(ob):
+    """Every root joint of skeleton ``ob`` is hidden (its own Visibility off)."""
+    normalize(ob)
+    roots = _roots(ob)
+    return bool(roots) and all(b.get(OWN) for b in roots)
+
+
+def hide_roots(ob):
+    """Hide the root joints of skeleton ``ob`` (they join the "last hidden" joints); returns how many. Only the
+    roots' own Visibility changes: the joints below are hidden through it (``ui/layer_joints.state``), so the
+    Outliner eye or the Channel Box Visibility of a root joint brings them back too."""
+    normalize(ob)
+    roots = [b for b in _roots(ob) if not b.get(OWN)]
+    _hide(ob, roots)
+    for b in roots:
+        _write(ob, b, True)
+    from ..ui import layer_joints
+    layer_joints.bump()
+    return len(roots)
+
+
+def show_roots(ob):
+    """Show the hidden root joints of skeleton ``ob``; returns how many."""
+    normalize(ob)
+    roots = [b for b in _roots(ob) if b.get(OWN)]
+    _show(ob, roots, select=False)
+    apply(ob)
+    from ..ui import layer_joints
+    layer_joints.bump()
+    return len(roots)
+

@@ -43,8 +43,17 @@ def test_shaded_property_shows_or_hides_faces_in_uv_editors():
     old = area.ui_type
     area.ui_type = 'UV'
     space = area.spaces.active
-    wm.allset_uv_face_colors = True
-    assert space.uv_editor.show_faces and space.uv_editor.uv_face_opacity == 1.0
-    wm.allset_uv_face_colors = False
+    prefs = bpy.context.preferences.addons[kit.MODULE].preferences
+    space.uv_editor.show_faces = False
+    wm.allset_uv_face_colors = True       # Component Colors on: the kit draws the faces, Blender's fill stays off
     assert not space.uv_editor.show_faces
+    wm.allset_uv_face_colors = False
+    prefs.maya_component_colors = False
+    try:
+        wm.allset_uv_face_colors = True
+        assert space.uv_editor.show_faces and space.uv_editor.uv_face_opacity == 1.0
+        wm.allset_uv_face_colors = False
+        assert not space.uv_editor.show_faces
+    finally:
+        prefs.maya_component_colors = True
     area.ui_type = old

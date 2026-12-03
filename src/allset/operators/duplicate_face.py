@@ -12,8 +12,9 @@ world scale, rotate and translate. A vertex the joined copies share takes the me
 
 Duplicate Options: Separate duplicated faces (on by default, like Maya) splits the mesh into one object per piece
 afterwards (Mesh > Separate: the pieces become ``polySurfaceN`` under a group with the mesh's name); the copies are
-then selected with the Move Tool, so the manipulator moves them. Off: the copies stay in the mesh with the node's
-manipulator. Offset is the window's second value.
+then selected, each keeps the polyChipOff node (poly_nodes.show_pieces) and its manipulator and In-View Editor show
+on the active one in object mode, like Maya. Off: the copies stay in the mesh with the node's manipulator. Offset is
+the window's second value.
 """
 
 import bmesh
@@ -25,10 +26,16 @@ from .. import undo_steps
 from . import extrude, move_component, units
 
 AXES = move_component.AXES
-FIELDS = move_component.WORLD + move_component.LOCAL_T + move_component.LOCAL_RS + ("offset",)
-LABELS = dict(move_component.LABELS, offset="Offset")
-DEFAULTS = {f: (1.0 if "scale" in f else 0.0) for f in FIELDS}
-IN_VIEW = ("offset",) + move_component.LOCAL_T
+# Maya's attribute order: world values, Pivot, Local Translate, Local Direction, Local Rotate / Scale, Offset
+NUMBERS = (move_component.WORLD + extrude.PIVOT + move_component.LOCAL_T + extrude.DIRECTION
+           + move_component.LOCAL_RS + ("offset",))
+FIELDS = NUMBERS + ("keep_faces_together", "duplicate")
+LABELS = dict(move_component.LABELS, **extrude.MORE_LABELS, offset="Offset", keep_faces_together="Keep Faces Together",
+              duplicate="Duplicate")
+DEFAULTS = dict({f: (1.0 if "scale" in f else 0.0) for f in NUMBERS}, local_direction_x=1.0,
+                keep_faces_together=True, duplicate=True)
+IN_VIEW = ("offset", "local_translate_z", "keep_faces_together")     # Maya's rows, in its order
+KINDS = dict({f: "NONE" for f in NUMBERS}, keep_faces_together="BOOL", duplicate="BOOL")
 NOTHING = "polyChipOff works only on polygonal faces."
 
 
@@ -59,10 +66,7 @@ def duplicate(bm, params, unit=1.0, matrix=None, direction=extrude.WORLD_X, fall
     g = lambda k: params.get(k, DEFAULTS[k])            # noqa: E731
     mw = matrix if matrix is not None else Matrix.Identity(4)
     inv = mw.inverted_safe()
-    world = [mw @ v.co for f in faces for v in f.verts]
-    lo = Vector(tuple(min(p[i] for p in world) for i in range(3)))
-    hi = Vector(tuple(max(p[i] for p in world) for i in range(3)))
-    pivot_w = (lo + hi) / 2
+    pivot_w = extrude.world_pivot(params, [mw @ v.co for f in faces for v in f.verts], unit)
     copies = []
     shared = {}
     for f in faces:
@@ -113,15 +117,38 @@ def duplicate(bm, params, unit=1.0, matrix=None, direction=extrude.WORLD_X, fall
     return moved
 
 
+def chip(bm, params, unit=1.0, matrix=None):
+    """Maya polyChipOff on the selected faces of ``bm``: copies placed by ``params``; with Duplicate off the faces
+    they were copied from go (Extract). ``matrix`` = the object's world matrix. Returns the copies' vertices."""
+    originals = [f for f in bm.faces if f.select and not f.hide]
+    moved = duplicate(bm, params, unit, matrix, **extrude.mesh_axes_of(matrix, params),
+                      keep_faces_together=bool(params.get("keep_faces_together", True)))
+    if moved and not params.get("duplicate", True):
+        bmesh.ops.delete(bm, geom=originals, context='FACES')
+        bm.normal_update()
+        moved = [v for v in moved if v.is_valid]
+    return moved
+
+
 def _build(bm, params, unit, ob=None):
-    axes = extrude.mesh_axes(ob) if ob is not None else {}
-    return duplicate(bm, params, unit, ob.matrix_world if ob is not None else None, **axes)
+    return chip(bm, params, unit, ob.matrix_world if ob is not None else None)
+
+
+def start_pivot(bm, ob, unit):
+    """{pivot_x / y / z} a new node starts with: the centre of the selected faces' bounding box (world, Maya units),
+    what Maya's Duplicate / Extract menu items give the node."""
+    mw = ob.matrix_world if ob is not None else Matrix.Identity(4)
+    points = [mw @ v.co for f in bm.faces if f.select and not f.hide for v in f.verts]
+    if not points:
+        return {}
+    c = extrude.bbox_centre(points) / (unit or 1.0)
+    return dict(zip(extrude.PIVOT, (c.x, c.y, c.z)))
 
 
 SPEC = extrude.add_spec(extrude.Spec(
-    'CHIP_OFF', "polyChipOff", FIELDS, {f: LABELS[f] for f in FIELDS}, dict(DEFAULTS), {f: "NONE" for f in FIELDS},
+    'CHIP_OFF', "polyChipOff", FIELDS, {f: LABELS[f] for f in FIELDS}, dict(DEFAULTS), KINDS,
     "local_translate_z", "duplicate_face_edit", _build, with_object=True, view_fields=IN_VIEW, component='FACE',
-    full_manip=True))
+    full_manip=True, start=start_pivot))
 
 
 COPY = "allset_duplicate_copy"     # face attribute marking the copies while the mesh is separated
@@ -211,8 +238,8 @@ class ALLSET_OT_duplicate_face(bpy.types.Operator):
             bm = bmesh.from_edit_mesh(ob.data)
             if not any(f.select and not f.hide for f in bm.faces):
                 continue
-            if self.separate:
-                _build(bm, params, unit, ob)
+            if self.separate:      # copied in place; the node then places them on the separated pieces
+                _build(bm, dict(DEFAULTS), unit, ob)
                 mark = bm.faces.layers.int.get(COPY) or bm.faces.layers.int.new(COPY)
                 for f in bm.faces:
                     f[mark] = int(f.select)
@@ -224,14 +251,22 @@ class ALLSET_OT_duplicate_face(bpy.types.Operator):
             self.report({'WARNING'}, NOTHING)
             return {'CANCELLED'}
         if self.separate:
-            _separate_copies(context, done)
+            from . import poly_nodes
+            poly_nodes.show_pieces(context, _separate_copies(context, done), params)
         return {'FINISHED'}
 
 
 def _edit_props():
-    return {f: FloatProperty(name=LABELS[f], default=DEFAULTS[f], options={'SKIP_SAVE'},
-                             description=LABELS[f] + (" (degrees)" if "rotate" in f else ""))
-            for f in FIELDS}
+    props = {f: FloatProperty(name=LABELS[f], default=DEFAULTS[f], options={'SKIP_SAVE'},
+                              description=LABELS[f] + (" (degrees)" if "rotate" in f else ""))
+             for f in NUMBERS}
+    props["keep_faces_together"] = BoolProperty(name=LABELS["keep_faces_together"], default=True,
+                                                options={'SKIP_SAVE'},
+                                                description="Copied faces that share a vertex stay joined")
+    props["duplicate"] = BoolProperty(name=LABELS["duplicate"], default=True, options={'SKIP_SAVE'},
+                                      description="Keep the faces the copies were made from (off: take them out, "
+                                                  "like Extract)")
+    return props
 
 
 class _EditProps:
@@ -261,7 +296,7 @@ class ALLSET_OT_duplicate_face_edit(_EditProps, bpy.types.Operator):
         done = 0
         for ob in context.objects_in_mode_unique_data:
             rec = extrude.RECORDS.get(ob.name)
-            if rec is not None and rec.spec is SPEC and rec.pre is not None and (
+            if rec is not None and rec.spec.edit_op == "duplicate_face_edit" and rec.pre is not None and (
                     rec.live or extrude.current(ob) is not None):
                 done += bool(extrude.run(ob, rec, self._params(rec.spec), unit))
         if not done:

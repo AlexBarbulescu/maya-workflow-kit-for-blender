@@ -22,7 +22,7 @@ from .graph_list import (AUTO, BONES, LIST_MARK, LOADED, ATTR_FILTERS, _ds, _is_
 # timer (``sync``). Curves Blender then draws that the Maya list doesn't show (unpinned curves of a pinned curve's
 # node, joints not loaded, attributes filtered out) are hidden (``fc.hide``) and shown again when they're listed
 # (``_kit_hidden``). Driven channels (driver curves: Maya driven key / expression) are listed like keyed ones: Blender
-# draws drivers only in the Graph Editor's Drivers mode, so those rows have no curve in F-Curve mode.
+# draws drivers only in the Graph Editor's Drivers mode, so the kit draws the driven-key curves (``graph_driven``).
 _kit_hidden = set()            # (id kind, id name, data path, index) of curves the kit hid
 
 

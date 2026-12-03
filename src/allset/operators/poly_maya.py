@@ -143,7 +143,7 @@ def _face_regions(faces):
     return out
 
 
-def circularize_region(faces, loop, radial_offset=0.0, twist=0.0, even=True, ref=None):
+def circularize_region(faces, loop, radial_offset=0.0, twist=0.0, even=True, ref=None, relax=1.0):
     """Maya Circularize of a block of faces with one border loop (ordered vertices): the circle's centre is the mean
     of all the faces' vertices, its plane's normal the summed area normal of every face touching them (oriented like
     ``ref``), its radius the mean distance of the border vertices in that plane (+ ``radial_offset``). Spread evenly,
@@ -187,30 +187,31 @@ def circularize_region(faces, loop, radial_offset=0.0, twist=0.0, even=True, ref
     k = radius / base if base > 1e-12 else 1.0
     for v in inner:                # onto the plane, scaled about the centre with the radius
         v.co = c + (v.co - normal * (v.co - c).dot(normal) - c) * k
-    _relax_inner(inner)
+    _relax_inner(inner, relax=relax)
     for v, t in zip(loop, ang):
         t += twist
         v.co = c + (u * math.cos(t) + w * math.sin(t)) * radius
     return normal
 
 
-def _relax_inner(inner, passes=2):
-    """Maya's relax of the inner vertices of a circularized block: two passes, each moving every inner vertex to
-    the mean of its edge neighbours and then adding the mean of the neighbours' own moves away from where the
-    pass started (neighbours on the border or outside the block count as not moving)."""
+def _relax_inner(inner, passes=2, relax=1.0):
+    """Relax the inner vertices of a circularized block in ``passes`` rounds toward the mean of their edge
+    neighbours, together with their neighbours' pull (border vertices and vertices outside the block don't pull).
+    Relax Interior ``relax`` (1 by default) sets how far they go: 0 leaves them where they are."""
     from mathutils import Vector
     if not inner:
         return
+    keep = 1.0 - relax
     start = {v: v.co.copy() for v in inner}
     for _pass in range(passes):
         mean = {v: sum((e.other_vert(v).co for e in v.link_edges), Vector()) / len(v.link_edges) for v in inner}
-        move = {v: mean[v] - start[v] for v in inner}
+        pull = {v: mean[v] - start[v] * relax - v.co * keep for v in inner}
         for v in inner:
-            near = [move[o] for o in (e.other_vert(v) for e in v.link_edges) if o in move]
-            v.co = mean[v] + sum(near, Vector()) / len(v.link_edges)
+            near = [pull[o] for o in (e.other_vert(v) for e in v.link_edges) if o in pull]
+            v.co = mean[v] - pull[v] * keep + sum(near, Vector()) * (relax / len(v.link_edges))
 
 
-def circularize_loops(bm, mode, normal_offset=0.0, radial_offset=0.0, twist=0.0, even=True, divisions=0):
+def circularize_loops(bm, mode, normal_offset=0.0, radial_offset=0.0, twist=0.0, even=True, divisions=0, relax=1.0):
     """The loops Maya circularizes for the current selection: faces -> their border loops, edges / vertices ->
     closed loops of selected edges ('EDGE' / 'VERT'; on both the lowest-index vertex keeps its angle; a vertex
     loop's plane is the summed area normal of every face touching it, an edge loop's comes from its vertices in
@@ -260,7 +261,7 @@ def circularize_loops(bm, mode, normal_offset=0.0, radial_offset=0.0, twist=0.0,
                 rest += [lp for lp in mine if not any(lp is r for r in rest)]
                 continue
             ref = sum((f.normal for f in region), Vector())
-            normal = circularize_region(region, mine[0], radial_offset, twist, even, ref)
+            normal = circularize_region(region, mine[0], radial_offset, twist, even, ref, relax)
             done += 1
             if normal is not None and normal_offset:
                 for v in {v for f in region for v in f.verts}:
@@ -306,16 +307,23 @@ class ALLSET_OT_circularize(bpy.types.Operator):
         return context.mode == 'EDIT_MESH'
 
     def execute(self, context):
+        import math
+        from . import poly_nodes, units
         sel = context.tool_settings.mesh_select_mode
         mode = 'FACE' if sel[2] else ('VERT' if sel[0] and not sel[1] else 'EDGE')
+        unit = units.maya_unit(context.scene)
         total = 0
-        for ob in context.objects_in_mode:
+        # an editable polyCircularize node (In-View Editor, Channel Box INPUTS) on each mesh
+        for ob in context.objects_in_mode_unique_data:
+            if ob.type != 'MESH':
+                continue
             bm = bmesh.from_edit_mesh(ob.data)
             # the whole mesh selected (object-mode menu run, menu_map.OBJECT_MODE): every border loop
-            total += circularize_loops(bm, 'ALL' if all(e.select for e in bm.edges) else mode,
-                                       self.normal_offset, self.radial_offset, self.twist, self.evenly_distribute,
-                                       self.divisions)
-            bmesh.update_edit_mesh(ob.data)
+            params = dict(poly_nodes.CIRCULARIZE.defaults, mode='ALL' if all(e.select for e in bm.edges) else mode,
+                          normal_offset=self.normal_offset / unit, radial_offset=self.radial_offset / unit,
+                          twist=math.degrees(self.twist), evenly_distribute=self.evenly_distribute,
+                          divisions=self.divisions)
+            total += len(poly_nodes.record(context, poly_nodes.CIRCULARIZE, params, [ob]))
         if not total:
             self.report({'WARNING'}, "Select a closed loop of edges or vertices, or faces")
             return {'CANCELLED'}
@@ -460,17 +468,20 @@ class ALLSET_OT_merge(bpy.types.Operator):
         return context.mode == 'EDIT_MESH'
 
     def execute(self, context):
-        from . import units
+        from . import poly_nodes
         if not self.properties.is_property_set("threshold") and not self.properties.is_property_set("always_two"):
             self.threshold, self.always_two = _merge_values()
-        dist = self.threshold * units.maya_unit(context.scene)
         sel = context.tool_settings.mesh_select_mode
         mode = 'VERT' if sel[0] else 'EDGE'
-        done = 0
-        for ob in context.objects_in_mode:
-            bm = bmesh.from_edit_mesh(ob.data)
-            done += merge_selection(bm, mode, dist, self.always_two)
-            bmesh.update_edit_mesh(ob.data)
+        params = {"distance": self.threshold, "always_two": self.always_two, "mode": mode}
+
+        def count():
+            return sum(len(bmesh.from_edit_mesh(ob.data).verts) for ob in context.objects_in_mode_unique_data
+                       if ob.type == 'MESH')
+        before = count()
+        # an editable polyMergeVert node (its Distance Threshold in the In-View Editor) on each mesh
+        poly_nodes.record(context, poly_nodes.MERGE, params)
+        done = before - count()
         if not done:
             results.result(self, "No vertices were merged")
         return {'FINISHED'}

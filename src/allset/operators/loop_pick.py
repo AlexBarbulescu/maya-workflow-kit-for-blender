@@ -4,13 +4,18 @@
 Maya 2026 polygon selection: double-click an edge = its edge loop; double-click a vertex or a face = every
 vertex / face of its shell (the connected piece of the mesh). Select a component, then Shift+double-click a
 second one on the same loop = the run of components between the two (both kept); for two neighbouring faces
-that run is the whole face loop through both. A second component on no common loop gets its whole loop (edge)
-or its shell (vertex / face, e.g. Shift+double-click a separate piece) added.
+that run is the whole face loop through both, and for two neighbouring edges on one loop the whole edge loop.
+Two edges on one edge ring (side by side across a row of quads) give the run of the ring between them (#628:
+pick one edge, Shift+double-click a parallel one, Collapse); two neighbouring edges on a ring give the whole ring.
+Two border edges give the border between them (round corners, the shorter way), two neighbouring ones the whole
+border. A second component on no common loop, ring or border gets its whole loop (edge) or its shell (vertex /
+face, e.g. Shift+double-click a separate piece) added.
 
 Blender has the loop pick (``mesh.loop_select``: nearest edge decides the direction in every select mode) and
 the linked pick (``mesh.select_linked_pick``) but no "between two picks on the loop" — ``mesh.shortest_path_select``
 takes any shortest path — so the run is walked here in bmesh: an edge loop continues through a 4-valence vertex
-on the edge that shares no face with the current one, a face loop crosses a quad to its opposite edge.
+on the edge that shares no face with the current one, an edge ring and a face loop cross a quad to its opposite
+edge. On a closed loop or ring the shorter way round is taken.
 
 Keymap: "Mesh" LEFTMOUSE DOUBLE_CLICK (Shift = between). A double-click is first offered to every keymap as
 DOUBLE_CLICK and re-sent as PRESS only when nothing took it, so the select tool's own press items keep
@@ -59,6 +64,111 @@ def edge_run(a, b):
             at = nxt.other_vert(at)
             cur = nxt
     return _shortest(found)
+
+
+def edge_loop(a):
+    """Every edge of the edge loop through ``a`` (both ways, up to poles / borders, or round once when closed)."""
+    loop = [a]
+    for start in a.verts:
+        cur, at = a, start
+        while True:
+            nxt = _continue_edge(cur, at)
+            if nxt is None or nxt in loop:
+                break
+            loop.append(nxt)
+            at = nxt.other_vert(at)
+            cur = nxt
+    return loop
+
+
+def _opposite(face, edge):
+    """The edge of the quad ``face`` across from ``edge`` (None when ``face`` is not a quad)."""
+    if len(face.verts) != 4:
+        return None
+    ends = set(edge.verts)
+    return next((e for e in face.edges if not (set(e.verts) & ends)), None)
+
+
+def ring_run(a, b):
+    """Edges from ``a`` to ``b`` along their common edge ring (both included), or None."""
+    if a is b:
+        return [a]
+    found = []
+    for first in a.link_faces:
+        path, cur, face = [a], a, first
+        while True:
+            nxt = _opposite(face, cur)
+            if nxt is None or nxt in path:
+                break
+            path.append(nxt)
+            if nxt is b:
+                found.append(path)
+                break
+            others = [f for f in nxt.link_faces if f is not face]
+            if len(others) != 1:            # a border (or a non-manifold edge) ends the ring
+                break
+            cur, face = nxt, others[0]
+    return _shortest(found)
+
+
+def edge_ring(a):
+    """Every edge of the edge ring through ``a`` (across quads both ways, up to borders / other faces, or round
+    once when closed)."""
+    ring = [a]
+    for first in a.link_faces:
+        cur, face = a, first
+        while True:
+            nxt = _opposite(face, cur)
+            if nxt is None or nxt in ring:
+                break
+            ring.append(nxt)
+            others = [f for f in nxt.link_faces if f is not face]
+            if len(others) != 1:
+                break
+            cur, face = nxt, others[0]
+    return ring
+
+
+def _border_next(edge, vert):
+    """The border edge after the border edge ``edge`` at ``vert`` (None where the border isn't a plain line)."""
+    nxt = [e for e in vert.link_edges if e is not edge and e.is_boundary]
+    return nxt[0] if len(nxt) == 1 else None
+
+
+def border_run(a, b):
+    """Border edges from ``a`` to ``b`` along their common border (both included, round corners; the shorter way
+    on a closed border), or None."""
+    if not (a.is_boundary and b.is_boundary):
+        return None
+    if a is b:
+        return [a]
+    found = []
+    for start in a.verts:
+        path, cur, at = [a], a, start
+        while True:
+            nxt = _border_next(cur, at)
+            if nxt is None or nxt is a:
+                break
+            path.append(nxt)
+            if nxt is b:
+                found.append(path)
+                break
+            at, cur = nxt.other_vert(at), nxt
+    return _shortest(found)
+
+
+def border_loop(a):
+    """Every edge of the border through the border edge ``a``."""
+    loop = [a]
+    for start in a.verts:
+        cur, at = a, start
+        while True:
+            nxt = _border_next(cur, at)
+            if nxt is None or nxt in loop:
+                break
+            loop.append(nxt)
+            at, cur = nxt.other_vert(at), nxt
+    return loop
 
 
 def vert_run(a, b):
@@ -155,6 +265,16 @@ def select_run(bm):
         return 0
     if isinstance(a, bmesh.types.BMEdge):
         run = edge_run(a, b)
+        if run is not None and len(run) == 2:     # neighbours on a loop: Maya takes the whole loop through both
+            run = edge_loop(a)
+        if not run:
+            run = ring_run(a, b)                  # #628: a parallel edge on the ring = the ring between
+            if run is not None and len(run) == 2:     # neighbours across one quad: the whole ring
+                run = edge_ring(a)
+        if not run:
+            run = border_run(a, b)                # two border edges: the border between (round corners)
+            if run is not None and len(run) == 2:     # neighbours on the border: the whole border
+                run = border_loop(a)
         elems = run or []
     elif isinstance(a, bmesh.types.BMVert):
         run = vert_run(a, b)

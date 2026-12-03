@@ -132,7 +132,7 @@ def s_shot_bevel():
     shot("gui_step139_bevel.png")
     C["rows"] = in_view_rows()
     check(f"In-View rows = Maya polyBevel names ({C['rows'] and list(C['rows'])})",
-          C["rows"] is not None and list(C["rows"]) == ["fraction", "offset_as_fraction", "offset", "segments", "depth",
+          C["rows"] is not None and list(C["rows"]) == ["fraction", "segments", "depth", "mitering", "miter_along",
                                                            "chamfer"])
     if C["rows"]:
         x, y = C["rows"]["segments"]
@@ -149,7 +149,7 @@ def s_press_segments():
 @step
 def s_drag_segments():
     x, y = C["rows"]["segments"]
-    d = px(24)                       # 20 px per segment at scale 1
+    d = px(12)                       # 10 px per segment at scale 1
     C["d"] = d
     for i in range(1, 7):
         ev('MOUSEMOVE', 'NOTHING', x=x + d * i // 6, y=y)
@@ -224,7 +224,7 @@ def s_press_thickness():
 @step
 def s_drag_thickness():
     x, y = C["rows"]["thickness"]
-    d = round(50 * bpy.context.preferences.system.ui_scale)     # 0.01 Maya unit per px at scale 1 -> 0.5
+    d = round(5 * bpy.context.preferences.system.ui_scale)      # 0.1 unit per px at scale 1 -> 0.5
     C["d"] = d
     for i in range(1, 9):
         ev('MOUSEMOVE', 'NOTHING', x=x + d * i // 8, y=y)

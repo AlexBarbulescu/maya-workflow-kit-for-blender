@@ -93,7 +93,7 @@ def s_rotate_back():
     slot = bpy.context.scene.transform_orientation_slots[pv.ROTATE_SLOT]
     check('D again restores normal Rotate rings', tool().idname == 'builtin.rotate' and tool().widget == C['widget']
           and not bpy.context.tool_settings.use_transform_data_origin)
-    check('Rotate adopts picked face axes', slot.type == pv.ORIENT_NAME and slot.custom_orientation.matrix.col[2].x > .999)
+    check('Rotate adopts picked face axes', slot.type == pv.ORIENT_NAME and slot.custom_orientation.matrix.col[0].x > .999)
     C['pivot'] = bpy.data.objects['Cube'].matrix_world.translation.copy()
     C['axes'] = slot.custom_orientation.matrix.copy()
     area, region = view3d()

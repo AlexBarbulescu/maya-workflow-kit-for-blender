@@ -230,6 +230,9 @@ _STACKS = {"3D View": _VIEW3D_STACK, "Object Mode": _OBJECT_MODE_STACK,
            # the Tweak tool keymap (only active with that tool, ahead of the editor keymaps).
            "3D View Tool: Tweak": ("3D View Tool: Tweak",),
            "3D View Tool: Cursor": ("3D View Tool: Cursor",),
+           # the UV Move / Rotate / Scale tools' middle drags (#634; only active with that tool)
+           **{km: (km,) for km in ("Image Editor Tool: Uv, Move", "Image Editor Tool: Uv, Rotate",
+                                   "Image Editor Tool: Uv, Scale")},
            # the select tools' keymaps with the kit's Alt navigation in front (only active with that tool)
            **{km: (km,) for km in maya_patches.TOOL_NAV_KEYMAPS},
            # the UV Editor (an Image Editor in UV mode).

@@ -698,7 +698,7 @@ def _select_all(context, action):
     if context.mode == 'EDIT_MESH':
         return bpy.ops.mesh.select_all(action=action)
     if context.mode == 'OBJECT':
-        return bpy.ops.object.select_all(action=action)
+        return bpy.ops.allset.select_all(action=action)
     return {'CANCELLED'}
 
 

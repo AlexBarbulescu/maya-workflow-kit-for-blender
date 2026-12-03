@@ -223,7 +223,7 @@ MAP = {
     "Create/Sets/Set": "allset.create_set",                       # kit sets (operators/sets.py)
     "Create/Sets/Quick Select Set...": "allset.create_quick_select_set",
     # --- Select ---
-    "Select/All": ("object.select_all", {"action": 'SELECT'}),
+    "Select/All": ("allset.select_all", {"action": 'SELECT'}),
     "Select/Quick Select Sets": ("menu", "ALLSET_MT_quick_select_sets"),
     "Select/All by Type/Joints": ("object.select_by_type", {"type": 'ARMATURE'}),
     # the kit's own IK handles / clusters (operators/by_type.py), particle systems, rigid bodies
@@ -241,7 +241,7 @@ MAP = {
     "Select/All by Type/Lights": ("object.select_by_type", {"type": 'LIGHT'}),
     "Select/Deselect All": ("object.select_all", {"action": 'DESELECT'}),
     "Select/Hierarchy": ("object.select_grouped", {"type": 'CHILDREN_RECURSIVE', "extend": True}),
-    "Select/Inverse": ("object.select_all", {"action": 'INVERT'}),
+    "Select/Inverse": ("allset.select_all", {"action": 'INVERT'}),
     "Select/Similar": ("object.select_grouped", {"type": 'TYPE'}),
     "Select/Grow": "allset.grow_selection",        # Maya: edges grow by vertex, faces / vertices by face
     "Select/Shrink": "allset.shrink_selection",    # Maya: the open mesh border counts as outside
@@ -367,8 +367,8 @@ MAP = {
                          ("Split Edges", 'SPLIT_EDGES'))},
     "Mesh/Unsmooth": ("v3d", "mesh.unsubdivide", {}),        # UnsmoothPolygon -> Blender Un-Subdivide
     "Mesh/Fill Hole": "allset.fill_hole",     # every selected border loop, any number of edges (#337)
-    "Mesh/Reduce": _mod('DECIMATE'),
-    "Mesh/Remesh": _mod('REMESH'),
+    "Mesh/Reduce": "allset.reduce",         # a Decimate modifier with Maya's polyReduce In-View Editor
+    "Mesh/Remesh": "allset.remesh",         # a Remesh modifier with Maya's polyRemesh In-View Editor
     "Mesh/Smooth": "allset.smooth",            # real polySmoothFace geometry
     "Mesh/Triangulate": _mod('TRIANGULATE'),
     "Mesh/Quadrangulate": "mesh.tris_convert_to_quads",
@@ -385,16 +385,16 @@ MAP = {
     "Edit Mesh/Extrude": ("v3d", "allset.extrude", {}),       # polyExtrudeFace
     "Edit Mesh/Smart Extrude": ("v3d", "allset.smart_extrude", {}),
     "Edit Mesh/Merge": "allset.merge",          # always merges two vertices
-    "Edit Mesh/Merge to Center": ("mesh.merge", {"type": 'CENTER'}),
+    "Edit Mesh/Merge to Center": "allset.merge_to_center",     # polyMergeVert, its box after T
     "Edit Mesh/Symmetrize": "allset.symmetrize",   # pick the seam edge first
     "Edit Mesh/Average Vertices": "allset.average_vertices",    # polyAverageVertex, Iterations editable
-    "Edit Mesh/Chamfer Vertices": ("v3d", "mesh.bevel", {"affect": 'VERTICES'}),
+    "Edit Mesh/Chamfer Vertices": "allset.chamfer_vertices",     # polyChamfer, its box after T
     "Edit Mesh/Delete Edge/Vertex": "allset.delete_edge_vertex",
     "Edit Mesh/Flip Triangle Edge": "mesh.edge_rotate",
     "Edit Mesh/Spin Edge Backward": ("mesh.edge_rotate", {"use_ccw": True}),
     "Edit Mesh/Spin Edge Forward": ("mesh.edge_rotate", {"use_ccw": False}),
     "Edit Mesh/Duplicate": ("v3d", "allset.duplicate_face", {}),     # polyChipOff, Duplicate on
-    "Edit Mesh/Extract": ("mesh.separate", {"type": 'SELECTED'}),
+    "Edit Mesh/Extract": "allset.extract",      # polyChipOff, Duplicate off
     "Edit Mesh/Poke": "mesh.poke",
     # --- Mesh Tools ---
     "Mesh Tools/Hide Modeling Toolkit": ("allset.editor_toggle", {"editor": 'MODELING_TOOLKIT'}),

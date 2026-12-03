@@ -107,6 +107,7 @@ def test_leaving_edit_mode_closes_the_toggle():
 def test_object_mode_insert_unchanged():
     sc = _edit_cube()
     bpy.ops.object.mode_set(mode='OBJECT')
+    bpy.ops.wm.tool_set_by_id(name="builtin.move", space_type='VIEW_3D')    # Move / Rotate / Scale, like Maya
     ts = sc.tool_settings
     ts.use_transform_data_origin = False
     bpy.ops.allset.pivot_toggle()

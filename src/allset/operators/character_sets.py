@@ -425,8 +425,8 @@ class ALLSET_OT_character_select(bpy.types.Operator):
                 ob.select_set(False)
         wm = context.window_manager
         if self.node:
-            from . import keystate
-            add = any(keystate.is_down(k) for k in ("LEFT_CTRL", "RIGHT_CTRL", "LEFT_SHIFT", "RIGHT_SHIFT"))
+            from ..ui.menu_option_box import modifier_held
+            add = modifier_held()      # Ctrl / Shift+click: add to the picked nodes
             old = [n for n in getattr(wm, PICKED, "").split(",") if n and n != self.name] if add else []
             setattr(wm, PICKED, ",".join(old + [self.name]))
             results.result(self, self.name)

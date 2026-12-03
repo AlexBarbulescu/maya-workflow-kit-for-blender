@@ -59,7 +59,7 @@ def test_isolate_and_invert_keys():
     # allset.isolate = local view without framing (keeps the camera) with the selection's descendants
     assert [g[0] for g in got] == ["allset.isolate"], got
     assert _items("Mesh", "ONE", ctrl=True) == [], "Mesh Ctrl+1 vertex mode removed"
-    assert [g[0] for g in _items("Object Mode", "I", ctrl=True, shift=True)] == ["object.select_all"]
+    assert [g[0] for g in _items("Object Mode", "I", ctrl=True, shift=True)] == ["allset.select_all"]   # #616
     assert [g[0] for g in _items("Mesh", "I", ctrl=True, shift=True)] == ["mesh.select_all"]
 
 

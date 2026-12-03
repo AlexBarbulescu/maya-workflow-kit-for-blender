@@ -24,7 +24,7 @@ them and re-exports their names.
 import bpy
 from bpy.props import BoolProperty, StringProperty
 
-from . import graph_icons, graph_layers
+from . import graph_driven, graph_icons, graph_layers
 from .editor_kinds import GE, DS, UV, enabled, is_graph, is_dope, is_uv  # noqa: F401
 from .editor_menu_bar import _BLENDER, _BAR, draw_menu_bar, draw_menus  # noqa: F401
 from .editor_icon_data import GRAPH_ICONS, DOPE_ICONS, ICONS, NOTICES  # noqa: F401
@@ -96,9 +96,11 @@ def register():
     patch_headers()
     _handle.append(bpy.types.SpaceGraphEditor.draw_handler_add(draw_channels, (), 'CHANNELS', 'POST_PIXEL'))
     graph_layers.register()
+    graph_driven.register()
 
 
 def unregister():
+    graph_driven.unregister()
     graph_layers.unregister()
     while _handle:
         bpy.types.SpaceGraphEditor.draw_handler_remove(_handle.pop(), 'CHANNELS')

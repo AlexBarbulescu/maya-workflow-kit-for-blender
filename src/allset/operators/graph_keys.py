@@ -30,10 +30,16 @@ def in_dope_sheet(context):
     return space is not None and space.type == 'DOPESHEET_EDITOR' and space.mode != 'TIMELINE'
 
 
+def _driven_curves(context):
+    """The driven-key curves the kit draws in this Graph Editor (ui/graph_driven.py): edited like the others."""
+    from ..ui import graph_driven
+    return [fc for fc, _chan in graph_driven.editable(context)]
+
+
 def selected_keys(context):
-    """[(fcurve, [keyframe points])] selected in the Graph Editor (editable curves)."""
+    """[(fcurve, [keyframe points])] selected in the Graph Editor (editable curves, driven-key curves too)."""
     out = []
-    for fc in getattr(context, "editable_fcurves", None) or ():
+    for fc in list(getattr(context, "editable_fcurves", None) or ()) + _driven_curves(context):
         pts = [kp for kp in fc.keyframe_points if kp.select_control_point]
         if pts:
             out.append((fc, pts))
@@ -65,7 +71,7 @@ def apply_side(fc, index, kind, side):
 
 def tangent_selected(context, kind, side="BOTH"):
     n = 0
-    for fc in getattr(context, "editable_fcurves", None) or ():
+    for fc in list(getattr(context, "editable_fcurves", None) or ()) + _driven_curves(context):
         hit = 0
         for i, kp in enumerate(fc.keyframe_points):
             if kp.select_control_point:
@@ -154,11 +160,12 @@ class ALLSET_OT_key_edit(bpy.types.Operator):
                 self.report({'WARNING'}, "Select an animated object")
                 return {'CANCELLED'}
         if act in {"COPY", "CUT"}:
-            bpy.ops.graph.copy()
-            graph_key_menu._clip["from"] = "editor"
+            graph_key_menu.copy_selected(context)       # driven keys to the kit's clipboard too
         if act == "PASTE":
-            bpy.ops.graph.paste()
+            graph_key_menu.paste_editor(context)
         elif act in {"CUT", "DELETE"}:
+            from . import graph_driven_keys
+            graph_driven_keys.delete_selected(context)      # a driven-key curve without keys goes, like Maya
             for fc, _pts in selected_keys(context):
                 # one at a time: removing a point invalidates the references to the later ones
                 while True:
@@ -510,9 +517,12 @@ INFINITY = {"CYCLE": 'REPEAT', "CYCLE_OFFSET": 'REPEAT_OFFSET', "OSCILLATE": 'MI
 
 
 def target_curves(context):
-    """Curves a Maya Curves command works on: the selected visible ones, else every visible one."""
+    """Curves a Maya Curves command works on: the selected visible ones (a driven-key curve with selected keys), else
+    every visible one."""
+    driven = _driven_curves(context)
     curves = list(getattr(context, "selected_editable_fcurves", None) or ())
-    return curves or list(getattr(context, "editable_fcurves", None) or ())
+    curves += [fc for fc in driven if any(kp.select_control_point for kp in fc.keyframe_points)]
+    return curves or list(getattr(context, "editable_fcurves", None) or ()) + driven
 
 
 def set_infinity(fc, side, mode):

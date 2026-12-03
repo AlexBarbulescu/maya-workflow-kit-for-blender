@@ -25,10 +25,22 @@ MANIP_DEFAULTS = {f: (1.0 if "scale" in f else 0.0) for f in MANIP_FIELDS}
 # the labels made above that no other kit text has (translated Channel Box / Attribute Editor rows)
 i18n.mark("Local Rotate X"), i18n.mark("Local Rotate Y"), i18n.mark("Local Rotate Z")
 DEFAULTS.update(MANIP_DEFAULTS)
-# Channel Box rows in Maya's order: world handles, local handles, then the In-View values
-ROWS = (*(f"{t}_{a}" for t in ("translate", "rotate", "scale") for a in "xyz"),
-        *(f"local_{t}_{a}" for t in ("translate", "rotate", "scale") for a in "xyz"),
-        "offset", "keep_faces_together", "divisions", "thickness")
+# polyExtrudeFace / polyExtrudeEdge / polyChipOff values with no handle: Pivot (world space, what Rotate / Scale
+# turn and scale about; the command starts it at the centre of the picked components), Local Direction (world
+# space, what the local X axis follows) and Smoothing Angle (which edges the extrusion makes are hard)
+PIVOT = tuple(f"pivot_{a}" for a in "xyz")
+DIRECTION = tuple(f"local_direction_{a}" for a in "xyz")
+SMOOTHING = "smoothing_angle"
+MORE_LABELS = dict({f: f"Pivot {f[-1].upper()}" for f in PIVOT},
+                   **{f: f"Local Direction {f[-1].upper()}" for f in DIRECTION}, smoothing_angle="Smoothing Angle")
+MORE_DEFAULTS = dict({f: 0.0 for f in PIVOT}, local_direction_x=1.0, local_direction_y=0.0, local_direction_z=0.0,
+                     smoothing_angle=30.0)
+DEFAULTS.update(MORE_DEFAULTS)
+# Channel Box rows in Maya's order: world handles, Pivot, local handles with Local Direction, then the In-View values
+ROWS = (*(f"{t}_{a}" for t in ("translate", "rotate", "scale") for a in "xyz"), *PIVOT,
+        *(f"local_translate_{a}" for a in "xyz"), *DIRECTION,
+        *(f"local_{t}_{a}" for t in ("rotate", "scale") for a in "xyz"),
+        "offset", "keep_faces_together", "divisions", "smoothing_angle", "thickness")
 # Maya world X / Z in Blender world (Y-up -> Z-up: Maya Z = Blender -Y)
 WORLD_X, MAYA_Z = Vector((1.0, 0.0, 0.0)), Vector((0.0, -1.0, 0.0))
 NOTICE = "Edit-mode operations have no history in Blender: only the last one can be changed here."
@@ -46,11 +58,20 @@ class Spec:
                  manip=(), in_view=True, object_check=None, pre_uv=False, hidden=(), with_object=False,
                  view_fields=None, component=None, full_manip=False,
                  choices=None, enabled=None, atomic=False, preview=None, prepare=None, cleanup=None,
-                 object_note=None, frame=None, preserve_ids=False, allow_empty=False):
+                 object_note=None, frame=None, view_labels=None, grey=None, box=True, show_on_create=True,
+                 start=None, preserve_ids=False, allow_empty=False):
+        self.start = start                     # (bm, ob, unit) -> {field: value} every new node starts with (per node,
+        #                                        e.g. its Pivot = the centre of the picked components)
+        self.view_labels = dict(view_labels or {})   # In-View Editor row names where they differ from ``labels``
+        self.grey = grey                       # (params, field) -> True: the In-View row is greyed out (no edit)
+        self.box = box                         # the In-View Editor box shows (else only its manipulator)
+        self.show_on_create = show_on_create   # the box shows right after the command (else after T only)
         self.frame = frame                     # (ob, rec) -> (world centre, unit arrow direction, world length of
         #                                        one arrow unit): where its manipulator sits, when not on its faces
         self.preserve_ids = preserve_ids       # shading/deletion keep the surviving component identities
         self.allow_empty = allow_empty         # deleting the whole mesh is a successful operation
+        self.rings = None                      # (ob, rec) -> (world centre, 3x3 world ring axes, arrow direction):
+        self.ring_fields = ()                  # its manipulator's X / Y / Z rotate rings turn these (XYZ Euler)
         self.view_fields = tuple(view_fields if view_fields is not None else fields)   # In-View Editor rows
         self.component = component             # 'FACE' / 'EDGE' / 'VERTEX': where its manipulator points
         self.full_manip = full_manip           # every Local Translate / Local Scale handle (else only its arrow)
@@ -96,7 +117,7 @@ def add_spec(spec):
     return spec
 
 
-FACE = add_spec(Spec('FACE', NODE, ROWS, dict(LABELS, **MANIP_LABELS), DEFAULTS,
+FACE = add_spec(Spec('FACE', NODE, ROWS, dict(LABELS, **MANIP_LABELS, **MORE_LABELS), DEFAULTS,
                      dict({"thickness": "NONE", "local_translate_z": "NONE", "offset": "NONE", "divisions": "INT",
-                           "keep_faces_together": "BOOL"}, **{k: "NONE" for k in MANIP_FIELDS}),
+                           "keep_faces_together": "BOOL"}, **{k: "NONE" for k in MANIP_FIELDS + tuple(MORE_LABELS)}),
                      "local_translate_z", "extrude_edit", view_fields=FIELDS))

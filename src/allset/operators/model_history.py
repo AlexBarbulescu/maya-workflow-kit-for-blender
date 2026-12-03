@@ -219,7 +219,7 @@ def _build(bm, spec, params, unit, ob, node_id=None):
     if spec is extrude.FACE:
         caps, moved = extrude.extrude(bm, [f for f in bm.faces if f.select], unit=unit,
                                       history_id=node_id, matrix=ob.matrix_world.copy(), **params,
-                                      **extrude.mesh_axes(ob))
+                                      **extrude.mesh_axes(ob, params))
         return caps, moved
     values = {key: params[key] for key in spec.fields+spec.hidden if key in params}
     values['_history_id'] = node_id
@@ -430,8 +430,9 @@ def records(ob):
                              params=dict(node['params']), pre=None, dismissed=True, cap_verts=[], cap_faces=[])
              for node in data.get('baked', ())]
     return baked + [SimpleNamespace(history_id=node['id'], name=node['name'], spec=extrude.SPECS[node['kind']],
-                            params=dict(node['params']), pre=None, dismissed=False,
-                            cap_verts=[], cap_faces=[]) for node in data['nodes']]
+                                    params=dict(extrude.SPECS[node['kind']].defaults, **node['params']),
+                                    pre=None, dismissed=False, cap_verts=[], cap_faces=[])
+                    for node in data['nodes']]
 
 
 def find(ob, name_or_id):
@@ -446,7 +447,7 @@ def find(ob, name_or_id):
         return None
     from . import extrude
     return SimpleNamespace(history_id=node['id'], name=node['name'], spec=extrude.SPECS[node['kind']],
-                           params=dict(node['params']), pre=None, dismissed=False, cap_verts=[], cap_faces=[])
+                           params=dict(extrude.SPECS[node['kind']].defaults, **node['params']), pre=None, dismissed=False, cap_verts=[], cap_faces=[])
 
 
 def activate(ob, name_or_id):
@@ -498,7 +499,7 @@ def _evaluate(ob, data):
             from . import prim_history, prim_shapes
             values = {**prim_shapes.defaults(creation['type']), **creation['attrs']}
             prim_history.fill_bmesh(bm, prim_shapes.build(creation['type'], values),
-                                    creation.get('unit', 1.0), prim_history.uvs_on(values, creation))
+                                    creation.get('unit', 1.0), prim_history.uvs_on(values, creation, creation.get('type')))
         else:
             bm.from_mesh(ob.data[BASE])
         seed_references(bm, creation)
@@ -530,7 +531,7 @@ def input_mesh(ob, node_id):
             from . import prim_history, prim_shapes
             values = {**prim_shapes.defaults(creation['type']), **creation['attrs']}
             prim_history.fill_bmesh(bm, prim_shapes.build(creation['type'], values),
-                                    creation.get('unit', 1), prim_history.uvs_on(values, creation))
+                                    creation.get('unit', 1), prim_history.uvs_on(values, creation, creation.get('type')))
         seed_references(bm, creation)
         for node in data['nodes']:
             _select(bm, node['selection'], node['name'], node['id'])
@@ -719,7 +720,7 @@ def binding_input(ob):
             from . import prim_history, prim_shapes
             values = {**prim_shapes.defaults(creation['type']), **creation['attrs']}
             prim_history.fill_bmesh(bm, prim_shapes.build(creation['type'], values),
-                                    creation.get('unit', 1), prim_history.uvs_on(values, creation))
+                                    creation.get('unit', 1), prim_history.uvs_on(values, creation, creation.get('type')))
         seed_references(bm, creation)
         for node in data['nodes']:
             if node['id'] == info['node_id']:

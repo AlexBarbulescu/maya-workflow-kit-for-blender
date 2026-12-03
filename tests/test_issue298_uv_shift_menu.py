@@ -45,15 +45,15 @@ def test_menu_follows_the_component():
     def pick(**kw):
         return marking.resolve("SHIFT_RMB", _ctx(**kw))
     assert pick(sync=False, uv_mode='VERTEX') == ("pie", marking.idname("SHIFT_UV"))
-    assert pick(sync=False, uv_mode='EDGE') == ("pie", marking.idname("SHIFT_UV"))
-    assert pick(sync=True, select_mode=(True, False, False)) == ("pie", marking.idname("SHIFT_UV"))
-    assert pick(sync=True, select_mode=(False, True, False)) == ("pie", marking.idname("SHIFT_UV"))
+    assert pick(sync=False, uv_mode='EDGE') == ("pie", marking.idname("SHIFT_UV_EDGE"))
+    assert pick(sync=True, select_mode=(True, False, False)) == ("pie", marking.idname("SHIFT_UV_VERTEX"))
+    assert pick(sync=True, select_mode=(False, True, False)) == ("pie", marking.idname("SHIFT_UV_EDGE"))
     assert pick(sync=True, select_mode=(False, False, True)) == ("pie", marking.idname("SHIFT_UV_FACE"))
     assert pick(sync=False, uv_mode='FACE') == ("pie", marking.idname("SHIFT_UV_FACE"))
     assert pick(sync=False, island=True) == ("pie", marking.idname("SHIFT_UV_SHELL"))
     assert pick(sync=True, select_mode=(False, False, True), shell_mask=True) == \
         ("pie", marking.idname("SHIFT_UV_SHELL"))
-    for name in ("SHIFT_UV", "SHIFT_UV_SHELL", "SHIFT_UV_FACE"):
+    for name in ("SHIFT_UV", "SHIFT_UV_SHELL", "SHIFT_UV_FACE", "SHIFT_UV_EDGE", "SHIFT_UV_VERTEX"):
         assert name in mm.MENUS and marking.idname(name)
 
 
@@ -220,3 +220,17 @@ def test_rotate_clockwise_turns_clockwise():
     x, y = corner[uv].uv
     # (1, 1) about the centre (0.5, 0.5), a quarter turn clockwise -> (1, 0)
     assert math.isclose(x, 1.0, abs_tol=1e-4) and math.isclose(y, 0.0, abs_tol=1e-4), (x, y)
+
+
+def test_edge_and_vertex_menus():
+    e = mm.SHIFT_UV_EDGE
+    assert _ring(e) == {"N": "Move and Sew Edges", "NE": "Straighten Shell", "E": "Optimize", "SE": "Sew",
+                        "S": "Stitch Together", "SW": "Cut", "W": "Unfold", "NW": "Orient Shell to Edges"}
+    assert _list(e) == ["Tools", "Pinning"]
+    entries = {p: a for p, _l, a in mm.label_walk(e, "SHIFT_UV_EDGE")}
+    assert entries["SHIFT_UV_EDGE/Move and Sew Edges"] == ("item", "UV Editor/Cut/Sew/Move and Sew")
+    assert entries["SHIFT_UV_EDGE/Orient Shell to Edges"] == ("item", "UV Editor/Modify/Orient Shells to Edges")
+    assert entries["SHIFT_UV_EDGE/Stitch Together"] == ("item", "UV Editor/Cut/Sew/Stitch Together")
+    v = mm.SHIFT_UV_VERTEX
+    assert _ring(v) == {"E": "Optimize", "SE": "Create UV Shell", "SW": "Layout", "W": "Unfold", "NW": "Normalize"}
+    assert _list(v) == ["Tools", "Pinning"]

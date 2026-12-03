@@ -16,6 +16,16 @@ from .maya_patches_base import ADDED, PICK_WALK_KEYS, SLIDER_TOOL_KEYMAPS, UV_KM
 # goes first in those; it passes through when no channel is selected.
 
 
+# key types the Hypergraph forwards to the 3D View's object keymaps (ui/hypergraph.py ``hg_key``): letters, digits,
+# function keys, editing keys; Space opens the hotbox there
+HG_KEY_TYPES = (*"ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+                "ZERO", "ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN", "EIGHT", "NINE",
+                *(f"F{i}" for i in range(1, 13)), "DEL", "BACK_SPACE", "INSERT", "HOME", "END", "PAGE_UP",
+                "PAGE_DOWN", "LEFT_ARROW", "RIGHT_ARROW", "UP_ARROW", "DOWN_ARROW", "MINUS", "EQUAL", "PLUS",
+                "COMMA", "PERIOD", "SLASH", "BACK_SLASH", "SEMI_COLON", "QUOTE", "ACCENT_GRAVE", "LEFT_BRACKET",
+                "RIGHT_BRACKET", "TAB", "NUMPAD_ASTERIX", "SPACE")
+
+
 def patch_cb_slider(kd):
     for km in SLIDER_TOOL_KEYMAPS:
         _add(kd, km, "allset.cb_virtual_slider", make_event("MIDDLEMOUSE"), first=True,
@@ -51,6 +61,11 @@ def patch_cb_slider(kd):
     # Hypergraph: Hierarchy window (ui/hypergraph.py): a kit-drawn graph in a marked Properties region. The items
     # sit first in the region's earliest keymap and poll False outside a Hypergraph region.
     hg = ("View2D Buttons List", "Property Editor", "Screen", "Window", "Frames")
+    # hotkeys over the graph run the 3D View's object keymap item (#607); added before the graph's own items, which
+    # go first in front of them (F / A frame the graph)
+    for key in HG_KEY_TYPES:
+        _add(kd, "View2D Buttons List", "allset.hg_key", make_event(key, any=True, repeat=True), first=True,
+             shadows=hg)
     for button, idname in (("LEFTMOUSE", "allset.hg_click"), ("MIDDLEMOUSE", "allset.hg_mmb"),
                            ("RIGHTMOUSE", "allset.hg_rmb")):
         _add(kd, "View2D Buttons List", idname, make_event(button, "PRESS", any=True), first=True, shadows=hg)

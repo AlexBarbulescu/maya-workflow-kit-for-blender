@@ -145,15 +145,22 @@ class ALLSET_OT_nav_chord(bpy.types.Operator):
 
 def emulated_alt_drag(context):
     """True when a middle press is really Alt+LMB turned into a middle drag by Blender's Emulate 3 Button Mouse
-    (with Alt as its modifier): the converted press carries no Alt, but the Alt key is still held. None-safe: an
-    OS that can't tell whether Alt is held gives False, so a real middle drag is never taken."""
+    (with Alt as its modifier): the converted press carries no Alt, but the Alt key is still held. Asked of the OS
+    where it can tell; elsewhere (macOS, Linux) of the window's key state, which the converted press leaves holding
+    Alt, so a real middle drag is never taken."""
     inputs = context.preferences.inputs
     if not getattr(inputs, "use_mouse_emulate_3_button", False):
         return False
     if getattr(inputs, "mouse_emulate_3_button_modifier", 'ALT') != 'ALT':
         return False
     from . import keystate
-    return bool(keystate.is_down('LEFT_ALT') or keystate.is_down('RIGHT_ALT'))
+    states = (keystate.is_down('LEFT_ALT'), keystate.is_down('RIGHT_ALT'))
+    if any(states):
+        return True
+    if None not in states:
+        return False
+    from ..ui import option_click
+    return bool(option_click.latest_modifiers().get("alt"))
 
 
 class ALLSET_OT_emulated_tumble(bpy.types.Operator):

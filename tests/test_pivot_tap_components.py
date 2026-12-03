@@ -119,7 +119,7 @@ def test_component_frames_under_rotated_nonuniform_scale():
                    for i in range(3) for j in range(3))
     point, axes = pick.component_frame(ob, bm, 'EDGE', 0)
     direction = (ob.matrix_world.to_3x3() @ (bm.edges[0].verts[1].co-bm.edges[0].verts[0].co)).normalized()
-    assert abs(axes.col[0].dot(direction)) > .99999
+    assert abs(axes.col[1].dot(direction)) > .99999     # Maya: X = the normal, Y = along the edge
 
 
 def test_object_pick_moves_only_pivot_keeps_channels_geometry_and_children():

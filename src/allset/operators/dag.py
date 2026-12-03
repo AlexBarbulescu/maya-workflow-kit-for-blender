@@ -461,6 +461,22 @@ class ALLSET_OT_delete(bpy.types.Operator):
         return {'FINISHED'}
 
 
+class ALLSET_OT_delete_joints(bpy.types.Operator):
+    """Delete the picked joints and the joints below them (Maya Edit > Delete with joints selected)"""
+    bl_idname = "allset.delete_joints"
+    bl_label = "Delete"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    @classmethod
+    def poll(cls, context):
+        ob = context.view_layer.objects.active if context.view_layer else None
+        return ob is not None and ob.type == 'ARMATURE' and context.mode in {'POSE', 'EDIT_ARMATURE'}
+
+    def execute(self, context):
+        from ..ui import outliner_tree_edit
+        return {'FINISHED'} if outliner_tree_edit.delete_selected(context) else {'CANCELLED'}
+
+
 class ALLSET_OT_isolate(bpy.types.Operator):
     """Isolate Select: show only the selected objects and everything below them, or only the faces of the selected
     components (Maya Ctrl+1); again = back"""
@@ -506,7 +522,7 @@ class ALLSET_OT_outliner_delete(bpy.types.Operator):
         return {'FINISHED'}
 
 
-classes = (ALLSET_OT_delete, ALLSET_OT_outliner_delete, ALLSET_OT_isolate)
+classes = (ALLSET_OT_delete, ALLSET_OT_delete_joints, ALLSET_OT_outliner_delete, ALLSET_OT_isolate)
 
 
 def _handlers():

@@ -71,7 +71,7 @@ def default_box():
     with v3d_ctx():
         r = rec()
         a = iv().anchor(bpy.context, cube(), r)
-        return iv().layout(region, a, scale(), r.spec.view_fields, iv().GAP)["box"]
+        return iv().layout(region, a, scale(), iv().rows(r), iv().GAP, iv().box_width(r))["box"]
 
 
 def same_box(a, b, dx=0.0, dy=0.0):
@@ -184,7 +184,7 @@ def s_plain_mmb():
     r = rec()
     t = r.params["thickness"] if r else None
     check(f"a plain middle drag in an empty part of the view changes the selected row at full speed, also with a slow "
-          f"speed saved: Thickness 0 -> 0.5 ({t})", t is not None and abs(t - 0.5) < 0.02)
+          f"speed saved: Thickness 0 -> 5.0, 0.1 per px ({t})", t is not None and abs(t - 5.0) < 0.2)
     C["t"] = t
     C["view"] = tuple(view3d()[0].spaces.active.region_3d.view_location)
     mmb_drag(*C["empty"], round(50 * scale()), alt=True)
@@ -207,7 +207,7 @@ def s_row_mmb():
     hot = iv()._state["hot"]
     check(f"a middle drag over the Offset row changes Offset and selects that row ({C['offset0']} -> "
           f"{r and r.params['offset']}, selected {r and r.spec.view_fields[hot]})",
-          r is not None and abs(r.params["offset"] - C["offset0"] - 0.3) < 0.02 and r.spec.view_fields[hot] == "offset"
+          r is not None and abs(r.params["offset"] - C["offset0"] - 3.0) < 0.2 and r.spec.view_fields[hot] == "offset"
           and abs(r.params["thickness"] - C["t"]) < 1e-6)
     cls = iv().ALLSET_OT_inview_type
     C["typed"], C["type_invoke"] = [], cls.__dict__["invoke"]
@@ -296,9 +296,9 @@ def s_pie():
 def s_slow_drag():
     r = rec()
     t = r.params["thickness"] if r else None
-    want = 0.5 * (0.02 + 0.98 * C["sens"])
-    check(f"the next middle drag is that much slower: Thickness +{t - C['t']:.3f} (+{want:.3f}, full speed +0.5)",
-          t is not None and abs((t - C["t"]) - want) < 0.02)
+    want = 5.0 * (0.02 + 0.98 * C["sens"])
+    check(f"the next middle drag is that much slower: Thickness +{t - C['t']:.3f} (+{want:.3f}, full speed +5)",
+          t is not None and abs((t - C["t"]) - want) < 0.2)
     options(False)
     count_pie_draws()
     C["t"] = t
@@ -312,7 +312,7 @@ def s_off_again():
     t = r.params["thickness"] if r else None
     lay, _region = box()
     check(f"options off again: full speed (Thickness +{t - C['t']:.3f}), no pie ({C['fans']}), the box back at its "
-          f"place", t is not None and abs((t - C["t"]) - 0.5) < 0.02 and C["fans"] == 0 and C["rects"] > 0
+          f"place", t is not None and abs((t - C["t"]) - 5.0) < 0.2 and C["fans"] == 0 and C["rects"] > 0
           and same_box(lay and lay["box"], default_box()))
     p = mod(".preferences").get()
     C["kept"] = (p.hud_drag_sensitivity, p.in_view_offset_x, p.in_view_offset_y)

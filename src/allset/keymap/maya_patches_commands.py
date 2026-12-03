@@ -119,7 +119,7 @@ def patch_attribute_editor(kd):
     kd.remove("Object Mode", "object.select_all", type="A", ctrl=True)
     kd.remove("Object Mode", "object.select_all", type="A", ctrl=True, shift=True)
     _add(kd, "Object Mode", "allset.ae_toggle", make_event("A", ctrl=True))
-    _add(kd, "Object Mode", "object.select_all", make_event("A", ctrl=True, shift=True),
+    _add(kd, "Object Mode", "allset.select_all", make_event("A", ctrl=True, shift=True),
          {"action": 'SELECT'})
     _add(kd, "Object Mode", "allset.select_none", make_event("D", alt=True))
     # Ctrl+a is a global Maya hotkey (no editor context binds Ctrl+a): in every component /
@@ -221,11 +221,16 @@ def patch_undo_visibility(kd):
         kd.remove("Outliner", "outliner.delete", type=key)
         # with the hierarchy; the kit tree's own Delete item comes first (patch_outliner_tree)
         _add(kd, "Outliner", "allset.outliner_delete", make_event(key), shadows=("Outliner",))
+        # picked joints (Pose Mode, skeleton Edit Mode): Maya deletes them with the joints below them; the Pose keymap
+        # has no Delete and the Armature one opens Blender's delete menu
+        kd.remove("Armature", "wm.call_menu", type=key, optional=key == "BACK_SPACE")
+        for km in ("Pose", "Armature"):
+            _add(kd, km, "allset.delete_joints", make_event(key))
     # Maya Outliner Ctrl+D = Edit > Duplicate (groups with their children); IC Ctrl+D there adds drivers
     kd.remove("Outliner", "outliner.drivers_add_selected", type="D", ctrl=True)
     _add(kd, "Outliner", "allset.duplicate", make_event("D", ctrl=True), shadows=("Outliner",))
 
-    _add(kd, "Object Mode", "object.select_all", make_event("I", ctrl=True, shift=True),
+    _add(kd, "Object Mode", "allset.select_all", make_event("I", ctrl=True, shift=True),
          {"action": 'INVERT'})
     _add(kd, "Mesh", "mesh.select_all", make_event("I", ctrl=True, shift=True), {"action": 'INVERT'})
 

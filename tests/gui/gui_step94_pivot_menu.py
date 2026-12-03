@@ -33,6 +33,7 @@ def s_scene():
     area, region = view3d()
     with bpy.context.temp_override(window=win(), area=area, region=region):
         bpy.ops.allset.create(kind='CUBE')
+        bpy.ops.wm.tool_set_by_id(name="builtin.move")       # D edits the pivot with Move / Rotate / Scale
     import_module(MODULE + ".operators.freeze").shift_pivot(cube(), Vector((1.0, 0.0, 0.0)))   # custom pivot
     for o in bpy.context.scene.objects:
         o.select_set(o.name == "pCube1")

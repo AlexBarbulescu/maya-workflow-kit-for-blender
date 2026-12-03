@@ -17,6 +17,12 @@ The node's values:
   open-border edge is joined to its mirror image by a face (also when they touch). Do not merge borders = the copy
   stays loose at the seam.
 - Flip UVs: the copy's UVs are mirrored in U or V about the middle of the copy's UV box (Local) or about 0 (World).
+- Mirror Plane Rotate X / Y / Z (Channel Box rows and the manipulator's rotate rings, not In-View rows) tilt the
+  mirror plane about its centre, like Maya's: the copy is placed by the doubled XYZ rotation after the flip along the
+  axis, and the cut keeps the side of the turned plane (for axis X the X value turns it about Z, the other way for
+  Direction +). Only a turn about an axis lying in the plane gives a plain reflection, as in Maya.
+- Automatic merge threshold: worked out once when the node is made and then kept as its Merge Threshold value (the
+  In-View Editor shows the number), like Maya.
 """
 
 import math
@@ -24,7 +30,7 @@ import math
 import bmesh
 import bpy
 from bpy.props import BoolProperty, FloatProperty, IntProperty
-from mathutils import Matrix, Vector
+from mathutils import Euler, Matrix, Vector
 
 from .. import undo_steps
 from . import extrude
@@ -33,14 +39,19 @@ NODE = "polyMirror"
 FIELDS = ("cut_mesh", "mirror_axis", "offset", "axis", "axis_direction", "merge_mode", "merge_threshold",
           "smoothing_angle", "flip_uvs")
 HIDDEN = ("threshold_type",)
+ROTATE = ("plane_rotate_x", "plane_rotate_y", "plane_rotate_z")
 LABELS = {"cut_mesh": "Cut Geometry", "mirror_axis": "Axis Position", "offset": "Offset", "axis": "Axis",
           "axis_direction": "Direction", "merge_mode": "Border", "merge_threshold": "Merge Threshold",
-          "smoothing_angle": "Smoothing Angle", "flip_uvs": "Flip UVs"}
+          "smoothing_angle": "Smoothing Angle", "flip_uvs": "Flip UVs",
+          "plane_rotate_x": "Mirror Plane Rotate X", "plane_rotate_y": "Mirror Plane Rotate Y",
+          "plane_rotate_z": "Mirror Plane Rotate Z"}
 DEFAULTS = {"cut_mesh": True, "mirror_axis": 2, "offset": 0.0, "axis": 0, "axis_direction": 1, "merge_mode": 1,
-            "merge_threshold": 0.001, "smoothing_angle": 30.0, "flip_uvs": 0, "threshold_type": 0}
+            "merge_threshold": 0.001, "smoothing_angle": 30.0, "flip_uvs": 0, "threshold_type": 0,
+            "plane_rotate_x": 0.0, "plane_rotate_y": 0.0, "plane_rotate_z": 0.0}
 KINDS = {"cut_mesh": "BOOL", "mirror_axis": "ENUM", "offset": "NONE", "axis": "ENUM", "axis_direction": "ENUM",
          "merge_mode": "ENUM", "merge_threshold": "NONE", "smoothing_angle": "ROTATION", "flip_uvs": "ENUM",
-         "threshold_type": "ENUM"}
+         "threshold_type": "ENUM", "plane_rotate_x": "ROTATION", "plane_rotate_y": "ROTATION",
+         "plane_rotate_z": "ROTATION"}
 MERGE, BRIDGE, NO_MERGE = 1, 2, 3
 CHOICES = {"mirror_axis": (("Bounding Box", "Object", "World"), (0, 1, 2)),
            "axis": (("X", "Y", "Z"), (0, 1, 2)),
@@ -55,7 +66,10 @@ POSITIONS = ('BOUNDING_BOX', 'OBJECT', 'WORLD')
 # --- geometry (bmesh in world space) ----------------------------------------------------------------
 
 def plane(points, pivot, axis, position, offset, direction):
-    """(point, direction the copy goes to) of the mirror plane in world space; ``offset`` in Blender units."""
+    """(centre, direction the copy goes to) of the mirror plane in world space; ``offset`` in Blender units. The
+    centre is Maya's mirror plane centre (the manipulator's place, what Mirror Plane Rotate turns about): the world
+    origin, the pivot, or the middle of the bounding box moved to its side the copy goes to; then Offset along the
+    axis."""
     n = Vector((0.0, 0.0, 0.0))
     n[axis] = 1.0
     d = n if direction == 0 else -n
@@ -64,8 +78,13 @@ def plane(points, pivot, axis, position, offset, direction):
     elif position == 1:
         p = pivot + n * offset
     else:                       # the side of the bounding box the copy goes to
+        points = list(points)
+        if points:
+            p = Vector([(min(c[i] for c in points) + max(c[i] for c in points)) * 0.5 for i in range(3)])
+        else:
+            p = Vector((0.0, 0.0, 0.0))
         far = max((c.dot(d) for c in points), default=0.0)
-        p = n * (far * d.dot(n)) + n * offset
+        p[axis] = far * d.dot(n) + offset
     return p, d
 
 
@@ -75,6 +94,39 @@ def _reflect(p, d):
         for j in range(3):
             m[i][j] -= 2.0 * d[i] * d[j]
     return Matrix.Translation(p) @ m @ Matrix.Translation(-p)
+
+
+def rotation(params):
+    """Mirror Plane Rotate X / Y / Z (degrees) of ``params``."""
+    return tuple(float(params.get(f, 0.0)) for f in ROTATE)
+
+
+def plane_axes(params):
+    """3x3 turn of the mirror plane (XYZ Euler of Mirror Plane Rotate): its columns are the manipulator's rotate-ring
+    axes."""
+    return Euler([math.radians(a) for a in rotation(params)], 'XYZ').to_matrix()
+
+
+def kept_normal(axis, direction, rot):
+    """Unit normal of the cut plane toward the side that is kept (``rot`` = Mirror Plane Rotate in degrees)."""
+    e = Vector((0.0, 0.0, 0.0))
+    e[axis] = 1.0
+    rx, ry, rz = (math.radians(a) for a in rot)
+    if axis == 0:       # axis X: the X value turns the plane about Z (the other way for Direction +), like Maya
+        m = (Matrix.Rotation(rz, 3, 'Z') @ Matrix.Rotation(ry, 3, 'Y')
+             @ Matrix.Rotation(-rx if direction == 1 else rx, 3, 'Z'))
+    else:
+        m = Euler((rx, ry, rz), 'XYZ').to_matrix()
+    n = m @ e
+    return n if direction == 1 else -n
+
+
+def copy_matrix(p, axis, rot):
+    """Where the copy goes: flipped along ``axis``, then turned by twice Mirror Plane Rotate (XYZ), about ``p``."""
+    flip = Matrix.Identity(3)
+    flip[axis][axis] = -1.0
+    turn = Euler([math.radians(2.0 * a) for a in rot], 'XYZ').to_matrix()
+    return Matrix.Translation(p) @ (turn @ flip).to_4x4() @ Matrix.Translation(-p)
 
 
 def auto_threshold(border):
@@ -112,11 +164,17 @@ def _face_angle(e):
     return a.normal.angle(b.normal, 0.0)
 
 
-def mirror(bm, p, d, params, unit):
-    """Mirror ``bm`` (world space) across the plane (p, d) with the node's values. Returns the copy's vertices."""
+def cut(bm, p, d, unit):
+    """Cut away the part of ``bm`` on the side ``d`` points to from the plane through ``p``."""
+    geom = bm.verts[:] + bm.edges[:] + bm.faces[:]
+    bmesh.ops.bisect_plane(bm, geom=geom, plane_co=p, plane_no=d, clear_outer=True, dist=1e-6 * unit)
+
+
+def mirror(bm, p, d, params, unit, place=None):
+    """Mirror ``bm`` (world space) across the plane (p, d) with the node's values; ``place`` = the 4x4 that puts the
+    copy (default: the reflection across the plane). Returns the copy's vertices."""
     if params["cut_mesh"]:
-        geom = bm.verts[:] + bm.edges[:] + bm.faces[:]
-        bmesh.ops.bisect_plane(bm, geom=geom, plane_co=p, plane_no=d, clear_outer=True, dist=1e-6 * unit)
+        cut(bm, p, d, unit)
     if not bm.faces:
         return []
     border_edges = [e for e in bm.edges if e.is_boundary]
@@ -125,19 +183,21 @@ def mirror(bm, p, d, params, unit):
     vmap = dup["vert_map"]
     copy_verts = [g for g in dup["geom"] if isinstance(g, bmesh.types.BMVert)]
     copy_faces = [g for g in dup["geom"] if isinstance(g, bmesh.types.BMFace)]
-    bmesh.ops.transform(bm, matrix=_reflect(p, d), verts=copy_verts)
+    bmesh.ops.transform(bm, matrix=place if place is not None else _reflect(p, d), verts=copy_verts)
     bmesh.ops.reverse_faces(bm, faces=copy_faces)
     flip_uvs(bm, copy_faces, int(params["flip_uvs"]))
     mode = int(params["merge_mode"])
-    n = d.normalized()
     if mode == MERGE:
         limit = (params["merge_threshold"] * unit if int(params.get("threshold_type", 0)) == 1
                  else auto_threshold(border))
         targets = {}
         for v in border:
-            gap = 2.0 * abs((v.co - p).dot(n))
+            # a border vertex closer to its copy than the threshold: both meet half way (on the plane when the
+            # copy is a plain reflection)
+            other = vmap[v].co
+            gap = (v.co - other).length
             if gap < limit or gap < 1e-7 * unit:
-                v.co = v.co - n * (v.co - p).dot(n)
+                v.co = (v.co + other) * 0.5
                 targets[vmap[v]] = v
         if targets:
             bmesh.ops.weld_verts(bm, targetmap=targets)
@@ -180,48 +240,90 @@ def build(bm, params, unit, ob=None):
     mirrors across the object's own axis plane through its pivot (like Maya), the others across a world plane."""
     mw = ob.matrix_world.copy() if ob is not None and int(params["mirror_axis"]) != 1 else Matrix.Identity(4)
     bmesh.ops.transform(bm, matrix=mw, verts=bm.verts[:])
-    pivot = mw.translation.copy()
-    p, d = plane([v.co for v in bm.verts], pivot, int(params["axis"]), int(params["mirror_axis"]),
-                 params["offset"] * unit, int(params["axis_direction"]))
+    p, d, place = _plane(bm, params, unit, mw)
     for el in (*bm.verts, *bm.edges, *bm.faces):
         el.select = False
-    made = mirror(bm, p, d, params, unit)
+    made = mirror(bm, p, d, params, unit, place)
     bmesh.ops.transform(bm, matrix=mw.inverted_safe(), verts=bm.verts[:])
     bm.normal_update()
     return made
 
 
+def _plane(bm, params, unit, mw):
+    """(centre, the side the cut takes away, the 4x4 placing the copy) for ``bm`` in the space ``build`` works in."""
+    axis, direction = int(params["axis"]), int(params["axis_direction"])
+    p, d = plane([v.co for v in bm.verts], mw.translation.copy(), axis, int(params["mirror_axis"]),
+                 params["offset"] * unit, direction)
+    rot = rotation(params)
+    if not any(rot):
+        return p, d, None
+    return p, -kept_normal(axis, direction, rot), copy_matrix(p, axis, rot)
+
+
+def auto_value(ob, params, unit):
+    """The Automatic merge threshold (Maya units) for Mirror on ``ob`` with ``params``: the diagonal of the bounding
+    box of the open-border vertices left after the cut / sqrt 2."""
+    mw = ob.matrix_world.copy() if int(params["mirror_axis"]) != 1 else Matrix.Identity(4)
+    bm = bmesh.new()
+    try:
+        bm.from_mesh(ob.data)
+        bmesh.ops.transform(bm, matrix=mw, verts=bm.verts[:])
+        p, d, _place = _plane(bm, params, unit, mw)
+        if params["cut_mesh"]:
+            cut(bm, p, d, unit)
+        border = list({v for e in bm.edges if e.is_boundary for v in e.verts})
+        return auto_threshold(border) / unit
+    finally:
+        bm.free()
+
+
+def _parent_axes(ob, params):
+    """3x3 world unit axes Mirror Plane Rotate turns in: the scene's, or the object's own (Axis Position Object)."""
+    if int(params["mirror_axis"]) != 1:
+        return Matrix.Identity(3)
+    m = ob.matrix_world.to_3x3()
+    return Matrix([m.col[i].normalized() for i in range(3)]).transposed()
+
+
 def manip_frame(ob, rec):
-    """The polyMirror manipulator: on the mirror plane at the object's middle, its arrow along the axis (+) drags
-    Offset (one arrow unit = one scene unit)."""
+    """The polyMirror manipulator: at the mirror plane centre, its arrow along the axis (+, turned with the plane like
+    Maya's) drags Offset (one arrow unit = one scene unit)."""
+    centre, _axes, n = ring_frame(ob, rec)
+    return centre, n, 1.0
+
+
+def ring_frame(ob, rec):
+    """(world centre, 3x3 world axes of the rotate rings (columns X / Y / Z, Mirror Plane Rotate's turned axes),
+    world arrow direction) of the polyMirror manipulator."""
     from . import units
     params = rec.params
     unit = units.maya_unit(bpy.context.scene)
     mw = ob.matrix_world
     pre = rec.pre
     points = ()
+    axis = int(params["axis"])
     if int(params["mirror_axis"]) == 0:         # the bounding box of the mesh before the mirror
         points = ([mw @ v.co for v in pre.verts] if pre is not None and pre.is_valid
                   else [mw @ Vector(c) for c in ob.bound_box])
     n = Vector((0.0, 0.0, 0.0))
-    n[int(params["axis"])] = 1.0
+    n[axis] = 1.0
+    parent = _parent_axes(ob, params)
     if int(params["mirror_axis"]) == 1:         # the object's own axis plane
         p = mw @ (n * (params["offset"] * unit))
-        n = (mw.to_3x3() @ n).normalized()
     else:
-        p, _d = plane(points, mw.translation, int(params["axis"]), int(params["mirror_axis"]),
+        p, _d = plane(points, mw.translation, axis, int(params["mirror_axis"]),
                       params["offset"] * unit, int(params["axis_direction"]))
-    corners = [mw @ Vector(c) for c in ob.bound_box]
-    centre = sum(corners, Vector()) / len(corners)
-    centre -= n * (centre - p).dot(n)
-    return centre, n, 1.0
+    axes = parent @ plane_axes(params)
+    return p, axes, axes.col[axis].normalized()
 
 
 MIRROR = extrude.add_spec(extrude.Spec(
-    'MIRROR', NODE, FIELDS, LABELS, DEFAULTS, KINDS, "offset", "mirror_edit", build, hidden=HIDDEN, manip=HIDDEN,
-    with_object=True, choices=CHOICES, frame=manip_frame,
+    'MIRROR', NODE, FIELDS + ROTATE, LABELS, DEFAULTS, KINDS, "offset", "mirror_edit", build, hidden=HIDDEN,
+    manip=HIDDEN, view_fields=FIELDS, with_object=True, choices=CHOICES, frame=manip_frame,
     enabled=lambda params, name: name != "merge_threshold" or int(params.get("merge_mode", MERGE)) == MERGE,
     atomic=True))
+# the manipulator's rotate rings: (ob, rec) -> (centre, ring axes, arrow), and the values rings X / Y / Z turn
+MIRROR.rings, MIRROR.ring_fields = ring_frame, ROTATE
 
 
 class _MirrorProps:
@@ -236,6 +338,9 @@ class _MirrorProps:
     smoothing_angle: FloatProperty(name="Smoothing Angle", default=30.0, min=0.0, max=180.0, options={'SKIP_SAVE'})
     flip_uvs: IntProperty(name="Flip UVs", default=0, min=0, max=4, options={'SKIP_SAVE'})
     threshold_type: IntProperty(name="Merge Threshold Type", default=0, min=0, max=1, options={'SKIP_SAVE'})
+    plane_rotate_x: FloatProperty(name="Mirror Plane Rotate X", default=0.0, precision=4, options={'SKIP_SAVE'})
+    plane_rotate_y: FloatProperty(name="Mirror Plane Rotate Y", default=0.0, precision=4, options={'SKIP_SAVE'})
+    plane_rotate_z: FloatProperty(name="Mirror Plane Rotate Z", default=0.0, precision=4, options={'SKIP_SAVE'})
 
 
 @undo_steps.no_redo_panel      # no Adjust Last Operation (Maya has none)
@@ -257,7 +362,11 @@ def record(context, objects, params):
         seen.add(ob.data)
         if ob.data.users > 1:
             ob.data = ob.data.copy()
-        if extrude.record_object(context, ob, MIRROR, params, unit) is not None:
+        values = dict(params)
+        if int(values.get("threshold_type", 0)) == 0 and int(values.get("merge_mode", MERGE)) == MERGE:
+            # Automatic: worked out once and kept as the node's Merge Threshold, like Maya
+            values.update(threshold_type=1, merge_threshold=round(auto_value(ob, values, unit), 4))
+        if extrude.record_object(context, ob, MIRROR, values, unit) is not None:
             done += 1
     return done
 

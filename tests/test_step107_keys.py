@@ -54,7 +54,8 @@ def test_ctrl_i_no_longer_inverts_in_3d_modes():
     for km in ("Object Mode", "Mesh", "Pose"):
         assert not [k for k in _items(km, 'I', ctrl=True) if k.idname.endswith("select_all")], km
     # Maya's Select > Invert stays on Ctrl+Shift+I
-    _one("Object Mode", 'I', "object.select_all", {"action": 'INVERT'}, ctrl=True, shift=True)
+    # (the kit's Select All leaves skeletons with a hidden root joint out, #616)
+    _one("Object Mode", 'I', "allset.select_all", {"action": 'INVERT'}, ctrl=True, shift=True)
     # editors keep theirs (Outliner, Graph Editor)
     _one("Outliner", 'I', "outliner.select_all", {"action": 'INVERT'}, ctrl=True)
 

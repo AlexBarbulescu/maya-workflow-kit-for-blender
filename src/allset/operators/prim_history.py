@@ -119,9 +119,13 @@ def shown_attrs(owner):
     return to_scene(attrs(owner))
 
 
-def uvs_on(values, extra):
+# nodes whose Create UVs leaves the shape's UVs as they are (Soccer Ball: Maya always gives it its UVs)
+UVS_KEPT = {"polyPrimitiveMisc"}
+
+
+def uvs_on(values, extra, node_type=None):
     """Whether the shape gets UVs: the node's own Create UVs (polyCylinder), else the stored create option."""
-    if "createUVs" in values:
+    if "createUVs" in values and node_type not in UVS_KEPT:
         return values["createUVs"] != 0
     return extra.get("createUVs", 1) != 0
 
@@ -368,6 +372,13 @@ def rebuild(context, ob, changes):
     for name, v in changes.items():
         if name in values:
             values[name] = prim_shapes.clamp(ntype, name, v)
+    if ntype == "polyPrimitiveMisc":      # Soccer Ball: like Maya, Radius and Side Length change together
+        from .prim_shapes_more import SOCCER_SIDE
+        if "radius" in changes:
+            values["sideLength"] = values["radius"] * SOCCER_SIDE
+        elif "sideLength" in changes:
+            values["radius"] = prim_shapes.clamp(ntype, "radius", values["sideLength"] / SOCCER_SIDE)
+            values["sideLength"] = values["radius"] * SOCCER_SIDE
     from . import model_history
     data = model_history.read(ob)
     if data is not None and data.get('creation') is not None:
@@ -385,7 +396,7 @@ def rebuild(context, ob, changes):
     shape = prim_shapes.build(ntype, values)
     extra = {key: node[key] for key in ("createUVs",) if key in node}
     if ntype in prim_shapes.POLY:
-        _write_mesh(owner, shape, k, uvs_on(values, extra))
+        _write_mesh(owner, shape, k, uvs_on(values, extra, ntype))
     elif ntype in GROUPS:
         for part, patch in zip(_parts(owner), shape):
             _swap_curve(context, part, patch, k)
@@ -414,7 +425,7 @@ def create_object(context, kind, values=None, maya_naming=True, create_uvs=True)
     shape = prim_shapes.build(node_type, vals)
     coll = context.collection
     extra = {} if create_uvs else {"createUVs": 0}
-    create_uvs = uvs_on(vals, extra)
+    create_uvs = uvs_on(vals, extra, node_type)
     if node_type in prim_shapes.POLY:
         import bmesh
         me = bpy.data.meshes.new(base + "Shape")

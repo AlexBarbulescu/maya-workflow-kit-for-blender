@@ -8,6 +8,7 @@ import bpy
 from bpy.props import BoolProperty, FloatProperty, IntProperty, StringProperty
 from mathutils import Vector
 
+from .. import i18n
 from . import bridge_curve, extrude, units
 
 
@@ -299,20 +300,167 @@ def bridge(bm, params, unit, ob=None):
 
 
 def subdivide(bm, params, unit):
+    """polySubdEdge: every selected edge cut into Divisions + 1 even pieces; Size > 0 cuts it into pieces of at
+    least that length instead (whole pieces, at most Divisions + 1), like Maya."""
     edges = [edge for edge in bm.edges if edge.select]
     if not edges:
         return []
+    divisions = max(0, int(params['divisions']))
+    size = float(params.get('size', 0.0)) * unit
     old_vertices = set(bm.verts)
-    result = bmesh.ops.subdivide_edges(bm, edges=edges, cuts=int(params['divisions']),
-                                      smooth=float(params['smoothness']), use_grid_fill=True)
-    # Native subdivision can leave selected edges referencing unselected new vertices.
-    # Normalize the affected selection before recording it, as Blender's undo reader does.
-    for element in result['geom']:
-        if isinstance(element, (bmesh.types.BMEdge, bmesh.types.BMFace)) and element.select:
-            element.select_set(True)
+    for edge in edges:
+        pieces = divisions + 1
+        if size > 0.0:
+            pieces = max(1, min(pieces, int(edge.calc_length() / size + 1e-9)))
+        a, b = edge.verts
+        pa, pb = a.co.copy(), b.co.copy()
+        cur, start = edge, a
+        for k in range(1, pieces):
+            target = pa.lerp(pb, k / pieces)
+            span = (pb - start.co).length
+            _new_edge, vert = bmesh.utils.edge_split(cur, start, (target - start.co).length / span if span else 0.5)
+            vert.co = target
+            cur, start = bm.edges.get((vert, b)), vert
+            if cur is None:
+                break
     bm.select_flush_mode()
     bm.normal_update()
-    return [vertex for vertex in bm.verts if vertex not in old_vertices]
+    return [vertex for vertex in bm.verts if vertex not in old_vertices] or list({v for e in edges for v in e.verts})
+
+
+def _perimeter_centre(face):
+    """The middle of a face for Add Divisions: the centre of its outline (edge middles weighted by length)."""
+    total, acc = 0.0, None
+    for lp in face.loops:
+        a, b = lp.vert.co, lp.link_loop_next.vert.co
+        w = (b - a).length
+        mid = (a + b) * (0.5 * w)
+        acc = mid if acc is None else acc + mid
+        total += w
+    return acc / total if total > 1e-12 else face.calc_center_median()
+
+
+def _fan(bm, face):
+    """A fan of triangles from the face's middle (Maya's Triangles)."""
+    corners = [lp.vert for lp in face.loops]
+    centre = bm.verts.new(_perimeter_centre(face))
+    n = len(corners)
+    out = [bm.faces.new((corners[i], corners[(i + 1) % n], centre), face) for i in range(n)]
+    bm.faces.remove(face)
+    return out
+
+
+def _linear_quad(bm, face, corners, nu, nv):
+    """Linear: a quad cut into U x V by straight lines (U along its first edge, V along its second)."""
+    a, b, c, d = corners
+    pa, pb, pc, pd = a.co.copy(), b.co.copy(), c.co.copy(), d.co.copy()
+
+    def at(i, j):
+        u, v = i / nu, j / nv
+        return pa * (1 - u) * (1 - v) + pb * u * (1 - v) + pc * u * v + pd * (1 - u) * v
+    grid = {(0, 0): a, (nu, 0): b, (nu, nv): c, (0, nv): d}
+    for side, (p, q, cells) in enumerate(((a, b, [(i, 0) for i in range(1, nu)]),
+                                          (b, c, [(nu, j) for j in range(1, nv)]),
+                                          (d, c, [(i, nv) for i in range(1, nu)]),
+                                          (a, d, [(0, j) for j in range(1, nv)]))):
+        for cell in cells:
+            grid[cell] = _edge_point(bm, p, q, at(*cell))
+    for i in range(1, nu):
+        for j in range(1, nv):
+            grid[i, j] = bm.verts.new(at(i, j))
+    out = [bm.faces.new((grid[i, j], grid[i + 1, j], grid[i + 1, j + 1], grid[i, j + 1]), face)
+           for i in range(nu) for j in range(nv)]
+    bm.faces.remove(face)
+    return out
+
+
+_CHAINS = {}       # original edge (its two end vertices) -> [(t, vertex)] cut into it so far, from the lower end
+
+
+def _edge_point(bm, p, q, co):
+    """The vertex at ``co`` on the original edge ``p`` - ``q``: one cut there before, or a new cut now."""
+    lo, hi = (p, q) if p.index <= q.index else (q, p)
+    seg = hi.co - lo.co
+    t = (co - lo.co).dot(seg) / max(seg.length_squared, 1e-30)
+    chain = _CHAINS.setdefault((lo, hi), [(0.0, lo), (1.0, hi)])
+    for tv, v in chain:
+        if abs(tv - t) < 1e-7:
+            return v
+    for (t0, v0), (t1, v1) in zip(chain, chain[1:]):
+        if t0 < t < t1:
+            e = bm.edges.get((v0, v1))
+            if e is None:
+                break
+            _ne, nv = bmesh.utils.edge_split(e, v0, (t - t0) / (t1 - t0))
+            nv.co = co
+            chain.append((t, nv))
+            chain.sort(key=lambda item: item[0])
+            return nv
+    return bm.verts.new(co)
+
+
+def _linear_triangle(bm, face, corners, nv):
+    """Linear on a triangle: each edge cut into V even pieces; V 3 also fills it with nine triangles round a middle
+    vertex (Maya's)."""
+    if nv < 2:
+        return [face]
+    sides = []
+    for i in range(3):
+        p, q = corners[i], corners[(i + 1) % 3]
+        sides.append([p] + [_edge_point(bm, p, q, p.co.lerp(q.co, k / nv)) for k in range(1, nv)])
+    if nv != 3:
+        return [face]          # the cut edges only: the face keeps its outline
+    (a, a1, a2), (b, b1, b2), (c, c1, c2) = sides
+    m = bm.verts.new((a.co + b.co + c.co) / 3)
+    tris = [(a, a1, c2), (b, b1, a2), (c, c1, b2),
+            (a1, a2, m), (a2, b1, m), (b1, b2, m), (b2, c1, m), (c1, c2, m), (c2, a1, m)]
+    out = [bm.faces.new(t, face) for t in tris]
+    bm.faces.remove(face)
+    return out
+
+
+def subdivide_faces(bm, params, unit):
+    """polySubdFace on the selected faces, like Maya's: Subd Method Exponential = Divisions levels, each level cuts
+    every face into quads at its edges' middles and its middle (Mode Quads) or into a fan of triangles from its
+    middle (Mode Triangles); Linear = a quad cut into Divisions U x Divisions V, a triangle's edges into Divisions V
+    pieces, other faces as they are. The faces around get the new edge vertices."""
+    faces = [f for f in bm.faces if f.select]
+    if not faces:
+        return []
+    old_vertices = set(bm.verts)
+    out = []
+    if int(params.get('subd_method', 0)) == 1:
+        bm.verts.index_update()
+        _CHAINS.clear()
+        nu, nv = max(1, int(params.get('divisions_u', 1))), max(1, int(params.get('divisions_v', 1)))
+        for f, corners in [(f, [lp.vert for lp in f.loops]) for f in faces]:
+            n = len(corners)
+            if n == 4 and (nu > 1 or nv > 1):
+                out += _linear_quad(bm, f, corners, nu, nv)
+            elif n == 3:
+                out += _linear_triangle(bm, f, corners, nv)
+            else:
+                out.append(f)
+        _CHAINS.clear()
+    else:
+        from .poly_smooth import _smooth_once
+        quads = int(params.get('mode', 0)) == 0
+        out = faces
+        for _level in range(max(0, int(params['divisions']))):
+            if quads:       # each corner, its edges' middles and the face's middle: a smoothing split that moves nothing
+                out = _smooth_once(bm, [f for f in out if f.is_valid], 0.0, centre=_perimeter_centre)
+            else:
+                out = [g for f in out if f.is_valid for g in _fan(bm, f)]
+    for seq in (bm.verts, bm.edges, bm.faces):
+        for el in seq:
+            el.select = False
+    for f in out:
+        if f.is_valid:
+            f.select_set(True)
+    bm.select_flush_mode()
+    bm.normal_update()
+    new = [v for v in bm.verts if v not in old_vertices]
+    return new or list({v for f in out if f.is_valid for v in f.verts})
 
 
 BRIDGE = extrude.add_spec(extrude.Spec(
@@ -337,12 +485,26 @@ BRIDGE = extrude.add_spec(extrude.Spec(
     enabled=lambda params, name: ((name not in {'twist_angle', 'taper'} or bool(params.get('curve_type', 0)))
                                   and (name not in {'source_direction', 'target_direction'}
                                        or bool(params.get('direction', 0)))),
-    atomic=True, preview=_preview_bridge, with_object=True, in_view=False,
+    atomic=True, preview=_preview_bridge, with_object=True,
+    # the In-View Editor's rows and names, in Maya's order
+    view_fields=('divisions', 'taper', 'twist_angle', 'source_direction', 'target_direction', 'bridge_offset',
+                 'curve_type'),
+    view_labels={'source_direction': i18n.mark('Direction (Source)'),
+                 'target_direction': i18n.mark('Direction (Target)'), 'curve_type': i18n.mark('Curve Type')},
     prepare=bridge_curve.prepare, cleanup=bridge_curve.cleanup))
+# Add Divisions: polySubdFace on faces, polySubdEdge on edges (Maya names the node by what is selected)
 SUBDIVIDE = extrude.add_spec(extrude.Spec(
-    'SUBDIVIDE', 'polySubdFace', ('divisions', 'smoothness'),
-    {'divisions': 'Divisions', 'smoothness': 'Smoothness'}, {'divisions': 1, 'smoothness': 0.0},
-    {'divisions': 'INT', 'smoothness': 'NONE'}, None, 'subdivide_edit', subdivide, in_view=False))
+    'SUBDIVIDE', 'polySubdFace', ('divisions', 'divisions_u', 'divisions_v', 'mode', 'subd_method'),
+    {'divisions': 'Divisions', 'divisions_u': 'Divisions U', 'divisions_v': 'Divisions V', 'mode': 'Mode',
+     'subd_method': 'Subd Method'},
+    {'divisions': 1, 'divisions_u': 1, 'divisions_v': 1, 'mode': 0, 'subd_method': 0},
+    {'divisions': 'INT', 'divisions_u': 'INT', 'divisions_v': 'INT', 'mode': 'ENUM', 'subd_method': 'ENUM'},
+    None, 'subdivide_edit', subdivide_faces, view_fields=('divisions',),
+    choices={'mode': (('Quads', 'Triangles'), (0, 1)), 'subd_method': (('Exponential', 'Linear'), (0, 1))}))
+SUBDIVIDE_EDGE = extrude.add_spec(extrude.Spec(
+    'SUBDIVIDE_EDGE', 'polySubdEdge', ('divisions', 'size'),
+    {'divisions': 'Divisions', 'size': 'Size'}, {'divisions': 1, 'size': 0.0},
+    {'divisions': 'INT', 'size': 'NONE'}, None, 'subdivide_edit', subdivide, view_fields=('divisions',)))
 
 
 class _BridgeProperties:
@@ -364,8 +526,15 @@ class _BridgeProperties:
 
 
 class _SubdivideProperties:
-    divisions: IntProperty(name='Divisions', default=1, min=1, soft_max=10, max=100)
-    smoothness: FloatProperty(name='Smoothness', default=0, min=0, max=1)
+    divisions: IntProperty(name='Divisions', default=1, min=0, soft_max=4, max=100)
+    divisions_u: IntProperty(name='Divisions U', default=1, min=1, soft_max=10, max=100,
+                             description='Pieces along a face\'s first edge (Subd Method Linear)')
+    divisions_v: IntProperty(name='Divisions V', default=1, min=1, soft_max=10, max=100,
+                             description='Pieces along a face\'s second edge (Subd Method Linear)')
+    mode: IntProperty(name='Mode', default=0, min=0, max=1, description='Quads or Triangles')
+    subd_method: IntProperty(name='Subd Method', default=0, min=0, max=1, description='Exponential or Linear')
+    size: FloatProperty(name='Size', default=0.0, min=0.0,
+                        description='Cut each edge into pieces at least this long (0: Divisions decides)')
 
 
 def create(context, spec, params, skip=(), made=None):
@@ -456,7 +625,8 @@ class ALLSET_OT_subdivide(_SubdivideProperties, bpy.types.Operator):
         return context.mode == 'EDIT_MESH'
 
     def execute(self, context):
-        return create(context, SUBDIVIDE, {field: getattr(self, field) for field in SUBDIVIDE.fields})
+        spec = SUBDIVIDE if context.tool_settings.mesh_select_mode[2] else SUBDIVIDE_EDGE
+        return create(context, spec, {field: getattr(self, field) for field in spec.fields})
 
 
 class ALLSET_OT_bridge_edit(_BridgeProperties, extrude._ExtrudeEdit, bpy.types.Operator):

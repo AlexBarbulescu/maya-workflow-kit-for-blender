@@ -16,8 +16,7 @@ Maya:
 - Plane handle: both plane axes by ``f = 1 + d · D_Q / (0.44 · L · D0)``, ``d`` = movement along the screen
   direction of the point ``Q`` 0.44 handle lengths out on the plane's diagonal.
 - Ctrl at the press on an axis handle scales the other two axes by that handle's factor; Ctrl on the centre or a
-  plane handle changes nothing; Shift duplicates first (Smart Duplicate). Keys pressed during the drag
-  change nothing, and nothing slows down or snaps the drag.
+  plane handle changes nothing; Shift duplicates first (Smart Duplicate). Nothing slows the drag down.
 - MMB drag anywhere with an axis / plane as the active handle: the same at half speed; with the centre: the same.
 - Object mode: every selected object scales about its own pivot; ``R`` includes the lead's children.
 - A move whose factor lands within 1e-5 of 0 is skipped (the previous value stays), so a drag never writes a scale
@@ -29,7 +28,8 @@ of reach. ``allset.manip_scale`` computes Maya's factor and runs ``transform.res
 after putting back the state saved at the press (no undo, not registered), and once more on release with
 ``undo=True`` — one undo step, and the registered resize keeps what the active handle and the Smart
 Duplicate / Extrude watcher read. So Blender's pivot point, orientation, proportional editing and
-mesh symmetry apply exactly as in its own resize.
+mesh symmetry apply exactly as in its own resize. J (step snapping, or the key the Hotkey Editor gave it) pressed or
+let go during the drag rounds the factor to tenths or stops at once, like the Move and Rotate drags.
 """
 
 import math
@@ -41,10 +41,11 @@ from . import group
 # prefix).
 MODAL_ID = "ALLSET_OT_manip_scale"
 # Modal transforms: Blender's and the kit's own drags (manipulator scale, pivot edit, component scale, live move,
-# Universal Manipulator, edge-constrained rotate).
-TRANSFORM_MODALS = ("TRANSFORM_OT_", MODAL_ID, "ALLSET_OT_manip_move", "ALLSET_OT_pivot_translate",
-                    "ALLSET_OT_pivot_rotate", "ALLSET_OT_um_",
-                    "ALLSET_OT_component_scale", "ALLSET_OT_live_translate", "ALLSET_OT_edge_rotate")
+# Universal Manipulator, edge-constrained rotate, the UV Editor manipulator drag).
+TRANSFORM_MODALS = ("TRANSFORM_OT_", MODAL_ID, "ALLSET_OT_manip_move", "ALLSET_OT_manip_rotate",
+                    "ALLSET_OT_pivot_translate", "ALLSET_OT_pivot_rotate", "ALLSET_OT_um_",
+                    "ALLSET_OT_component_scale", "ALLSET_OT_live_translate", "ALLSET_OT_edge_rotate",
+                    "ALLSET_OT_uv_manip_drag")
 
 MODES = (('CENTER', "Centre", "Uniform scale (centre handle)"),
          ('AXIS', "Axis", "Scale along one axis (axis handle)"),
@@ -139,16 +140,38 @@ def skip_factor(f):
 # --- what the drag reads and what it puts back --------------------------------------------------------------------
 
 def supported(context):
-    """The kit drag runs in object mode and mesh edit mode; elsewhere (and with Blender options it can't put
-    back) Blender's own resize runs, as before."""
+    """The kit drag runs in object mode and the edit modes of meshes, curves, surfaces and lattices; elsewhere (and
+    with Blender options it can't put back) Blender's own resize runs, as before."""
     ts = context.scene.tool_settings
     if context.mode == 'OBJECT':
         if ts.use_transform_data_origin or ts.use_transform_skip_children or ts.use_transform_pivot_point_align:
             return False
         return bool(group.selected_objects(context))
-    if context.mode == 'EDIT_MESH':
+    if context.mode == 'EDIT_MESH' or context.mode in POINT_MODES or context.mode in JOINT_MODES:
         return True
     return False
+
+
+# edit modes whose points the kit drags move like mesh vertices: curve / surface CVs and lattice points
+POINT_MODES = ('EDIT_CURVE', 'EDIT_SURFACE', 'EDIT_LATTICE')
+# joints: pose channels (Pose Mode) and edit bones (armature Edit Mode)
+JOINT_MODES = ('POSE', 'EDIT_ARMATURE')
+
+
+def edit_kwargs(context):
+    """Arguments an EXEC transform needs to act as the interactive one does in an edit mode: soft select (it reads
+    proportional editing only from its own arguments) and, on meshes, the mesh symmetry."""
+    if context.mode != 'EDIT_MESH' and context.mode not in POINT_MODES:
+        return {}
+    ts = context.scene.tool_settings
+    kw = {"use_proportional_edit": ts.use_proportional_edit,
+          "proportional_edit_falloff": ts.proportional_edit_falloff,
+          "proportional_size": ts.proportional_size,
+          "use_proportional_connected": ts.use_proportional_connected,
+          "use_proportional_projected": ts.use_proportional_projected}
+    if context.mode == 'EDIT_MESH':
+        kw["mirror"] = True     # transform.* exec reads the mesh mirror flags only with mirror
+    return kw
 
 
 def _other_snap(ts):
@@ -197,7 +220,7 @@ def object_points(context, ob):
 def radius(context, pivot):
     """Maya's R: pivot to the farthest corner of the world box of the lead object with its children / of the
     selected components."""
-    if context.mode == 'EDIT_MESH':
+    if context.mode != 'OBJECT':
         from ..ui import manipulator
         pts, _act = manipulator._edit_points(context)
     else:
@@ -248,12 +271,33 @@ def _mirror_on(ob):
     return any(getattr(me, f"use_mirror_{a}", False) for a in "xyz")
 
 
+CHANNELS = ("location", "rotation_euler", "rotation_quaternion", "rotation_axis_angle", "scale")
+
+
+def _channels(ob):
+    return {attr: tuple(getattr(ob, attr)) for attr in CHANNELS}
+
+
 def save_state(context):
-    """State to put back before each preview: matrix_basis of the selected objects, or the coordinates of the
-    (selected, or all with proportional editing / symmetry) vertices of every mesh in edit mode."""
+    """State to put back before each preview: the transform channels of the selected objects (as they are: a
+    matrix would turn Rotate Z 200 into -160) or of the pose bones, the coordinates of the (selected, or all with
+    proportional editing / symmetry) vertices of every mesh in edit mode, every point of the curves and lattices
+    in edit mode, or the edit bones' ends and roll."""
     import bmesh
     if context.mode == 'OBJECT':
-        return {'mode': 'OBJECT', 'objects': [(ob.name, ob.matrix_basis.copy()) for ob in context.selected_objects]}
+        return {'mode': 'OBJECT', 'objects': [(ob.name, _channels(ob)) for ob in context.selected_objects]}
+    if context.mode in POINT_MODES:
+        return {'mode': 'POINTS', 'objects': [(ob.name, _point_state(ob))
+                                              for ob in context.objects_in_mode_unique_data or ()
+                                              if ob.type in ('CURVE', 'SURFACE', 'LATTICE')]}
+    if context.mode in JOINT_MODES:
+        arms = [ob for ob in context.objects_in_mode_unique_data or () if ob.type == 'ARMATURE']
+        if context.mode == 'POSE':
+            return {'mode': 'POSE', 'objects': [(ob.name, [(pb.name, _channels(pb)) for pb in ob.pose.bones])
+                                                for ob in arms if ob.pose is not None]}
+        return {'mode': 'EDIT_ARMATURE', 'objects': [
+            (ob.name, [(eb.name, eb.head.copy(), eb.tail.copy(), eb.roll) for eb in ob.data.edit_bones])
+            for ob in arms]}
     ts = context.scene.tool_settings
     meshes = []
     for ob in context.objects_in_mode_unique_data or ():
@@ -267,13 +311,88 @@ def save_state(context):
     return {'mode': 'EDIT_MESH', 'meshes': meshes}
 
 
+def _put_channels(owner, channels):
+    for attr, value in channels.items():
+        if tuple(getattr(owner, attr)) != tuple(value):
+            setattr(owner, attr, value)
+
+
+BEZIER_KEYS = ("handle_left_type", "handle_right_type", "co", "handle_left", "handle_right", "tilt", "radius")
+CV_KEYS = ("co", "tilt", "radius")
+
+
+def _point_state(ob):
+    """Every point of a curve / surface / lattice in edit mode as it is now (soft select moves unselected ones)."""
+    if ob.type == 'LATTICE':
+        return [p.co_deform.copy() for p in ob.data.points]
+    out = []
+    for spline in ob.data.splines:
+        if spline.type == 'BEZIER':
+            out.append([tuple(_copy(getattr(bp, k)) for k in BEZIER_KEYS) for bp in spline.bezier_points])
+        else:
+            out.append([tuple(_copy(getattr(p, k)) for k in CV_KEYS) for p in spline.points])
+    return out
+
+
+def _copy(value):
+    return value.copy() if hasattr(value, "copy") else value
+
+
+def _restore_points(ob, saved):
+    if ob.type == 'LATTICE':
+        for p, co in zip(ob.data.points, saved):
+            if p.co_deform != co:
+                p.co_deform = co
+    else:
+        for spline, pts in zip(ob.data.splines, saved):
+            keys = BEZIER_KEYS if spline.type == 'BEZIER' else CV_KEYS
+            items = spline.bezier_points if spline.type == 'BEZIER' else spline.points
+            for item, values in zip(items, pts):
+                for k, v in zip(keys, values):
+                    if getattr(item, k) != v:
+                        setattr(item, k, v)
+    ob.data.update_tag()
+
+
 def restore(state):
     import bmesh
+    if state['mode'] == 'POINTS':
+        for name, saved in state['objects']:
+            ob = bpy.data.objects.get(name)
+            if ob is not None and ob.mode == 'EDIT':
+                _restore_points(ob, saved)
+        return
+    if state['mode'] == 'POSE':
+        for name, bones in state['objects']:
+            ob = bpy.data.objects.get(name)
+            if ob is None or ob.pose is None:
+                continue
+            for bone, channels in bones:
+                pb = ob.pose.bones.get(bone)
+                if pb is not None:
+                    _put_channels(pb, channels)
+        return
+    if state['mode'] == 'EDIT_ARMATURE':
+        for name, bones in state['objects']:
+            ob = bpy.data.objects.get(name)
+            if ob is None or ob.mode != 'EDIT':
+                continue
+            ebs = ob.data.edit_bones
+            for bone, head, tail, roll in bones:
+                eb = ebs.get(bone)
+                if eb is not None:
+                    if eb.head != head:
+                        eb.head = head
+                    if eb.tail != tail:
+                        eb.tail = tail
+                    if eb.roll != roll:
+                        eb.roll = roll
+        return
     if state['mode'] == 'OBJECT':
-        for name, m in state['objects']:
+        for name, channels in state['objects']:
             ob = bpy.data.objects.get(name)
             if ob is not None:
-                ob.matrix_basis = m
+                _put_channels(ob, channels)
         return
     for name, coords in state['meshes']:
         ob = bpy.data.objects.get(name)
@@ -369,16 +488,8 @@ def apply(context, f, mask=(True, True, True), orient_type='GLOBAL', final=False
     kwargs = {"value": value_of(mask, f), "constraint_axis": constraint_of(mask), "snap": False}
     if orient_type:
         kwargs["orient_type"] = orient_type
-    if context.mode == 'EDIT_MESH':
-        kwargs["mirror"] = True     # transform.* exec reads the mesh mirror flags only with mirror
-        # an exec transform reads soft select (proportional editing) only from its own arguments: pass the tool
-        # settings so the points around the selection follow the scale, like Move and Rotate (#548)
-        ts = context.scene.tool_settings
-        kwargs.update(use_proportional_edit=ts.use_proportional_edit,
-                      proportional_edit_falloff=ts.proportional_edit_falloff,
-                      proportional_size=ts.proportional_size,
-                      use_proportional_connected=ts.use_proportional_connected,
-                      use_proportional_projected=ts.use_proportional_projected)
+    # soft select and mesh symmetry, so the points around the selection follow the scale like Move and Rotate (#548)
+    kwargs.update(edit_kwargs(context))
     if final:
         with _OwnPivots(context):
             res = bpy.ops.transform.resize('EXEC_DEFAULT', True, **kwargs)
@@ -495,6 +606,8 @@ class ALLSET_OT_manip_scale(bpy.types.Operator):
                 self._len *= MMB_SLOWER
         from . import snap_align
         self._snap = snap_align.step_snap_mode(context.scene.tool_settings, 'RESIZE') != 'OFF'
+        from . import manip_move
+        self._holds = manip_move.hold_items(context)     # J (or its Hotkey Editor key) steps the drag at any time
         from . import component_scale
         # Prevent Negative Scale: every handle (axis, Ctrl other axes, plane, centre) stops components at zero, so a
         # selection can be scaled flat or onto its pivot (Maya); object mode keeps negative scaling
@@ -520,9 +633,13 @@ class ALLSET_OT_manip_scale(bpy.types.Operator):
         self._update(context, event)
         return {'RUNNING_MODAL'}
 
-    def _update(self, context, event):
+    def _update(self, context, event, force=False):
+        from . import snap_align
+        # step snapping as it is now: J pressed or let go during the drag counts at once (a J hold that ends above
+        # this drag takes its release, so it is read again on every move)
+        self._snap = snap_align.step_snap_mode(context.scene.tool_settings, 'RESIZE') != 'OFF'
         f = drag_factor(self, event.mouse_x - self._region_xy[0], event.mouse_y - self._region_xy[1])
-        if f == self._f or (skip_factor(f) and not (self._clamp and f == 0.0)):
+        if (f == self._f and not force) or (skip_factor(f) and not (self._clamp and f == 0.0)):
             return
         self._f = LAST["factor"] = f
         restore(self._state)
@@ -552,6 +669,7 @@ class ALLSET_OT_manip_scale(bpy.types.Operator):
             self._update(context, event)
             return {'RUNNING_MODAL'}
         if event.type == self.button and event.value == 'RELEASE':
+            self._update(context, event)        # the step snapping as it is now
             restore(self._state)
             try:
                 if self._edge:
@@ -572,6 +690,21 @@ class ALLSET_OT_manip_scale(bpy.types.Operator):
             restore(self._state)
             self._end(context)
             return {'CANCELLED'}
+        # J (step snap) pressed or let go during the drag steps the scale on / off at once, like the Move and Rotate
+        # drags; other keys change nothing
+        from . import manip_move
+        name = manip_move.hold_for(getattr(self, "_holds", ()), event, release=event.value == 'RELEASE')
+        if name == "step" and event.value == 'RELEASE':
+            from . import hold
+            hold.end(context.scene.tool_settings, name)     # a J held since before the press: its hold ends too
+            self._update(context, event, force=True)
+            return {'PASS_THROUGH'}
+        if name == "step" and event.value == 'PRESS' and not event.is_repeat:
+            try:
+                bpy.ops.allset.hold('INVOKE_DEFAULT', name=name)
+            except RuntimeError:
+                pass
+            self._update(context, event, force=True)
         return {'RUNNING_MODAL'}
 
 

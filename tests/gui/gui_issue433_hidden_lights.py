@@ -1,6 +1,7 @@
 """#433: a panel's Show > None then Show > Polygons hides the light shapes in that view and the lights still light the
 shaded view, like Maya (Show > Lights only hides the light icons). Blender draws light, camera and locator shapes
-together (overlay Extras), so with cameras shown the lights are hidden by type and stop lighting the view."""
+together (overlay Extras): in a view lit by the scene lights, Show > Cameras brings the light shapes back with the
+camera shapes, and Show > Lights off hides both, so the lights never stop lighting the view (#605)."""
 
 import os
 import sys
@@ -104,10 +105,26 @@ def s_hidden():
     with bpy.context.temp_override(window=win(), area=C["area"]):
         C["lights_row"] = ps.state(bpy.context, "SHOW_LIGHTS")
     C["extras"] = sp.overlay.show_extras
-    _panel_set("SHOW_CAMERAS")                      # a camera shown again: Blender can't keep only the lights' light
+    _panel_set("SHOW_CAMERAS")                      # cameras shown again: the light shapes come back with them
     C["mixed"] = (sp.show_object_viewport_light, sp.overlay.show_extras)
-    _panel_set("SHOW_CAMERAS")
-    C["back"] = (sp.show_object_viewport_light, sp.overlay.show_extras)
+    _panel_set("SHOW_LIGHTS")                       # #605: Lights off with cameras shown keeps the light
+    C["back"] = (sp.show_object_viewport_light, sp.overlay.show_extras, sp.show_object_viewport_camera)
+    with bpy.context.temp_override(window=win(), area=C["area"]):
+        C["rows"] = (ps.state(bpy.context, "SHOW_LIGHTS"), ps.state(bpy.context, "SHOW_CAMERAS"))
+    sp.shading.type = 'SOLID'                       # a view without scene lighting: the light filter, cameras drawn
+
+
+@step
+def s_solid():
+    sp = C["area"].spaces.active
+    C["solid"] = (sp.show_object_viewport_light, sp.overlay.show_extras)
+    sp.shading.type = 'MATERIAL'                    # lit again: back to Extras off
+
+
+@step
+def s_lit():
+    sp = C["area"].spaces.active
+    C["lit"] = (sp.show_object_viewport_light, sp.overlay.show_extras)
     _panel_set("SHOW_ALL")
     C["all"] = (sp.show_object_viewport_light, sp.overlay.show_extras)
     C["lamp"].data.energy = 0.0
@@ -132,8 +149,12 @@ def s_check():
           abs(hidden - shown) < 0.25 * (shown - dark))
     check(f"... the Show > Lights row is off ({C['lights_row']}) and the light shapes are hidden (Extras "
           f"{C['extras']})", C["lights_row"] is False and C["extras"] is False)
-    check(f"... Cameras on: lights hidden by type, camera shapes drawn {C['mixed']}", C["mixed"] == (False, True))
-    check(f"... Cameras off again: the lights light the view again {C['back']}", C["back"] == (True, False))
+    check(f"... Cameras on: camera and light shapes drawn, light kept {C['mixed']}", C["mixed"] == (True, True))
+    check(f"... Lights off with cameras shown: Extras off, light filter on {C['back']}",
+          C["back"] == (True, False, True))
+    check(f"... rows: Lights off, Cameras off (not drawn) {C['rows']}", C["rows"] == (False, False))
+    check(f"... Solid shading: lights hidden by type, cameras drawn {C['solid']}", C["solid"] == (False, True))
+    check(f"... Material Preview again: Extras off, light filter on {C['lit']}", C["lit"] == (True, False))
     check(f"... Show > All: lights and their shapes shown {C['all']}", C["all"] == (True, True))
 
 

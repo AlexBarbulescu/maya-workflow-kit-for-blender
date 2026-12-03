@@ -27,7 +27,7 @@ import json
 import bpy
 from bpy.props import BoolProperty, EnumProperty, StringProperty
 
-from . import camera_bookmarks
+from . import camera_bookmarks, panel_state
 from . import isolate_select_tnt  # tnt: Isolate Select membership commands
 
 GREY_OP = "allset.menu_unavailable"
@@ -348,6 +348,8 @@ def register():
         bpy.utils.register_class(cls)
     patch_header()
     bpy.app.handlers.undo_post.append(_on_undo)
+    bpy.app.handlers.load_post.append(panel_state.on_load_watch)
+    panel_state.watch_shading()
     from . import startup_camera_views
     startup_camera_views.register()
 
@@ -357,6 +359,9 @@ def unregister():
     startup_camera_views.unregister()
     if _on_undo in bpy.app.handlers.undo_post:
         bpy.app.handlers.undo_post.remove(_on_undo)
+    if panel_state.on_load_watch in bpy.app.handlers.load_post:
+        bpy.app.handlers.load_post.remove(panel_state.on_load_watch)
+    panel_state.unwatch_shading()
     _before_look.clear()
     unpatch_header()
     from . import curve_controls

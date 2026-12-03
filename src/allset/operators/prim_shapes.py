@@ -18,10 +18,11 @@ the re-exports.
 """
 
 from .prim_nodes import (  # noqa: F401
-    ALL, AXIS, CENTER, CREATE_UVS, DEGREE, NODES, NORMAL, NURBS, PIVOT, SWEEPS, Mesh, Patch, _a, clamp, defaults,
+    ALL, AXIS, BASELINE, CENTER, CREATE_UVS, DEGREE, NODES, NORMAL, NURBS, PIVOT, SWEEPS, Mesh, Patch, _a, clamp, defaults,
     spec)
 from .prim_poly import (  # noqa: F401
-    CAP_DV, CAP_R, CAP_V, SIDE_U, SIDE_V, _apply, _lerp, _orient, _rot_to, cylinder_heights, poly_cone, poly_cube,
+    CAP_DV, CAP_R, CAP_V, SIDE_U, SIDE_V, _apply, _baseline, _lerp, _orient, _rot_to, _shifted, cylinder_heights,
+    poly_cone, poly_cube,
     poly_cylinder, poly_plane, poly_prism, poly_pyramid, poly_sphere, poly_torus)
 from .prim_disc_platonic import _platonic_base, poly_disc, poly_platonic  # noqa: F401
 from .prim_nurbs import (  # noqa: F401

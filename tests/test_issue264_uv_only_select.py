@@ -181,3 +181,18 @@ def test_loop_stops_at_a_uv_seam():
     assert bpy.ops.allset.uv_loop_pick(location=(0.125, 0.25)) == {'FINISHED'}
     edges = _selected_uv_edges(ob)
     assert len(edges) == N // 2 and all(b[0] <= 0.5 for _a, b in edges), edges
+
+
+def test_double_click_a_uv_border_edge_selects_that_edge():
+    """Like Maya: a UV shell border edge has no UV edge loop through it, a double-click selects just that edge (Shift
+    adds it); an inner edge next to the border still gives its whole loop."""
+    ob = _uv_mode('UV_EDGE')
+    assert bpy.ops.allset.uv_loop_pick(location=(0.0, 0.375)) == {'FINISHED'}
+    edges = _selected_uv_edges(ob)
+    assert edges == {((0.0, 0.25), (0.0, 0.5))}, edges
+    assert bpy.ops.allset.uv_loop_pick(location=(0.375, 0.0), extend=True) == {'FINISHED'}
+    edges = _selected_uv_edges(ob)
+    assert edges == {((0.0, 0.25), (0.0, 0.5)), ((0.25, 0.0), (0.5, 0.0))}, edges
+    bpy.ops.uv.select_all(action='DESELECT')
+    assert bpy.ops.allset.uv_loop_pick(location=(0.375, 0.25)) == {'FINISHED'}
+    assert len(_selected_uv_edges(ob)) == N

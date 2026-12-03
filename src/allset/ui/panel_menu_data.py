@@ -125,7 +125,7 @@ SHADING = [
     _grey("Interactive Shading"),
     _sep(),
     ("prop", "shading", "show_backface_culling", "Backface Culling"),
-    _grey("Smooth Wireframe"),
+    ("set", "SELECTION_WIRE_AA", "Smooth Wireframe"),
     _sep(),
     ("set", "HW_TEXTURE", "Hardware Texturing"),
     _grey("Hardware Fog"),

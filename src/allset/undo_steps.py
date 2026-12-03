@@ -20,12 +20,13 @@ _pushed = [False]          # the command's operator already pushed its own step 
 
 
 def push(label):
+    """Push an undo step named ``label``; returns its serial number in the kit's undo order (or None)."""
     try:
         bpy.ops.ed.undo_push(message=label or "Maya Command")
     except RuntimeError:          # no window manager context (a timer in a closing window)
-        return
+        return None
     from .command_line import undo_text       # Maya's "Undo: <command>" after Ctrl+Z names this step
-    undo_text.pushed(label or "Maya Command")
+    return undo_text.pushed(label or "Maya Command")
 
 
 def mark_pushed():

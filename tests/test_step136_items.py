@@ -68,7 +68,8 @@ def test_greyed_counts_and_notices():
     # Global / Color Feedback in each Select submenu, Keep Spacing, Prevent Negative Scale, +32)
     # The Hypershade graph marking menus (empty graph, material, texture, utility, shading group): the Maya entries
     # with no Blender counterpart (soloing, swatches, custom attribute lists, Paint Assign Shader, ...), +24
-    assert len(greyed) <= 199, len(greyed)
+    # #604: the UV Editor edge and vertex Shift+RMB menus repeat the Pinning list's greyed entries (+6)
+    assert len(greyed) <= 205, len(greyed)
 
 
 def test_item_paths_are_mapped():

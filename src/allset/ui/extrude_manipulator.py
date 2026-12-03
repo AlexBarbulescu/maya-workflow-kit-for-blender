@@ -12,7 +12,7 @@ import gpu
 from bpy.props import StringProperty
 from bpy_extras import view3d_utils
 from gpu_extras.batch import batch_for_shader
-from mathutils import Matrix, Vector, geometry
+from mathutils import Euler, Matrix, Vector, geometry
 
 from . import manipulator
 from ..operators import extrude, move_component, units
@@ -88,6 +88,10 @@ WORLD_FIELDS = {
     "S": ("translate_x", "translate_y", "translate_z"),
     "VR": WORLD_ROT, "RX": ("rotate_x",), "RY": ("rotate_y",), "RZ": ("rotate_z",),
 }
+# polyMirror: X / Y / Z rotate rings at the mirror plane centre on the plane's own turned axes, about half the arrow's
+# length, like Maya's; a drag turns the plane about the ring's axis (Spec.rings / Spec.ring_fields)
+PLANE_RING_R = 0.5
+PLANE_RINGS = {"MX": ('PLANE_RING', 'X', ()), "MY": ('PLANE_RING', 'Y', ()), "MZ": ('PLANE_RING', 'Z', ())}
 
 
 def turnable(rec):
@@ -115,7 +119,15 @@ def flags(rec):
 
 
 def handle_entry(handle):
-    return HANDLES.get(handle) or TURN.get(handle)
+    return HANDLES.get(handle) or TURN.get(handle) or PLANE_RINGS.get(handle)
+
+
+def plane_rings(ob, rec):
+    """(world centre, 3x3 world ring axes) of the rotate rings of ``rec`` (polyMirror), or None."""
+    if rec is None or rec.spec.rings is None:
+        return None
+    centre, axes, _arrow = rec.spec.rings(ob, rec)
+    return centre, axes
 
 
 def handle_role(handle, world=False):
@@ -130,6 +142,11 @@ def handle_fields(rec, handle, world=False, rings=False):
     entry = handle_entry(handle)
     if rec is None or entry is None:
         return ()
+    if handle in PLANE_RINGS:
+        fields = rec.spec.ring_fields
+        return (fields[AXIS_INDEX[entry[1]]],) if rec.spec.rings is not None and len(fields) == 3 else ()
+    if handle == "S" and rec.spec.rings is not None and rec.spec.arrow is not None:
+        return (rec.spec.arrow,)        # polyMirror: its centre square drags Offset too, like Maya's
     if rec.spec is not extrude.FACE and not rec.spec.full_manip:
         return (rec.spec.arrow,) if handle == "TZ" and rec.spec.arrow is not None else ()
     role = entry[0]
@@ -159,7 +176,7 @@ def manip_frame(ob, rec, world=False):
     inv = mw3.inverted_safe()
     n_obj = (inv @ nw)
     n_obj = n_obj.normalized() if n_obj.length > 1e-12 else Vector((0, 0, 1))
-    axes = extrude.mesh_axes(ob)
+    axes = extrude.mesh_axes(ob, rec.params)
     x_obj, y_obj = extrude.face_axes(n_obj, axes["direction"], axes["fallback"])
     xw, yw = mw3 @ x_obj, mw3 @ y_obj
     kx, ky = xw.length or 1.0, yw.length or 1.0
@@ -198,11 +215,20 @@ def handles_hit(context, region, rv3d, mouse, reach):
         at_px, r_px = space_button(context, c2)
         if (Vector(at_px) - m).length <= reach + r_px:
             return True
-    for handle in (*HANDLES, *TURN):
+    for handle in (*HANDLES, *TURN, *PLANE_RINGS):
         if not handle_fields(rec, handle, world, rings):
             continue
         role, data, _f = handle_entry(handle)
-        if role == 'VIEW_RING':
+        if role == 'PLANE_RING':
+            pc, pax = plane_rings(ob, rec)
+            ring = Matrix.Translation(pc) @ (pax @ manipulator._axis_rot(data)).to_4x4() \
+                @ Matrix.Scale(PLANE_RING_R * unit, 4)
+            view_z = rv3d.view_matrix.inverted_safe().col[2].xyz.normalized()
+            for arc in manipulator.front_arcs(ring, view_z):
+                pts = [view3d_utils.location_3d_to_region_2d(region, rv3d, p) for p in arc]
+                if any(p is not None and (p - m).length <= reach for p in pts):
+                    return True
+        elif role == 'VIEW_RING':
             if abs((m - c2).length - VIEW_RING_R * unit_px(context)) <= reach:
                 return True
         elif role == 'RING':
@@ -392,6 +418,17 @@ class ALLSET_GGT_extrude(bpy.types.GizmoGroup):
             gz.use_draw_modal = True
             _no_tooltip(gz)
             self.handles[handle] = gz
+        for handle, (_role, data, _f) in PLANE_RINGS.items():      # polyMirror's rotate rings
+            gz = self.gizmos.new(manipulator.RING_GIZMO)
+            gz.handle_role, gz.handle_axis = 'RING', data
+            gz.target_set_operator(ALLSET_OT_extrude_drag.bl_idname).handle = handle
+            gz.color_highlight = YELLOW
+            gz.alpha = gz.alpha_highlight = 1.0
+            gz.line_width = 1.5
+            gz.use_draw_scale = True
+            gz.use_draw_modal = True
+            _no_tooltip(gz)
+            self.handles[handle] = gz
         gz = self.gizmos.new(ALLSET_GT_tc_space.bl_idname)
         gz.target_set_operator(ALLSET_OT_tc_space.bl_idname)
         gz.color, gz.color_highlight = RING_COLOUR, YELLOW
@@ -417,9 +454,16 @@ class ALLSET_GGT_extrude(bpy.types.GizmoGroup):
             centre, axes, _k = frame
             role, data, _fields = handle_entry(handle)
             gz.scale_basis = s
-            if role in ('ARROW', 'CUBE', 'RING'):
+            if role == 'PLANE_RING':
+                centre, pax = plane_rings(ob, rec)
+                rot = pax @ manipulator._axis_rot(data)
+                gz.color = colours[data]
+                gz.scale_basis = s * PLANE_RING_R
+            elif role in ('ARROW', 'CUBE', 'RING'):
                 rot = axes @ manipulator._axis_rot(data)
                 gz.color = colours[data]
+                if role == 'ARROW' and rec.spec.rings is not None:     # polyMirror: the mirror axis's colour
+                    gz.color = colours["XYZ"[int(rec.params.get("axis", 2))]]
                 if role == 'RING':
                     gz.scale_basis = s * AXIS_RING_R
             elif role == 'PLANE':
@@ -432,7 +476,7 @@ class ALLSET_GGT_extrude(bpy.types.GizmoGroup):
                 gz.scale_basis = s * VIEW_RING_R
             else:
                 rot = view
-                gz.color = CENTER_COLOUR
+                gz.color = YELLOW if rec.spec.rings is not None else CENTER_COLOUR
             gz.matrix_basis = Matrix.Translation(centre) @ rot.to_4x4()
 
 
@@ -473,14 +517,14 @@ class ALLSET_OT_extrude_drag(bpy.types.Operator):
             return Vector((1.0, 0.0))
         return (p1 - p0).normalized()
 
-    def _ring_tangent(self, context, data):
+    def _ring_tangent(self, context, data, radius=AXIS_RING_R):
         """Screen tangent (px per radian of turn) of the rotate ring of axis ``data`` at its point nearest the press."""
         region, rv3d = context.region, context.region_data
         c2 = view3d_utils.location_3d_to_region_2d(region, rv3d, self._c)
         if c2 is None:
             return Vector((0.0, 0.0))
         w = view3d_utils.region_2d_to_location_3d(region, rv3d, c2 + Vector((1.0, 0.0)), self._c) - self._c
-        r = AXIS_RING_R * unit_px(context) * w.length
+        r = radius * unit_px(context) * w.length
         rot = self._frame3 @ manipulator._axis_rot(data)       # columns: two ring directions, the axis
 
         def at(a):
@@ -509,6 +553,8 @@ class ALLSET_OT_extrude_drag(bpy.types.Operator):
         ob, rec = target(context)
         world, rings = flags(rec)
         handle, others = self.handle, None
+        if handle == "S" and rec is not None and rec.spec.rings is not None:
+            handle = "TZ"           # polyMirror's centre square: a drag along the arrow
         fields = handle_fields(rec, handle, world, rings)
         alt = CTRL_OTHERS.get(handle) if event.ctrl else None
         if isinstance(alt, str) and handle_fields(rec, alt, world, rings):
@@ -529,14 +575,22 @@ class ALLSET_OT_extrude_drag(bpy.types.Operator):
         self._role = handle_role(handle, world)
         data = handle_entry(handle)[1]
         self._idx = [AXIS_INDEX[a] for a in data] if data else []
-        self._start = dict(extrude.DEFAULTS, **rec.params)
+        self._start = {**extrude.DEFAULTS, **rec.spec.defaults, **rec.params}
         self._unit = units.maya_unit(context.scene)
         self._mouse0 = Vector((event.mouse_region_x, event.mouse_region_y))
         self._moved = False
         rv3d = context.region_data
         if self._role in ('VIEW_RING', 'RING'):
             self._rot = WORLD_ROT if world else LOCAL_ROT
-        if self._role == 'VIEW_RING':
+        if self._role == 'PLANE_RING':
+            # turned about the ring's own (turned) axis: in the frame the rotate values are in, that is the column
+            # of their XYZ Euler turn
+            self._c, self._frame3 = plane_rings(ob, rec)
+            self._rot = rec.spec.ring_fields
+            self._local_axis = Euler([math.radians(self._start.get(f, 0.0)) for f in self._rot],
+                                     'XYZ').to_matrix().col[self._idx[0]].copy()
+            self._tan = self._ring_tangent(context, data, PLANE_RING_R)
+        elif self._role == 'VIEW_RING':
             # about the view axis (toward the viewer), by the angle swept round the centre; a press shows the rings
             self._axis = (rv3d.view_rotation @ Vector((0.0, 0.0, 1.0))).normalized()
             self._c2 = view3d_utils.location_3d_to_region_2d(context.region, rv3d, self._c) or self._mouse0.copy()
@@ -580,6 +634,11 @@ class ALLSET_OT_extrude_drag(bpy.types.Operator):
             d = h - self._h0
             for field, i in zip(self._fields, self._idx or range(3)):
                 out[field] = round(start[field] + d.dot(self._axes[i]) / self._k[i] / self._unit, 4)
+        elif self._role == 'PLANE_RING':        # along the ring's tangent at the pressed point
+            mouse = Vector((event.mouse_region_x, event.mouse_region_y))
+            n2 = self._tan.length_squared
+            angle = 0.0 if n2 < 1e-9 else (mouse - self._mouse0).dot(self._tan) / n2
+            out.update(zip(self._rot, move_component.turned([start[f] for f in self._rot], self._local_axis, angle)))
         elif self._role in ('VIEW_RING', 'RING'):
             if self._role == 'VIEW_RING':
                 angle = self._sweep(event)
@@ -607,8 +666,10 @@ class ALLSET_OT_extrude_drag(bpy.types.Operator):
             self._moved = self._moved or (mouse - self._mouse0).length > CLICK_PX * (_scale() or 1.0)
             params = dict(self._rec.params, **self.values(context, event))
             extrude.preview(self._ob, self._rec, params, self._unit)
-            if self._fields[0] in self._rec.spec.view_fields:
-                _state["hot"] = self._rec.spec.view_fields.index(self._fields[0])
+            from .in_view import rows
+            shown = rows(self._rec)
+            if self._fields[0] in shown:
+                _state["hot"] = shown.index(self._fields[0])
             _redraw(context)
             return {'RUNNING_MODAL'}
         if event.type in {'ESC', 'RIGHTMOUSE'} and event.value == 'PRESS':
@@ -618,7 +679,7 @@ class ALLSET_OT_extrude_drag(bpy.types.Operator):
             return {'CANCELLED'}
         if event.type == self._button and event.value == 'RELEASE':
             changes = self.values(context, event)
-            if self._role in ('VIEW_RING', 'RING') and not self._moved:
+            if self._role in ('VIEW_RING', 'RING', 'PLANE_RING') and not self._moved:
                 changes = {}        # a click on a ring changes no value
                 if self._role == 'VIEW_RING':       # it shows / hides the rotate rings
                     tc_state(self._rec)["rings"] = not self._rings_before

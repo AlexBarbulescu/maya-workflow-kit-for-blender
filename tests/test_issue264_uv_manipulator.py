@@ -1,7 +1,7 @@
 """Issue #264: a Maya-style manipulator in the UV Editor. The UV Editor's Move / Rotate / Scale tools use the kit's
 handles (U / V arrows and a centre square, one ring, U / V box handles and a centre box) at the centre of the
-selected UVs' box; each handle starts Blender's transform along its axis. Disabling the extension gives the tools
-Blender's gizmos back."""
+selected UVs' box; each handle starts the kit's UV drag (Blender's transform) along its axis. Disabling the
+extension gives the tools Blender's gizmos back."""
 
 from importlib import import_module
 
@@ -60,9 +60,11 @@ def test_handles_are_picked_by_screen_distance():
 
 
 def test_handles_start_blender_transforms_along_their_axis():
-    assert um.OPS == {'TRANSLATE': "transform.translate", 'ROTATE': "transform.rotate",
-                      'RESIZE': "transform.resize"}
-    assert um.AXES['U'] == (True, False, False) and um.AXES['V'] == (False, True, False)
+    # each handle starts the kit's UV drag (#634), which applies Blender's transforms along the handle's axis
+    drag = import_module(kit.MODULE + ".operators.uv_manip_drag")
+    assert drag.OPS == {'TRANSLATE': "translate", 'ROTATE': "rotate", 'RESIZE': "resize"}
+    assert drag.CONSTRAINT['U'] == (True, False, False) and drag.CONSTRAINT['V'] == (False, True, False)
+    assert hasattr(bpy.ops.allset, "uv_manip_drag")
 
 
 def test_selected_uv_bounds():

@@ -212,7 +212,9 @@ def test_channel_box_order():
     # Maya's order of the node's attributes
     assert ec.SPEC.fields == ("local_translate_z", "offset", "keep_faces_together", "divisions", "twist",
                               "taper", "thickness")
-    assert set(ec.SPEC.view_fields) == set(ec.SPEC.fields)
+    # the In-View Editor shows the plain extrusion's five rows; Twist and Taper stay in Channel Box INPUTS
+    assert ec.SPEC.view_fields == ("thickness", "local_translate_z", "offset", "divisions", "keep_faces_together")
+    assert ec.EDGE_SPEC.view_fields == ec.SPEC.view_fields
 
 
 def test_twist_is_right_handed_about_the_path():

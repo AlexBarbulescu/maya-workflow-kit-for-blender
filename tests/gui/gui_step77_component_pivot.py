@@ -109,8 +109,8 @@ def s_clicked():
     C["loc"] = loc
     check(f"click on the side face places the pivot there ({tuple(round(v, 2) for v in loc)})",
           abs(loc.x - 1.0) < 0.05)
-    normal = rot.col[2]
-    check(f"the pivot turns to the face (cursor Z = {tuple(round(v, 2) for v in normal)})",
+    normal = rot.col[0]      # Maya: X = the face normal
+    check(f"the pivot turns to the face (cursor X = {tuple(round(v, 2) for v in normal)})",
           abs(normal.x) > 0.9)
     shot("gui_step77_insert_on.png")
     xy = screen_xy(Vector((1.0, -0.45, -0.8)))

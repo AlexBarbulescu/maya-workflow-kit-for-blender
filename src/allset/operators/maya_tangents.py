@@ -217,8 +217,14 @@ def curve_key(fc):
 
 
 def _action(fc):
+    """The data-block that keeps the curve's Maya tangent and infinity types: its Action, or for a driver curve (a
+    driven-key curve) the data-block whose driver it is."""
     ob = getattr(fc, "id_data", None)
-    return ob if isinstance(ob, bpy.types.Action) else None
+    if isinstance(ob, bpy.types.Action):
+        return ob
+    if ob is not None and getattr(fc, "driver", None) is not None and not getattr(ob, "library", None):
+        return ob
+    return None
 
 
 def _stored(fc, frames):

@@ -1,6 +1,7 @@
 """#600: Mesh > Mirror leaves an editable polyMirror node, shows its In-View Editor at once, and its values act:
 merge / bridge / loose borders, the automatic and custom merge threshold, offset, smoothing angle on the merged seam,
-flip UVs; changing a value rebuilds the mirror from the mesh before it."""
+flip UVs, Mirror Plane Rotate; changing a value rebuilds the mirror from the mesh before it; the manipulator sits at
+the mirror plane centre."""
 
 from importlib import import_module
 
@@ -185,3 +186,130 @@ def test_combine_off_keeps_a_separate_copy():
     mirror(combine=False)
     meshes = sorted(o.name for o in bpy.context.scene.objects if o.type == 'MESH')
     assert len(meshes) == 2 and extrude.object_record(ob) is None, meshes
+
+
+# --- Mirror Plane Rotate, the manipulator's centre, the Automatic threshold kept as a value ---------------------
+
+def _rec(ob):
+    return extrude.object_record(ob)
+
+
+def test_automatic_threshold_is_kept_as_the_node_value():
+    _clear()
+    ob = half_cube()
+    mirror()
+    rec = _rec(ob)
+    assert rec.params["threshold_type"] == 1 and abs(rec.params["merge_threshold"] - 1.0) < 1e-6, rec.params
+
+
+def test_plane_rotate_rows_are_channel_box_rows_only():
+    spec = poly_mirror.MIRROR
+    rows = ("plane_rotate_x", "plane_rotate_y", "plane_rotate_z")
+    assert all(f in spec.fields for f in rows) and not any(f in spec.view_fields for f in rows)
+    assert [spec.labels[f] for f in rows] == ["Mirror Plane Rotate X", "Mirror Plane Rotate Y", "Mirror Plane Rotate Z"]
+    _clear()
+    ob = half_cube()
+    mirror()
+    assert all(_rec(ob).params.get(f, 0.0) == 0.0 for f in rows)
+    assert extrude.set_params(bpy.context, plane_rotate_z=30.0) == {'FINISHED'}
+    hist = bpy.context.window_manager.allset_history       # the Channel Box INPUTS rows of polyMirror1
+    texts = [getattr(hist, f + "_text") for f in rows]
+    assert [float(t) for t in texts] == [0.0, 0.0, 30.0], texts
+
+
+def _points(ob):
+    return [v.co / k() for v in ob.data.vertices]
+
+
+def test_plane_rotate_about_an_in_plane_axis_is_a_tilted_reflection():
+    """Axis X turned 30 deg about Z: the mesh is cut by the turned plane and the copy is its reflection there."""
+    _clear()
+    ob = half_cube()
+    mirror(border='NONE')
+    assert extrude.set_params(bpy.context, plane_rotate_z=30.0) == {'FINISHED'}
+    n = Vector((0.8660254, 0.5, 0.0))
+    pts = _points(ob)
+    kept = [p for p in pts if p.dot(n) >= -1e-5]
+    assert kept and len(kept) < len(pts)
+    for p in pts:
+        q = p - 2.0 * p.dot(n) * n
+        assert any((q - o).length < 1e-4 for o in pts), (tuple(p), "has no mirror image")
+    assert all(p.dot(n) >= -1e-5 or (p - 2.0 * p.dot(n) * n).dot(n) >= -1e-5 for p in pts)
+
+
+def test_plane_rotate_x_on_axis_x_turns_the_copy_about_x():
+    """Like Maya: with Axis X, Mirror Plane Rotate X turns the cut plane about Z (the other way) and spins the copy
+    about X by twice the angle."""
+    import math
+    _clear()
+    ob = half_cube()
+    before = [p.copy() for p in _points(ob)]
+    mirror(border='NONE', cut=False)
+    assert extrude.set_params(bpy.context, plane_rotate_x=20.0) == {'FINISHED'}
+    pts = _points(ob)
+    assert len(pts) == 2 * 17, len(pts)
+    c, s = math.cos(math.radians(40)), math.sin(math.radians(40))
+    for p in before:
+        q = Vector((-p.x, c * p.y - s * p.z, s * p.y + c * p.z))
+        assert any((q - o).length < 1e-4 for o in pts), (tuple(p), tuple(q))
+    _clear()
+    ob = half_cube()
+    mirror(border='NONE')
+    assert extrude.set_params(bpy.context, plane_rotate_x=20.0) == {'FINISHED'}
+    n = Vector((math.cos(math.radians(20)), -math.sin(math.radians(20)), 0.0))    # the kept side
+    inv_y = Vector((0.0, c, s)), Vector((0.0, -s, c))       # turned back by 40 deg about X
+    for p in _points(ob):
+        back = Vector((-p.x, inv_y[0].dot(p), inv_y[1].dot(p)))     # the copy's own source point
+        assert p.dot(n) >= -1e-5 or back.dot(n) >= -1e-5, tuple(p)
+
+
+def test_merge_with_a_turned_plane_meets_half_way():
+    """Border vertices closer to their turned copy than the threshold meet half way between them."""
+    for limit, count in ((0.4, 30), (0.5, 26), (0.3, 34)):
+        _clear()
+        ob = half_cube()
+        mirror(cut=False, auto_threshold=False, threshold=limit)
+        assert extrude.set_params(bpy.context, plane_rotate_x=20.0) == {'FINISHED'}
+        assert len(ob.data.vertices) == count, (limit, len(ob.data.vertices))
+    _clear()
+    ob = half_cube()
+    mirror(cut=False, auto_threshold=False, threshold=0.4)
+    extrude.set_params(bpy.context, plane_rotate_x=20.0)
+    import math
+    c, s = math.cos(math.radians(40)), math.sin(math.radians(40))
+    p = Vector((0.0, 0.5, 0.0))                          # an edge middle of the open side
+    q = Vector((0.0, c * 0.5, s * 0.5))
+    mid = (p + q) / 2
+    assert any((o - mid).length < 1e-4 for o in _points(ob)), tuple(mid)
+
+
+def test_manipulator_sits_at_the_mirror_plane_centre():
+    _clear()
+    ob = half_cube()
+    ob.location = (0.0, 2.0 * k(), 1.0 * k())
+    mirror(offset=0.25)                 # World: the plane centre is on the X axis
+    rec = _rec(ob)
+    centre, axes, arrow = poly_mirror.ring_frame(ob, rec)
+    assert (centre / k() - Vector((0.25, 0.0, 0.0))).length < 1e-5, tuple(centre)
+    assert (arrow - Vector((1.0, 0.0, 0.0))).length < 1e-6
+    _clear()
+    ob = half_cube()
+    mirror()
+    assert extrude.set_params(bpy.context, plane_rotate_y=30.0) == {'FINISHED'}
+    rec = _rec(ob)
+    centre, axes, arrow = poly_mirror.ring_frame(ob, rec)
+    assert (arrow - Vector((0.8660254, 0.0, -0.5))).length < 1e-5, tuple(arrow)        # turned with the plane
+    _clear()
+    ob = half_cube()
+    ob.location = (0.0, 2.0 * k(), 1.0 * k())
+    mirror(position='BOUNDING_BOX')     # the side of the box the copy goes to, the box's middle otherwise
+    centre, _axes, _arrow = poly_mirror.ring_frame(ob, _rec(ob))
+    assert (centre / k() - Vector((0.0, 2.0, 1.0))).length < 1e-5, tuple(centre)
+
+
+def test_every_recorded_node_has_channel_box_rows():
+    """Channel Box INPUTS shows a value field for every row of every kit node (polyMirror among them)."""
+    hist = bpy.context.window_manager.allset_history
+    names = {p.identifier for p in hist.bl_rna.properties}
+    missing = {spec.node: [f for f in spec.fields if f + "_text" not in names] for spec in extrude.SPECS.values()}
+    assert not any(missing.values()), {k: v for k, v in missing.items() if v}

@@ -56,6 +56,12 @@ def _bevel_props():
                                 description="Faces across the bevel"),
         "depth": FloatProperty(name="Depth", default=1.0, min=-1.0, max=1.0, options={'SKIP_SAVE'},
                                description="Roundness of the bevel: 1 round, 0 flat, -1 inverted"),
+        "mitering": IntProperty(name="Mitering", default=0, min=0, max=4, options={'SKIP_SAVE'},
+                                description="Corner where two bevelled edges turn in a flat surface: 0 Auto, "
+                                            "1 Uniform, 2 Patch, 3 Radial, 4 None"),
+        "miter_along": IntProperty(name="Miter Along", default=0, min=0, max=3, options={'SKIP_SAVE'},
+                                   description="Direction of the miter: 0 Auto (the other choices keep Auto's "
+                                               "shape)"),
         "chamfer": BoolProperty(name="Chamfer", default=True, options={'SKIP_SAVE'},
                                 description="Cut the edge off (off: keep the old corner, the new points run along "
                                             "the two faces)"),
@@ -66,6 +72,14 @@ def _bevel_props():
                                          options={'SKIP_SAVE'},
                                          description="New edges whose faces meet at more than this angle (degrees) "
                                                      "are hard, the others soft"),
+        "subdivide_ngons": BoolProperty(name="Subdivide Ngons", default=True, options={'SKIP_SAVE'},
+                                        description="A corner where three or more bevelled edges meet becomes quads "
+                                                    "(off: one polygon)"),
+        "merge_vertices": BoolProperty(name="Merge Vertices", default=True, options={'SKIP_SAVE'},
+                                       description="Merge the vertices the bevel makes on top of each other"),
+        "merge_vertex_tolerance": FloatProperty(name="Merge Vertex Tolerance", default=0.0001, min=0.0,
+                                                options={'SKIP_SAVE'},
+                                                description="How close vertices merge (Maya units)"),
     }
 
 
@@ -107,10 +121,9 @@ class ALLSET_OT_bevel(_BevelProps, bpy.types.Operator):
             if ob.type != 'MESH':
                 continue
             bm = bmesh.from_edit_mesh(ob.data)
-            if chamfer:
-                if bevel_maya.chamfer_vertices(bm, [v for v in bm.verts if v.select]):
-                    bmesh.update_edit_mesh(ob.data)
-                    done += 1
+            if chamfer:      # an editable polyChamfer node (its Width in the In-View Editor after T)
+                from . import poly_nodes
+                done += bool(poly_nodes.record(context, poly_nodes.CHAMFER, dict(poly_nodes.CHAMFER.defaults), [ob]))
                 continue
             if not any(e.select for e in bm.edges):
                 continue

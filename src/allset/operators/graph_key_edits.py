@@ -39,9 +39,11 @@ def editor_curves(context):
 
 
 def selected_keys(context):
-    """[(fcurve, [selected keyframe points])] in the key editor."""
+    """[(fcurve, [selected keyframe points])] in the key editor (in the Graph Editor the driven-key curves the kit
+    draws too)."""
+    from ..ui import graph_driven
     out = []
-    for fc in editor_curves(context):
+    for fc in editor_curves(context) + [fc for fc, _chan in graph_driven.editable(context)]:
         pts = [kp for kp in fc.keyframe_points if kp.select_control_point]
         if pts:
             out.append((fc, pts))
@@ -66,7 +68,8 @@ def _remove(fc, pts):
 
 def delete_selected(context):
     """Delete Keys from a key editor: the selected keys. Count removed."""
-    n = 0
+    from . import graph_driven_keys
+    n = graph_driven_keys.delete_selected(context)     # driven-key curves first: a curve without keys goes
     for fc, pts in selected_keys(context):
         n += len(pts)
         _remove(fc, pts)
@@ -77,11 +80,21 @@ _clip = {"from": None}     # who filled the last clipboard: "editor" (Blender's 
 
 
 def copy_selected(context):
-    """Copy Keys from a key editor = the editor's own key buffer (Edit > Paste in the editor reads it)."""
+    """Copy Keys from a key editor = the editor's own key buffer (Edit > Paste in the editor reads it); in the Graph
+    Editor the selected driven keys go to the kit's clipboard (``graph_driven_keys``) along."""
     space = _space(context)
     if space is None or not has_selected_keys(context):
         return 0
-    (bpy.ops.graph.copy if space.type == 'GRAPH_EDITOR' else bpy.ops.action.copy)()
+    from . import graph_driven_keys
+    native = any(kp.select_control_point for fc in editor_curves(context) for kp in fc.keyframe_points)
+    n = graph_driven_keys.copy_selected(context, native) if space.type == 'GRAPH_EDITOR' else 0
+    if native:
+        try:
+            (bpy.ops.graph.copy if space.type == 'GRAPH_EDITOR' else bpy.ops.action.copy)()
+        except RuntimeError:
+            native = False
+    if not (n or native):
+        return 0
     _clip["from"] = "editor"
     return sum(len(p) for _f, p in selected_keys(context))
 
@@ -108,6 +121,19 @@ def paste_editor(context, time_range="Current", time_offset=0.0, value_offset=0.
     space = _space(context)
     if space is None:
         return 0
+    graph = space.type == 'GRAPH_EDITOR'
+    from . import graph_driven_keys
+    if graph and graph_driven_keys.has_clip():      # driven keys copied: the kit's clipboard (time keys along)
+        n = graph_driven_keys.paste(context, time_range, time_offset, value_offset, copies, method)
+        if not graph_driven_keys.clip_native():
+            return n
+        return n + paste_editor_native(context, time_range, time_offset, value_offset, copies, method)
+    return paste_editor_native(context, time_range, time_offset, value_offset, copies, method)
+
+
+def paste_editor_native(context, time_range="Current", time_offset=0.0, value_offset=0.0, copies=1, method="Merge"):
+    """Paste Keys from the editor's own key buffer."""
+    space = _space(context)
     graph = space.type == 'GRAPH_EDITOR'
     paste = bpy.ops.graph.paste if graph else bpy.ops.action.paste
     offset = 'NONE' if time_range == "Clipboard" else 'START'

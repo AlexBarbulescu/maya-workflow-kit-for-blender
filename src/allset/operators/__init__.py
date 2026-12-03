@@ -16,6 +16,7 @@ from . import edge_loops  # Insert / Offset Edge Loop, Slide Edge (#31)
 from . import connect_tool  # Mesh Tools > Connect tool (#322)
 from . import move_component  # Edit Mesh > Transform (Transform Component)
 from . import duplicate_face  # Edit Mesh > Duplicate (polyChipOff)
+from . import poly_nodes  # Merge / Wedge / Edit Edge Flow / Circularize / Chamfer / Extract history nodes
 from . import window_toggle  # Hotkey Editor: Custom Scripts > Windows toggles (#541)
 from . import extrude_curve  # Edit Mesh > Extrude of faces along a selected curve
 from . import ik_rp  # #162: Maya ikRPsolver pole vector / twist
@@ -56,7 +57,7 @@ classes = (*display.classes, *group.classes, *hold.classes, *taphold.classes,
            *key_batch3.classes, *bookmarks.classes, *curve_tools.classes, *curves_maya.classes,
            *poly_maya.classes, *rig_maya.classes, *loop_pick.classes,
            *select_convert.classes, *poly_draw.classes, *quad_draw.classes,
-           *edge_loops.classes, *connect_tool.classes, *move_component.classes, *duplicate_face.classes, *window_toggle.classes,
+           *edge_loops.classes, *connect_tool.classes, *move_component.classes, *duplicate_face.classes, *poly_nodes.classes, *window_toggle.classes,
            *extrude_curve.classes, *transfer_attributes.classes)
 
 from . import deformers  # noqa: E402  Maya Deform menu deformers + Paint Weights (#34)
@@ -203,6 +204,10 @@ from . import manip_scale  # noqa: E402  #200: Maya Scale manipulator centre / a
 classes += manip_scale.classes
 from . import manip_move  # noqa: E402  #597: Move manipulator drag that takes X / C / V / J during the drag
 classes += manip_move.classes
+from . import manip_rotate  # noqa: E402  Rotate manipulator ring drag without Blender's axis line
+classes += manip_rotate.classes
+from . import uv_manip_drag  # noqa: E402  #634: UV Editor manipulator drag that takes X / V / J during the drag
+classes += uv_manip_drag.classes
 from . import edge_rotate  # noqa: E402  #429: Ctrl+Shift Rotate drag kept on the edges
 classes += edge_rotate.classes
 from . import edge_marquee  # noqa: E402  #438: an edge marquee picks every edge it touches
@@ -220,6 +225,8 @@ from . import graph_scale_box  # noqa: E402  Graph Editor Scale Keys manipulator
 classes += graph_scale_box.classes
 from . import graph_handle_drag  # noqa: E402  Graph Editor tangent handles like Maya (#296)
 classes += graph_handle_drag.classes
+from . import graph_driven_keys  # noqa: E402  Graph Editor: pick / move / delete driven-key curve keys (#635)
+classes += graph_driven_keys.classes
 from . import graph_region  # noqa: E402  Graph Editor Region Keys tool, Select > Prefer Selected Curves
 classes += graph_region.classes
 from . import graph_hover  # noqa: E402  Graph Editor Select > Pre-Select Highlight
@@ -434,6 +441,7 @@ def unregister():
     graph_hover.unregister_handlers()
     graph_region.unregister_timers()
     graph_handle_drag.unregister_timers()
+    graph_driven_keys.unregister_timers()
     graph_move.unregister_timers()
     graph_move.unregister_props()
     modify_maya.unregister_props()

@@ -138,6 +138,30 @@ def s_loop_check():
 
 
 @step
+def s_hover_border():
+    with uv_ctx():
+        bpy.ops.uv.select_all(action='DESELECT')
+    hover((0.0, 1.5 / N))
+
+
+@step
+def s_double_click_border():
+    check("double-click item runs on a border edge", double_click() == {'FINISHED'})
+
+
+@step
+def s_wait_border():
+    pass
+
+
+@step
+def s_border_check():
+    edges = selected_uv_edges()
+    want = {((0.0, round(1 / N, 3)), (0.0, round(2 / N, 3)))}
+    check(f"double-click on a UV border edge = that edge only, like Maya ({sorted(edges)})", edges == want)
+
+
+@step
 def s_hover_ring():
     hover((0.25, 0.5))
 

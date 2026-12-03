@@ -111,12 +111,19 @@ def ring_point(axis):
     xy = paths['XYZ'.index(axis)]
     centre, axes = frame()
     c = region_xy(centre) - Vector((region.x, region.y))
-    others = [a for a in 'XYZ' if a != axis]
-    want = region_xy(centre + (axes.col['XYZ'.index(others[0])] + axes.col['XYZ'.index(others[1])]) * 0.1)
-    want = (want - Vector((region.x, region.y)) - c).normalized()
+    # the drawn front half of the ring: its point farthest from the arrows (they win where they cross it)
+    tips = [arrow_point(a, 1.0)[0] - Vector((region.x, region.y)) for a in 'XYZ']
+
+    def clear(p):
+        out = []
+        for t in tips:
+            d = t - c
+            k = max(0.0, min(1.0, (p - c).dot(d) / max(d.length_squared, 1e-9)))
+            out.append((c + d * k - p).length)
+        return min(out)
     pts = [Vector((float(x), float(y))) for x, y in xy]
-    best = max(range(len(pts)), key=lambda i: (pts[i] - c).normalized().dot(want))
-    p, q = pts[best], pts[(best + 1) % len(pts)]
+    best = max(range(1, len(pts) - 1), key=lambda i: clear(pts[i]))
+    p, q = pts[best], pts[best + 1]
     return Vector((region.x + p.x, region.y + p.y)), (q - p).normalized()
 
 

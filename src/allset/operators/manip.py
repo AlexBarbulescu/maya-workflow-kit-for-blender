@@ -45,7 +45,7 @@ def component_pivot_edit(context):
     """D / Insert edit the component pivot: the Move / Rotate / Scale tool stays, and like Maya its drags move the
     pivot, never the components."""
     from . import hold
-    return context.mode == hold.EDIT_MODE and hold.COMPONENT.on
+    return hold.component_mode(context) and hold.COMPONENT.on
 
 
 def move_pivot(axes, button):
@@ -538,10 +538,15 @@ class ALLSET_OT_manip_click(bpy.types.Operator):
     bl_options = {'INTERNAL'}
 
     def invoke(self, context, _event):
-        if not from_xform_gizmo(context):
+        if not from_xform_gizmo(context) or context.mode in JOINT_CLICK_MODES:
             return {'PASS_THROUGH'}
         gz = next((g for g in context.gizmo_group.gizmos if g.is_highlight), None)
         return {'FINISHED'} if gz is not None else {'PASS_THROUGH'}
+
+
+# Joints: a click on the manipulator still picks the joint under it (the manipulator sits on the picked joint, and
+# a click there picks that joint alone out of a chain); only a drag on a handle transforms
+JOINT_CLICK_MODES = ('POSE', 'EDIT_ARMATURE')
 
 
 def _slider_takes_mmb(context):
@@ -616,7 +621,16 @@ class ALLSET_OT_manip_mmb(bpy.types.Operator):
                 res = component_scale.start(context, kwargs, 'MIDDLEMOUSE')
             elif self.mode == 'TRANSLATE':
                 from . import live_translate
+                # along the active handle (none: the free move in the view plane) as the kit's own Move drag, so
+                # X / C / V / J work during it and no axis line is drawn (a Ctrl held at the start, Ctrl+MMB in
+                # component_local, does not snap)
+                axes = (handle or {}).get("constraint_axis", (False, False, False))
+                if kit_move(context, axes, (handle or {}).get("orient_type", 'GLOBAL'), button='MIDDLEMOUSE',
+                            ctrl_kept=True):
+                    return {'FINISHED'}
                 res = live_translate.start(context, kwargs, 'MIDDLEMOUSE')
+            elif handle and kit_rotate(context, handle, button='MIDDLEMOUSE', ctrl_kept=True):
+                return {'FINISHED'}
             else:
                 res = op('INVOKE_DEFAULT', **kwargs)
         except RuntimeError:     # nothing to transform (poll failed)
@@ -788,13 +802,66 @@ class ALLSET_OT_manip_ctrl(bpy.types.Operator):
                 if otype not in builtin and frame is not None:
                     kwargs["orient_matrix"] = frame
                 bpy.ops.allset.component_slide('INVOKE_DEFAULT', **kwargs)
-            else:
+            elif not kit_move(context, axes, otype, ctrl_kept=True):
                 from . import live_translate
                 without_ctrl_snap(context, lambda: live_translate.start(
                     context, {"constraint_axis": axes, "orient_type": otype, "release_confirm": True}))
         except RuntimeError:
             return {'CANCELLED'}
         return {'FINISHED'}
+
+
+def kit_move(context, axes, otype, button='LEFTMOUSE', ctrl_kept=False):
+    """A Move along the handle with constraint ``axes`` (an axis or a plane) as the kit's own Move drag
+    (operators/manip_move.py: no line drawn across the view, snap keys work during it), where the plain handle drag
+    is the kit's too; no axis at all = the free move in the view plane. False elsewhere (pivot editing, live
+    surface, hidden groups, any other constraint): the caller runs Blender's move."""
+    from mathutils import Matrix
+    from ..ui import manipulator
+    from . import group, live_translate
+    if (live_translate.enabled(context) or manipulator.pivot_edit(context)
+            or (context.mode == 'OBJECT' and group.hidden_groups(context))):
+        return False
+    axes = tuple(bool(a) for a in axes) or (False, False, False)
+    plane = {(True, True, False): 'XY', (False, True, True): 'YZ', (True, False, True): 'XZ'}.get(axes)
+    if plane is None and sum(axes) not in (0, 1):
+        return False
+    builtin = {'GLOBAL', 'LOCAL', 'NORMAL', 'GIMBAL', 'VIEW', 'CURSOR', 'PARENT'}
+    frame = manipulator.pivot_frame(context, 'TRANSLATE')[1]
+    custom = otype not in builtin and frame is not None
+    if plane:
+        kw = {"mode": 'PLANE', "plane": plane}
+    elif any(axes):
+        kw = {"mode": 'AXIS', "axis": 'XYZ'[axes.index(True)]}
+    else:
+        kw = {"mode": 'CENTER'}         # no constraint: the free move in the view plane through the pivot
+    res = bpy.ops.allset.manip_move('INVOKE_DEFAULT', constraint_axis=axes,
+                                    orient_type=otype if otype in builtin else 'GLOBAL', orient_matrix_type='GLOBAL',
+                                    orient_matrix=frame.to_3x3() if custom else Matrix.Identity(3),
+                                    release_confirm=True, ctrl_kept=ctrl_kept, button=button, **kw)
+    return bool(res & {'RUNNING_MODAL', 'FINISHED'})
+
+
+def kit_rotate(context, handle, button='LEFTMOUSE', ctrl_kept=False):
+    """A Rotate about the one axis of ``handle`` as the kit's own ring drag (operators/manip_rotate.py: no line drawn
+    across the view, J works during it). False for the view ring / trackball and hidden groups: the caller runs
+    Blender's rotate."""
+    from mathutils import Matrix
+    from ..ui import manipulator
+    from . import group
+    axes = tuple(bool(a) for a in handle.get("constraint_axis", ()))
+    if sum(axes) != 1 or (context.mode == 'OBJECT' and group.hidden_groups(context)):
+        return False
+    otype = handle.get("orient_type", 'GLOBAL')
+    builtin = {'GLOBAL', 'LOCAL', 'NORMAL', 'GIMBAL', 'VIEW', 'CURSOR', 'PARENT'}
+    frame = manipulator.pivot_frame(context, 'ROTATE')[1]
+    custom = otype not in builtin and frame is not None
+    res = bpy.ops.allset.manip_rotate('INVOKE_DEFAULT', orient_axis='XYZ'[axes.index(True)], constraint_axis=axes,
+                                      orient_type=otype if otype in builtin else 'GLOBAL',
+                                      orient_matrix_type='GLOBAL',
+                                      orient_matrix=frame.to_3x3() if custom else Matrix.Identity(3),
+                                      release_confirm=True, ctrl_kept=ctrl_kept, button=button)
+    return bool(res & {'RUNNING_MODAL', 'FINISHED'})
 
 
 SNAP_INVERT_KEYS = {'LEFT_CTRL', 'RIGHT_CTRL'}
@@ -1094,8 +1161,17 @@ class ALLSET_OT_manip_mmb_auto(bpy.types.Operator):
                               release_confirm=True)
                 if self.mode == 'RESIZE':
                     from . import component_scale
+                    # the kit's Scale drag along that axis, as the middle drag on an active handle (no axis line);
+                    # the negative scale guard keeps its own drag
+                    if (not component_scale.enabled(context)
+                            and ALLSET_OT_manip_mmb._maya_scale({"constraint_axis": kwargs["constraint_axis"],
+                                                                 "orient_type": self._otype}) != {'PASS_THROUGH'}):
+                        return {'FINISHED'}
                     component_scale.start(context, kwargs, 'MIDDLEMOUSE')
-                else:
+                elif not (self.mode == 'TRANSLATE'
+                          and kit_move(context, kwargs["constraint_axis"], self._otype, button='MIDDLEMOUSE',
+                                       ctrl_kept=True)):
+                    # (a Move runs as the kit's own Move drag where it can: snap keys during it, no axis line)
                     if self.mode == 'TRANSLATE':
                         from . import pivot
                         pivot.origins_for_groups(context)

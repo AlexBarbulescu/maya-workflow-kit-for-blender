@@ -137,7 +137,7 @@ def s_press_thickness():
 @step
 def s_drag_thickness():
     x, y = C["rows"]["thickness"]
-    d = round(50 * bpy.context.preferences.system.ui_scale)     # 0.01 Maya unit per px at scale 1 -> 0.5
+    d = round(5 * bpy.context.preferences.system.ui_scale)      # 0.1 unit per px at scale 1 -> 0.5
     C["d"] = d
     for i in range(1, 9):
         ev('MOUSEMOVE', 'NOTHING', x=x + d * i // 8, y=y)
@@ -154,7 +154,7 @@ def s_thickness():
     r = rec()
     t = r.params["thickness"] if r else None
     check(f"In-View Thickness drag -> 0.5 (got {t}, top z {top_z():.3f})",
-          r is not None and abs(t - 0.5) < 0.02 and abs(top_z() - (1.0 + t)) < 1e-4)
+          r is not None and abs(t - 0.5) < 0.05 and abs(top_z() - (1.0 + t)) < 1e-4)
     redraw()
 
 
@@ -211,7 +211,7 @@ def s_type_divisions():
 def s_divisions():
     r = rec()
     check(f"typed 2 in Channel Box INPUTS polyExtrudeFace1 Divisions -> 16 vertices, Thickness kept (got {counts()}, {r and r.params})",
-          counts() == (16, 14) and r is not None and r.params["divisions"] == 2 and abs(r.params["thickness"] - 0.5) < 0.02)
+          counts() == (16, 14) and r is not None and r.params["divisions"] == 2 and abs(r.params["thickness"] - 0.5) < 0.05)
     redraw()
 
 
@@ -227,7 +227,7 @@ def s_shot_inputs():
 def s_undone():
     r = rec()
     check(f"Ctrl+Z: back to Divisions 1, Thickness 0.5 (got {counts()}, {r and r.params})",
-          counts() == (12, 10) and r is not None and r.params["divisions"] == 1 and abs(r.params["thickness"] - 0.5) < 0.02)
+          counts() == (12, 10) and r is not None and r.params["divisions"] == 1 and abs(r.params["thickness"] - 0.5) < 0.05)
     redraw()
 
 

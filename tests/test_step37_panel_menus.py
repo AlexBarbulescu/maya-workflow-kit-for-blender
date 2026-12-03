@@ -202,6 +202,39 @@ def test_show_all_none():
     assert ps.lights_shown(space) and space.overlay.show_extras
 
 
+def test_lights_off_keeps_the_light_in_a_lit_view():
+    """#605: in a view lit by the scene lights, Show > Lights off hides the light shapes through the Extras and keeps
+    the light filter on (the lights still light the view), also with cameras shown; Show > Cameras on brings the
+    shapes back together. A view without scene lighting hides them by type and keeps the camera shapes."""
+    space = _space()
+    ctx = Ctx(space)
+    ps = import_module(kit.MODULE + ".ui.panel_state")
+    sh = space.shading
+    shading0 = sh.type
+    try:
+        pm.apply(ctx, "SHOW_ALL")
+        sh.type = 'MATERIAL'
+        sh.use_scene_lights = True
+        pm.apply(ctx, "SHOW_LIGHTS")
+        assert space.show_object_viewport_light and not space.overlay.show_extras
+        assert not pm.state(ctx, "SHOW_LIGHTS") and not pm.state(ctx, "SHOW_CAMERAS")
+        assert space.show_object_viewport_camera            # the user's camera filter stays
+        pm.apply(ctx, "SHOW_CAMERAS")                       # not drawn -> drawn again, with the light shapes
+        assert pm.state(ctx, "SHOW_CAMERAS") and pm.state(ctx, "SHOW_LIGHTS")
+        assert space.show_object_viewport_light
+        pm.apply(ctx, "SHOW_LIGHTS")
+        sh.type = 'SOLID'
+        ps._on_shading()                                    # the shading watcher (message bus) in a running UI
+        assert not space.show_object_viewport_light and space.overlay.show_extras
+        assert pm.state(ctx, "SHOW_CAMERAS") and not pm.state(ctx, "SHOW_LIGHTS")
+        sh.type = 'RENDERED'
+        ps._on_shading()
+        assert space.show_object_viewport_light and not space.overlay.show_extras
+    finally:
+        sh.type = shading0
+        pm.apply(ctx, "SHOW_ALL")
+
+
 def test_apply_current_to_all():
     spaces = [s for scr in bpy.data.screens for a in scr.areas for s in a.spaces if s.type == 'VIEW_3D']
     assert len(spaces) > 1, len(spaces)

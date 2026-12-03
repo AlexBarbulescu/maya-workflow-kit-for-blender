@@ -16,7 +16,7 @@ from sim import check, ev, run, setup, step, tap, view3d, win, MODULE  # noqa: E
 
 C = {}
 SLIDES = ('TRANSFORM_OT_edge_slide', 'TRANSFORM_OT_vert_slide')
-MOVES = ('TRANSFORM_OT_translate', 'ALLSET_OT_live_translate')
+MOVES = ('TRANSFORM_OT_translate', 'ALLSET_OT_live_translate', 'ALLSET_OT_manip_move')  # #601: the kit's handle drag
 
 
 def mod(name):

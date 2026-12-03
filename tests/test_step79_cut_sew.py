@@ -98,7 +98,7 @@ def test_entries():
     assert "UV/3D Cut and Sew UV Tool" not in notices.NOTICES
     assert shelf_map.BY_COMMAND["SetCutSewUVTool"][0] == "allset.cut_sew_tool_set"
     # the UV Editor's Shift+RMB menus list Maya's UV Editor Cut / Sew tools under Tools
-    for name in ("SHIFT_UV", "SHIFT_UV_SHELL", "SHIFT_UV_FACE"):
+    for name in ("SHIFT_UV", "SHIFT_UV_SHELL", "SHIFT_UV_FACE", "SHIFT_UV_EDGE", "SHIFT_UV_VERTEX"):
         tools = dict(e for e in menus.MENUS[name].items if e != menus.DIVIDER)["Tools"]
         got = dict(e for e in tools.items if e != menus.DIVIDER)
         assert got["Cut Tool"] == ("item", "UV Editor/Tools/Cut") and got["Sew Tool"] == ("item", "UV Editor/Tools/Sew")

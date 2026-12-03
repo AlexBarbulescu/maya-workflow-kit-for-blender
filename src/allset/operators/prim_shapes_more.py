@@ -43,18 +43,25 @@ Mesh, _a, AXIS = ps.Mesh, ps._a, ps.AXIS
 # like prim_shapes' Round Cap (polyHelix Direction: enum Clockwise / Counterclockwise, menu 1). Defaults = the Create
 # menu commands; limits = the attributes' minimum / maximum (no maxima unless listed).
 # polyPipe Subdivisions Caps: the menu creates 0 although setAttr's minimum is 1; 0 and 1 build the same pipe.
+SOCCER_UVS = ("None", "Normalization Off", "Normalize Each Face Separately", "Normalize Collectively",
+              "Normalize Collectively and Preserve Aspect Ratio")
 NODES = {
-    "polyPipe": [*AXIS, _a("radius", "Radius", 1.0, "length", 0.01), _a("height", "Height", 2.0, "length", 0.01),
+    "polyPipe": [*AXIS, ps.BASELINE, _a("radius", "Radius", 1.0, "length", 0.01),
+                 _a("height", "Height", 2.0, "length", 0.01),
                  _a("thickness", "Thickness", 0.5, "length", 0.01),
                  _a("subdivisionsAxis", "Subdivisions Axis", 20, "int", 3),
                  _a("subdivisionsHeight", "Subdivisions Height", 1, "int", 1),
                  _a("subdivisionsCaps", "Subdivisions Caps", 0, "int", 0),
-                 _a("roundCap", "Round Cap", False, "bool")],
-    "polyHelix": [*AXIS, _a("coils", "Coils", 3.0, "float", 0.5), _a("height", "Height", 2.0, "length", 0.01),
+                 _a("createUVs", "Create UVs", True, "bool"),
+                 _a("roundCap", "Round Cap", False, "bool"),
+                 _a("roundCapHeightCompensation", "Round Cap Height Compensation", False, "bool")],
+    "polyHelix": [*AXIS, ps.BASELINE, _a("coils", "Coils", 3.0, "float", 0.5),
+                  _a("height", "Height", 2.0, "length", 0.01),
                   _a("width", "Width", 2.0, "length", 0.01), _a("radius", "Radius", 0.4, "length", 0.01),
                   _a("subdivisionsAxis", "Subdivisions Axis", 8, "int", 3, 1001),
                   _a("subdivisionsCoil", "Subdivisions Coil", 50, "int", 2, 10001),
                   _a("subdivisionsCaps", "Subdivisions Caps", 0, "int", 0, 1001),
+                  _a("createUVs", "Create UVs", 2, ("enum", ps.CREATE_UVS)),
                   _a("roundCap", "Round Cap", False, "bool"),
                   _a("direction", "Direction", 1, ("enum", ("Clockwise", "Counterclockwise")))],
     "polyGear": [_a("sides", "Sides", 16, "int", 3), _a("radius", "Radius", 1.0, "length", 0.001),
@@ -65,9 +72,11 @@ NODES = {
                  _a("gearOffset", "Gear Offset", 0.2, "length", 0.0),
                  _a("gearTip", "Gear Tip", 0.5, "float", 0.0), _a("gearMiddle", "Gear Middle", 1.2, "float", 0.0),
                  _a("twist", "Twist", 0.0, "angle"), _a("taper", "Taper", 1.0, "float", 0.001)],
-    "polyPrimitiveMisc": [*AXIS, _a("radius", "Radius", 1.0, "length", 0.01),
-                          _a("sideLength", "Side Length", 0.4036, "length", 0.01)],
+    "polyPrimitiveMisc": [*AXIS, ps.BASELINE, _a("radius", "Radius", 1.0, "length", 0.01),
+                          _a("sideLength", "Side Length", 0.4036, "length", 0.01),
+                          _a("createUVs", "Create UVs", 3, ("enum", SOCCER_UVS))],
 }
+# Soccer Ball: Create UVs leaves the shape's UVs as they are (a value the node keeps, like Maya's)
 # Soccer Ball: Maya keeps Side Length = Radius * 0.4036 (both ways: radius 2 -> side 0.8072, side 1 -> radius 2.4777);
 # the shape follows the radius.
 SOCCER_SIDE = 0.4036
@@ -125,6 +134,8 @@ def poly_pipe(a):
     mid, half = r - t / 2, t / 2
     prof = []   # (radius, y) of each ring along the loop
     h = h / 2   # Maya's pipe is half its Height attribute tall (height 3 -> y +-0.75)
+    if rnd and a.get("roundCapHeightCompensation"):
+        h = max(h - t, 0.0)     # the round caps stay inside the height: the walls get a cap's height shorter at each end
     for j in range(sh + 1):
         prof.append((ri, -h / 2 + h * j / sh))
     for c in range(1, sc):
@@ -162,7 +173,8 @@ def poly_pipe(a):
         for w in walls:
             for k in w[:-1]:
                 hard |= {frozenset((k * n + i, (k + 1) * n + i)) for i in range(n)}
-    return Mesh(orient_z(verts, a), faces, uvs, hard)
+    lift = ps._baseline(a, max(abs(yy) for _rr, yy in prof))     # Height Baseline: along the whole height
+    return Mesh(orient_z(ps._shifted(verts, lift), a), faces, uvs, hard)
 
 
 # Pipe wall verticals / helix lengthwise edges are hard from 30 degrees per side on (pipe 12 sides hard, 13 soft;
@@ -287,7 +299,7 @@ def poly_helix(a):
     if not rnd:
         for q in (body0, body0 + N):
             hard |= {frozenset((q * n + k, q * n + (k + 1) % n)) for k in range(n)}
-    return Mesh(ps._orient(verts, a), faces, uvs, hard)
+    return Mesh(ps._orient(ps._shifted(verts, ps._baseline(a, h / 2)), a), faces, uvs, hard)
 
 
 # --- polyGear -------------------------------------------------------------------------------------------------
@@ -583,7 +595,7 @@ def poly_soccer_ball(a):
     verts, faces, uvs = _soccer()
     r = a["radius"]
     verts = [(x * r, y * r, z * r) for x, y, z in verts]
-    return Mesh(orient_z(verts, a), faces, uvs, ())
+    return Mesh(orient_z(ps._shifted(verts, ps._baseline(a, r)), a), faces, uvs, ())
 
 
 POLY = {"polyPipe": poly_pipe, "polyHelix": poly_helix, "polyGear": poly_gear, "polyPrimitiveMisc": poly_soccer_ball}

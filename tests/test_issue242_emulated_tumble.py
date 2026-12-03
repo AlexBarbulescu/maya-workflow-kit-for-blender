@@ -9,6 +9,7 @@ import kit
 
 view = import_module(kit.MODULE + ".operators.view")
 keystate = import_module(kit.MODULE + ".operators.keystate")
+option_click = import_module(kit.MODULE + ".ui.option_click")
 
 
 def _with(emulate, modifier, held):
@@ -26,7 +27,7 @@ def _with(emulate, modifier, held):
 def test_emulated_alt_drag():
     assert _with(True, 'ALT', True) is True
     assert _with(True, 'ALT', False) is False
-    assert _with(True, 'ALT', None) is False        # OS can't tell: a real middle drag is never taken
+    assert _with(True, 'ALT', None) is False        # OS can't tell, no Alt in the window's key state: a real drag
     assert _with(False, 'ALT', True) is False
     try:
         bpy.context.preferences.inputs.mouse_emulate_3_button_modifier = 'OSKEY'
@@ -50,3 +51,16 @@ def test_keymap_item_first_and_passes_through():
         mmb = [it[0] for it in kd.items(km) if it[1].get("type") == "MIDDLEMOUSE"]
         assert mmb and mmb[0] == "allset.emulated_tumble", (km, mmb)
     assert "allset.emulated_tumble" in maya_patches.PASS_THROUGH_FIRST
+
+
+def test_emulated_alt_drag_where_the_os_cant_tell():
+    """macOS / Linux: the window's key state still holds Alt after Blender turned Alt+LMB into a middle press."""
+    old = option_click.latest_modifiers
+    try:
+        for alt in (True, False):
+            option_click.latest_modifiers = lambda alt=alt: {"ctrl": False, "shift": False, "alt": alt}
+            assert _with(True, 'ALT', None) is alt, alt
+            assert _with(True, 'ALT', False) is False       # the OS says no: the OS wins
+            assert _with(False, 'ALT', None) is False       # Emulate off: never
+    finally:
+        option_click.latest_modifiers = old

@@ -31,9 +31,10 @@ from . import curves_math as cm
 from .. import undo_steps
 from . import curves_maya, extrude
 
-# Channel Box rows in Maya's order of the node's attributes; the In-View Editor starts with the plain extrusion's rows
+# Channel Box rows in Maya's order of the node's attributes; the In-View Editor shows the plain extrusion's rows
+# (Twist and Taper stay in Channel Box INPUTS, like Maya)
 FIELDS = ("local_translate_z", "offset", "keep_faces_together", "divisions", "twist", "taper", "thickness")
-VIEW_FIELDS = ("thickness", "local_translate_z", "offset", "divisions", "keep_faces_together", "twist", "taper")
+VIEW_FIELDS = ("thickness", "local_translate_z", "offset", "divisions", "keep_faces_together")
 LABELS = {"divisions": "Divisions", "taper": "Taper", "twist": "Twist", "local_translate_z": "Local Translate Z",
           "offset": "Offset", "thickness": "Thickness", "keep_faces_together": "Keep Faces Together"}
 DEFAULTS = {"divisions": 1, "taper": 1.0, "twist": 0.0, "local_translate_z": 0.0, "offset": 0.0, "thickness": 0.0,

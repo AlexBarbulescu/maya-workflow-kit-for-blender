@@ -6,9 +6,10 @@ Move = a red U arrow, a green V arrow and a centre square (free move); Rotate = 
 ending in boxes and a centre box (uniform). Dragging a handle moves the selected UVs along that handle.
 
 The kit swaps the widget of the UV Editor's Move / Rotate / Scale tools (``IMAGE_PT_tools_active._tools['UV']``)
-for ``ALLSET_GGT_uv_xform``, the same way the 3D manipulator swaps the 3D View tools. Each handle starts Blender's
-own transform (``transform.translate`` / ``rotate`` / ``resize``) with the handle's axis, so snapping, numeric input
-and the tool keys (W / E / R, the tool's own keymap) keep working; the handles act on Blender's UV data.
+for ``ALLSET_GGT_uv_xform``, the same way the 3D manipulator swaps the 3D View tools. Each handle starts the kit's UV
+drag along the handle's axis (operators/uv_manip_drag.py: Blender's ``transform.translate`` / ``rotate`` / ``resize``
+applied from the drag, so X / V / J work whenever they are pressed or released during it), and any other key gives
+the drag to Blender's own transform; the handles act on Blender's UV data.
 Handles are drawn by the kit (no Maya art) in region pixels and picked by their screen distance.
 """
 
@@ -30,8 +31,6 @@ PICK_PX = 8             # how near the pointer must be to a handle
 HEAD = 0.18             # arrow head / box size, in handle lengths
 CENTER = 0.1            # half size of the centre square / box
 
-OPS = {'TRANSLATE': "transform.translate", 'ROTATE': "transform.rotate", 'RESIZE': "transform.resize"}
-AXES = {'U': (True, False, False), 'V': (False, True, False), 'UV': (False, False, False)}
 LAST = {}               # region pointer -> (x, y) region pixels of the centre last drawn (tests read it)
 DRAWN = {}              # region pointer -> [(shapes, colour, matrix)] of the handles drawn in this redraw
 
@@ -81,6 +80,30 @@ def selected_uv_bounds(context):
     if lo is None:
         return None
     return float(lo[0]), float(lo[1]), float(hi[0]), float(hi[1])
+
+
+def selected_uv_key(context):
+    """A fingerprint of which UVs are selected (the meshes in edit mode and their picked loops), or None."""
+    import numpy as np
+    from ..operators import uv_arrays
+    sync = context.scene.tool_settings.use_uv_select_sync
+    key = []
+    depsgraph = context.view_layer.depsgraph
+    for ob in list(getattr(context, "objects_in_mode_unique_data", None) or []):
+        if ob.type != 'MESH':
+            continue
+        try:
+            bm = bmesh.from_edit_mesh(ob.data)
+        except (ValueError, RuntimeError, ReferenceError):
+            continue
+        uv = bm.loops.layers.uv.active
+        if uv is None:
+            continue
+        a = uv_arrays.read(ob, bm, uv, depsgraph, cached=True)
+        shown = uv_arrays.shown_faces(a, sync)
+        picked = _picked_loops(a, bm, uv, shown, sync, context.scene.tool_settings) & shown[a.corner_face]
+        key.append((ob.name, hash(np.flatnonzero(picked).tobytes())))
+    return tuple(key) or None
 
 
 def center_px(context, bounds):
@@ -224,14 +247,16 @@ class ALLSET_GGT_uv_xform(GizmoGroup):
             self.gizmos.remove(gz)
         self.kit_handles = []
         colours = manipulator.axis_colours()
+        kind, pivot = kind if isinstance(kind, tuple) else (kind, False)
         names = ('UV',) if kind == 'ROTATE' else ('U', 'V', 'UV')
         for handle in names:
             gz = self.gizmos.new(GIZMO)
             gz.build(kind, handle)
-            props = gz.target_set_operator(OPS[kind])
-            if kind != 'ROTATE':
-                props.constraint_axis = AXES[handle]
-                props.orient_type = 'GLOBAL'
+            # the kit's drag (operators/uv_manip_drag.py): X / V / J snap whenever pressed or released during it
+            props = gz.target_set_operator("allset.uv_manip_drag")
+            props.kind = kind
+            props.handle = handle
+            props.pivot = pivot             # D / Insert: the handles drag the pivot (operators/uv_pivot.py)
             props.release_confirm = True        # Maya: letting go of the handle ends the drag
             gz.color = {'U': colours['X'], 'V': colours['Y']}.get(handle, colours['Z'] if kind == 'ROTATE'
                                                                   else manipulator.CENTER_IDLE)
@@ -243,14 +268,18 @@ class ALLSET_GGT_uv_xform(GizmoGroup):
             gz.use_draw_scale = False       # matrix_basis is already in region pixels
             gz.use_tooltip = False      # Maya manipulators have no tooltip
             self.kit_handles.append(gz)
-        self.kit_built = kind
+        self.kit_built = (kind, pivot)
 
     def draw_prepare(self, context):
         kind = active_kind(context)
         if kind is None:
             return
-        if kind != self.kit_built:
-            self._build(kind)
+        from ..operators import uv_pivot
+        editing = uv_pivot.EDIT.editing(context)
+        if editing:
+            kind = 'TRANSLATE'              # like Maya: every tool edits the pivot with the Move handles
+        if (kind, editing) != self.kit_built:
+            self._build((kind, editing))
         from ..operators import uv_arrays
         # A transform / UV modal changes the edit mesh: reading it then is unsafe (and the handles would lag),
         # so they hide while it runs and come back at the new centre.
@@ -259,7 +288,14 @@ class ALLSET_GGT_uv_xform(GizmoGroup):
         if hide:
             LAST.pop(context.region.as_pointer(), None)
         else:
-            cx, cy = center_px(context, bounds)
+            space = context.space_data
+            if space.pivot_point == 'CURSOR':
+                # the placed / edited pivot (D / Insert, the UV Toolkit's pivot): the manipulator sits on it
+                from ..operators.uv_transform import cursor_uv
+                u, v = cursor_uv(space)
+                cx, cy = (float(t) for t in context.region.view2d.view_to_region(u, v, clip=False))
+            else:
+                cx, cy = center_px(context, bounds)
             LAST[context.region.as_pointer()] = (cx, cy)
             length = length_px(context)
             m = Matrix.Translation((cx, cy, 0.0)) @ Matrix.Scale(length, 4)

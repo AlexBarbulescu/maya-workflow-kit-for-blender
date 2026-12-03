@@ -342,6 +342,31 @@ def patch_graph_handles(kd):
              {"mode": mode}, first=True, shadows=("Graph Editor",))
 
 
+# --- Graph Editor driven-key curves (#635) -------------------------------------------------------------------------
+# The kit draws the driven-key curves (ui/graph_driven.py) and edits their keys: a left press on a driven key picks /
+# drags it (plain and Ctrl = select, Shift = toggle, Ctrl+Shift = add), a plain press elsewhere deselects them, the
+# marquee also picks them, Delete / Backspace delete the selected ones, Ctrl+C / Ctrl+V copy and paste them. Added
+# before the tangent handle items (those stay in front); each passes through when no driven key is involved.
+
+def patch_graph_driven_keys(kd):
+    for shift, ctrl, mode in ((False, False, 'SET'), (False, True, 'SET'), (True, False, 'TOGGLE'),
+                              (True, True, 'ADD')):
+        _add(kd, "Graph Editor", "allset.graph_driven_click", make_event("LEFTMOUSE", shift=shift, ctrl=ctrl),
+             {"mode": mode}, first=True, shadows=("Graph Editor", "Screen", "View2D"))
+    for shift, ctrl, mode in ((False, False, 'SET'), (True, False, 'XOR'), (False, True, 'SUB'),
+                              (True, True, 'ADD')):
+        _add(kd, "Graph Editor", "allset.graph_driven_box", make_event("LEFTMOUSE", "CLICK_DRAG", shift=shift,
+                                                                       ctrl=ctrl),
+             {"mode": mode}, first=True, shadows=("Graph Editor",))
+    for key in ("DEL", "BACK_SPACE"):
+        _add(kd, "Graph Editor", "allset.graph_driven_delete", make_event(key), first=True, shadows=("Graph Editor",))
+    # #645: Ctrl+C / Ctrl+V take the driven keys (the kit's clipboard); pass through to Blender's copy / paste else
+    _add(kd, "Graph Editor", "allset.graph_driven_copy", make_event("C", ctrl=True), first=True,
+         shadows=("Graph Editor",))
+    _add(kd, "Graph Editor", "allset.graph_driven_paste", make_event("V", ctrl=True), first=True,
+         shadows=("Graph Editor",))
+
+
 # --- Graph Editor Region Keys tool, Pre-Select Highlight, Prefer Selected Curves ----------------------------------
 # The mouse moves are watched for the curve under the mouse; a marquee is read when it ends (the Region Keys tool
 # keeps its region, Prefer Selected Curves drops the other curves' keys); with Prefer Selected Curves a press near a

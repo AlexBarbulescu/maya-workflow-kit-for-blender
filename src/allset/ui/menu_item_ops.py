@@ -68,6 +68,22 @@ def set_prop(context, target, props):
     return {'FINISHED'}
 
 
+# Ctrl / Shift of the click that runs a menu item operator (set by ClickModifiers.invoke while it runs): the key
+# state where the OS key state is unknown (macOS, Linux).
+CLICK = {"ctrl": False, "shift": False}
+
+
+class ClickModifiers:
+    """Menu item operators: keep the clicking event's Ctrl / Shift for ``ctrl_shift_held`` / ``modifier_held``."""
+
+    def invoke(self, context, event):
+        CLICK["ctrl"], CLICK["shift"] = bool(event.ctrl), bool(event.shift)
+        try:
+            return self.execute(context)
+        finally:
+            CLICK["ctrl"] = CLICK["shift"] = False
+
+
 class ALLSET_OT_menu_set_value(bpy.types.Operator):
     """Maya radio menu item: set this choice"""
     bl_idname = "allset.menu_set_value"
@@ -105,7 +121,7 @@ class ALLSET_OT_menu_unavailable(bpy.types.Operator):
         return {'CANCELLED'}
 
 
-class ALLSET_OT_menu_item(bpy.types.Operator):
+class ALLSET_OT_menu_item(ClickModifiers, bpy.types.Operator):
     """Maya menu item with an option box (press and hold: Option Box)"""
     bl_idname = "allset.menu_item"
     bl_label = "Menu Item"
@@ -188,15 +204,6 @@ def _op_description(path):
     return i18n.tip(path.rsplit('/', 1)[-1])
 
 
-# Values for commands run on a whole object:
-# Bevel fraction 0.5, Chamfer Vertices 0.25 (Blender: percent of the adjacent edge).
-WHOLE_MESH_PROPS = {
-    "Edit Mesh/Chamfer Vertices": {"offset_type": 'PERCENT', "offset_pct": 25.0, "affect": 'VERTICES'},
-    # Circularize: allset.circularize's own defaults apply; the old LoopTools "value" key made every
-    # object-mode Circularize raise TypeError
-}
-
-
 class ALLSET_OT_menu_whole_mesh(bpy.types.Operator):
     """Run a component command on every component of the selected meshes (Maya does that for an object
     selection) and come back to object mode, as one undo step"""
@@ -227,7 +234,7 @@ def run_whole_mesh(op_self, context, item, settings=None):
     if view_layer.objects.active not in meshes:
         view_layer.objects.active = meshes[0]
     mod, name = s[1].split(".")
-    props = {**s[2], **WHOLE_MESH_PROPS.get(item, {}), **(settings or {})}
+    props = {**s[2], **(settings or {})}
     option_window = option_windows.find_path(item) if settings is None else None
     saved = option_windows.saved(option_window.key) if option_window is not None and option_window.click_saved else None
     bpy.ops.object.mode_set(mode='EDIT')
@@ -443,13 +450,29 @@ def _run_on_owners(context, action, path):
 # to the shelf tab shown, factory tabs included, and prints nothing. The kit button runs
 # the path like the menu (``shelf_store.add_menu_item``, ``marking.modal.run_action(("item", path))``).
 
-def ctrl_shift_held():
-    """Ctrl and Shift both physically down (OS key state; unknown = not held)."""
+def keys_down(keys, clicked):
+    """Any of ``keys`` physically down by the OS key state; ``clicked`` (the click's modifier: a bool, or a function
+    giving it) where the OS can't tell."""
     from ..operators import keystate
+    states = [keystate.is_down(k) for k in keys]
+    if any(s is None for s in states):
+        return clicked() if callable(clicked) else clicked
+    return any(states)
 
-    def down(keys):
-        return any(keystate.is_down(k) for k in keys)
-    return down(("LEFT_SHIFT", "RIGHT_SHIFT")) and down(("LEFT_CTRL", "RIGHT_CTRL"))
+
+def click_held(name):
+    """"ctrl" / "shift" of the click running a menu item: from its ``invoke``, else (an item a popup menu runs
+    without an event: the hotbox's menus) Blender's latest event state."""
+    if CLICK[name]:
+        return True
+    from . import option_click
+    return bool(option_click.latest_modifiers().get(name))
+
+
+def ctrl_shift_held():
+    """Ctrl and Shift both down."""
+    return (keys_down(("LEFT_SHIFT", "RIGHT_SHIFT"), lambda: click_held("shift"))
+            and keys_down(("LEFT_CTRL", "RIGHT_CTRL"), lambda: click_held("ctrl")))
 
 
 def add_to_shelf_if_asked(op, context, path):
@@ -489,7 +512,7 @@ def _view3d(context):
     return best
 
 
-class ALLSET_OT_menu_run(bpy.types.Operator):
+class ALLSET_OT_menu_run(ClickModifiers, bpy.types.Operator):
     """Run a Blender operator in the largest 3D View (for Maya menu items)"""
     bl_idname = "allset.menu_run"
     bl_label = "Run in 3D View"
@@ -533,7 +556,7 @@ class ALLSET_OT_menu_run(bpy.types.Operator):
 COMPONENT_TWIN = {}       # tools a component mode swaps for another (none: the Universal Manipulator works on components too)
 
 
-class ALLSET_OT_menu_tool(bpy.types.Operator):
+class ALLSET_OT_menu_tool(ClickModifiers, bpy.types.Operator):
     """Switch the 3D View tool (for Maya menu items that pick a tool)"""
     bl_idname = "allset.menu_tool"
     bl_label = "Set Tool"

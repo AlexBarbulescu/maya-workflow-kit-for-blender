@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Double-click selection in the UV Editor, following the kit's 3D View double-click (operators/loop_pick.py).
 
-- Double-click a UV edge = its UV edge loop; Ctrl+double-click = its UV edge ring.
+- Double-click a UV edge = its UV edge loop; Ctrl+double-click = its UV edge ring. A UV border edge has no loop
+  through it: the double-click takes just that edge (Maya).
 - Double-click a UV or a UV face = its UV shell.
 - Shift adds the loop / ring / shell to the selection (plain replaces it).
 
@@ -63,6 +64,40 @@ def restore_on_top(bm, snap):
             face.uv_select = True
 
 
+def _same_uv_edge(lp, other, uv):
+    """``other`` (a loop of the neighbouring face) runs along the same UV edge as ``lp`` (the UVs meet)."""
+    eps = 1e-6
+    return ((other[uv].uv - lp.link_loop_next[uv].uv).length < eps
+            and (other.link_loop_next[uv].uv - lp[uv].uv).length < eps)
+
+
+def _uv_border(lp, uv):
+    other = lp.link_loop_radial_next
+    return other is lp or other.face.hide or not _same_uv_edge(lp, other, uv)
+
+
+def picked_border(context, synced):
+    """The one UV edge just picked lies on a UV shell border (or the mesh border)."""
+    found = []
+    for ob in _meshes(context):
+        bm = bmesh.from_edit_mesh(ob.data)
+        uv = bm.loops.layers.uv.active
+        if uv is None:
+            continue
+        if synced:
+            for e in bm.edges:
+                if e.select:
+                    found.append(e.is_boundary or any(_uv_border(lp, uv) for lp in e.link_loops))
+        else:
+            for f in bm.faces:
+                for lp in f.loops:
+                    if lp.uv_select_edge:
+                        found.append(_uv_border(lp, uv))
+        if len(found) > 2:
+            return False
+    return len(found) == 1 and found[0]
+
+
 @undo_steps.no_redo_panel      # no Adjust Last Operation (Maya has none)
 class ALLSET_OT_uv_loop_pick(bpy.types.Operator):
     """UV Editor double-click: a UV edge selects its UV edge loop (Ctrl: its edge ring), a UV or a UV face its
@@ -98,7 +133,10 @@ class ALLSET_OT_uv_loop_pick(bpy.types.Operator):
         loc = tuple(self.location)
         try:
             if kind == 'LOOP':
-                result = bpy.ops.uv.select_loop(location=loc, extend=False)
+                # like Maya: a UV border edge has no loop through it, the double-click takes just that edge
+                result = bpy.ops.uv.select(location=loc, extend=False, deselect_all=True)
+                if 'FINISHED' not in result or not picked_border(context, synced):
+                    result = bpy.ops.uv.select_loop(location=loc, extend=False)
             elif kind == 'RING':
                 result = bpy.ops.uv.select_edge_ring(location=loc, extend=False)
             else:

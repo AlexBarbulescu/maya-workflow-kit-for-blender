@@ -109,6 +109,10 @@ def test_keystate():
 def test_pivot_toggle():
     ts = _ts()
     ts.use_transform_data_origin = False
+    bpy.ops.wm.tool_set_by_id(name="builtin.select_box", space_type='VIEW_3D')
+    assert bpy.ops.allset.pivot_toggle() == {'FINISHED'}
+    assert not ts.use_transform_data_origin            # Maya: the Select tool has no pivot edit
+    bpy.ops.wm.tool_set_by_id(name="builtin.move", space_type='VIEW_3D')
     assert bpy.ops.allset.pivot_toggle() == {'FINISHED'}
     assert ts.use_transform_data_origin
     bpy.ops.allset.pivot_toggle()

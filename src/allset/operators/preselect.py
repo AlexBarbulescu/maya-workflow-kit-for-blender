@@ -314,11 +314,57 @@ def caches(context):
             viewport = {"viewport": space} if space is not None and space.type == 'VIEW_3D' else {}
             if not ob.visible_get(**viewport):
                 continue
-        c = _cache.get(ob.as_pointer())
-        if c is None or c.name != ob.name or c.editing != (ob.mode == 'EDIT'):
-            c = _cache[ob.as_pointer()] = MeshCache(ob)
-        out.append((ob, c))
+        out.append((ob, _cache_for(ob)))
     return out
+
+
+def _cache_for(ob):
+    c = _cache.get(ob.as_pointer())
+    if c is None or c.name != ob.name or c.editing != (ob.mode == 'EDIT'):
+        c = _cache[ob.as_pointer()] = MeshCache(ob)
+    return c
+
+
+def _screen_box_hits(ob, region, rv3d, mouse, margin):
+    """The object's world bounding box, seen on screen, holds ``mouse`` (with ``margin`` px), or reaches behind
+    the view."""
+    xs, ys = [], []
+    for corner in ob.bound_box:
+        p = view3d_utils.location_3d_to_region_2d(region, rv3d, ob.matrix_world @ Vector(corner))
+        if p is None:
+            return True
+        xs.append(p.x)
+        ys.append(p.y)
+    return min(xs) - margin <= mouse[0] <= max(xs) + margin and min(ys) - margin <= mouse[1] <= max(ys) + margin
+
+
+def pivot_targets(context, region, rv3d, mouse, cs):
+    """#610: while a pivot is edited, the vertices, edges and faces of every visible mesh snap the pivot (Maya), not
+    only the selected objects'. ``cs`` (the selected / edited meshes) plus the other visible meshes under the
+    mouse."""
+    space = getattr(context, "space_data", None)
+    viewport = {"viewport": space} if space is not None and space.type == 'VIEW_3D' else {}
+    have = {ob.as_pointer() for ob, _c in cs}
+    margin = RADIUS_PX * (context.preferences.system.ui_scale or 1.0)
+    out = list(cs)
+    for ob in context.view_layer.objects:
+        if ob.type != 'MESH' or ob.as_pointer() in have or ob.mode == 'EDIT':
+            continue
+        if not ob.visible_get(**viewport) or not _screen_box_hits(ob, region, rv3d, mouse, margin):
+            continue
+        out.append((ob, _cache_for(ob)))
+    return out
+
+
+# A pivot slide (D + drag over the meshes) keeps the caches: moving an object's pivot rewrites its mesh data but
+# leaves every point where it is in the world, and the caches hold world positions.
+_frozen = [False]
+
+
+def freeze_caches(on):
+    _frozen[0] = on
+    if not on:
+        invalidate()
 
 
 @bpy.app.handlers.persistent
@@ -326,6 +372,10 @@ def invalidate(_scene=None, depsgraph=None):
     """depsgraph_update_post: drop the caches on a geometry / transform change; a selection-only change
     keeps them and only forgets the selection."""
     global _coordinate_session
+    if depsgraph is not None and _frozen[0]:
+        for c in _cache.values():
+            c._sel = None
+        return
     if depsgraph is not None:
         for u in update_summary.updates(depsgraph, invalidate):
             if isinstance(u.id, (bpy.types.Mesh, bpy.types.Object)) and (u.is_updated_geometry or u.is_updated_transform):
@@ -398,8 +448,7 @@ def _enabled(context):
             return False
     except KeyError:
         return False
-    from .pivot_menu import pivot_editing
-    if context.mode in {'OBJECT', 'EDIT_MESH'} and pivot_editing(context):
+    if pivot_picking(context):
         return True
     if context.mode not in MODES:
         return False
@@ -412,9 +461,14 @@ def _xray(space):
     return shading.show_xray_wireframe if shading.type == 'WIREFRAME' else shading.show_xray
 
 
+PIVOT_MODES = {'OBJECT', 'EDIT_MESH', 'EDIT_CURVE', 'EDIT_SURFACE', 'EDIT_LATTICE'}
+
+
 def pivot_picking(context):
+    """A pivot is edited where a click on a mesh component places it: object mode, or component mode on meshes, curve
+    and surface CVs or lattice points (#641: their own points don't place it, any visible mesh does, like Maya)."""
     from .pivot_menu import pivot_editing
-    return context.mode in {'OBJECT', 'EDIT_MESH'} and pivot_editing(context)
+    return context.mode in PIVOT_MODES and pivot_editing(context)
 
 
 def _handles_block(context, region, rv3d, mouse, cs):
@@ -423,11 +477,14 @@ def _handles_block(context, region, rv3d, mouse, cs):
     kind = manipulator.tool_kind(context) or TRANSFORM_TOOLS.get(tool_id(context))
     if kind is None:
         return False
-    sels = [c.selection() for _ob, c in cs]
-    pts = [p for s_ in sels for p in s_[0]]
+    if context.mode in ('EDIT_CURVE', 'EDIT_SURFACE', 'EDIT_LATTICE'):
+        pts, act = manipulator._edit_points(context)       # the CVs / lattice points the manipulator sits on
+    else:
+        sels = [c.selection() for _ob, c in cs]
+        pts = [p for s_ in sels for p in s_[0]]
+        act = next((s_[1] for s_ in sels if s_[1] is not None), None)
     if not pts:
         return False
-    act = next((s_[1] for s_ in sels if s_[1] is not None), None)
     ts = context.scene.tool_settings
     center = manipulator.center_of(pts, act, ts.transform_pivot_point, context.scene.cursor.location)
     c2 = view3d_utils.location_3d_to_region_2d(region, rv3d, center)
@@ -443,8 +500,10 @@ def _handles_block(context, region, rv3d, mouse, cs):
         return math.hypot(mouse[0] - c2.x, mouse[1] - c2.y) <= ring + 3.0 * scale
     if pivot_picking(context):          # the pivot orientation rings (object or component pivot)
         cached = manipulator.PIVOT_RING_CACHE.get(region.as_pointer())
-        for xy in cached[1] if cached is not None else ():
-            distances, _t = segment_distance(mouse, xy, np.roll(xy, -1, axis=0))
+        for xy in cached[1] if cached is not None else ():      # open polylines: the rings' front halves
+            if len(xy) < 2:
+                continue
+            distances, _t = segment_distance(mouse, xy[:-1], xy[1:])
             if bool((distances <= 3.0*scale).any()):
                 return True
     right = rv3d.view_rotation @ Vector((1.0, 0.0, 0.0))
@@ -452,7 +511,7 @@ def _handles_block(context, region, rv3d, mouse, cs):
     px_per_world = (p1 - c2).length if p1 is not None else 0.0
     tips = []
     if px_per_world > 1e-9:
-        frame = manipulator.axes_of(context, 'CURSOR' if context.mode == 'EDIT_MESH' and pivot_picking(context)
+        frame = manipulator.axes_of(context, 'CURSOR' if context.mode != 'OBJECT' and pivot_picking(context)
                                      else manipulator.slot_type(context.scene, kind), rv3d)
         if context.mode == 'OBJECT' and pivot_picking(context) and context.active_object is not None:
             from . import pivot
@@ -499,14 +558,22 @@ def _extrude_block(context, region, rv3d, mouse):
     return in_view.handles_hit(context, region, rv3d, mouse, HANDLE_PX * (context.preferences.system.ui_scale or 1.0))
 
 
-def pick(context, region, rv3d, mouse):
-    """(object pointer, 'VERT' / 'EDGE' / 'FACE', index) under ``mouse`` (region pixels), or None."""
+def pick(context, region, rv3d, mouse, handles=True):
+    """(object pointer, 'VERT' / 'EDGE' / 'FACE', index) under ``mouse`` (region pixels), or None. ``handles``:
+    the manipulator's handles keep their pixels (off during a pivot slide, whose manipulator follows the mouse)."""
     cs = caches(context)
-    if not cs or _handles_block(context, region, rv3d, mouse, cs) or _extrude_block(context, region, rv3d, mouse):
+    pivoting = pivot_picking(context)
+    if not cs and not pivoting:
         return None
+    if handles and (_handles_block(context, region, rv3d, mouse, cs) or _extrude_block(context, region, rv3d, mouse)):
+        return None
+    if pivoting:
+        cs = pivot_targets(context, region, rv3d, mouse, cs)
+        if not cs:
+            return None
     ts = context.tool_settings
     # Multi-Component mode (F7, all three select modes) and pivot editing: the vertex, edge or face under the mouse
-    multi = pivot_picking(context) or tuple(ts.mesh_select_mode) == (True, True, True)
+    multi = pivoting or tuple(ts.mesh_select_mode) == (True, True, True)
     vmode, emode, fmode = (True, True, True) if multi else tuple(ts.mesh_select_mode)
     xray = _xray(context.space_data)
     scale = context.preferences.system.ui_scale or 1.0

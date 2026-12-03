@@ -57,6 +57,9 @@ def s_v():
 @step
 def s_restored():
     check("all up -> snap restored", not ts().use_snap and set(ts().snap_elements) == {'INCREMENT'})
+    area, _r = view3d()
+    with bpy.context.temp_override(window=bpy.context.window_manager.windows[0], area=area):
+        bpy.ops.wm.tool_set_by_id(name="builtin.move")       # D / Insert edit the pivot with Move / Rotate / Scale
     ev('D', 'PRESS')
 
 

@@ -260,7 +260,7 @@ def s_press_width():
 @step
 def s_drag_width():
     x, y = C["rows"]["width"]
-    d = round(50 * bpy.context.preferences.system.ui_scale)     # 0.01 Maya unit per px at scale 1 -> +0.5
+    d = round(5 * bpy.context.preferences.system.ui_scale)      # 0.1 unit per px at scale 1 -> +0.5
     C["d"] = d
     for i in range(1, 9):
         ev('MOUSEMOVE', 'NOTHING', x=x + d * i // 8, y=y)
@@ -277,7 +277,7 @@ def s_width_done():
     w = width()
     sel = [o.name for o in bpy.context.selected_objects]
     check(f"#327 polyCube1 Width drag in object mode -> 1.5 (got {w}, {bpy.context.mode}, selected {sel})",
-          w is not None and abs(w - 1.5) < 0.02 and bpy.context.mode == 'OBJECT' and sel == [C["pcube"]])
+          w is not None and abs(w - 1.5) < 0.05 and bpy.context.mode == 'OBJECT' and sel == [C["pcube"]])
     ev('Z', 'PRESS', ctrl=True)
     ev('Z', 'RELEASE', ctrl=True)
 

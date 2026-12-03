@@ -69,8 +69,8 @@ def maya_event(hotkey):
     return ev
 
 
-def _e(status, check=None, step=None, note=""):
-    return {"status": status, "check": check, "step": step, "note": note}
+def _e(status, check=None, note=""):
+    return {"status": status, "check": check, "step": None, "note": note}
 
 
 V3D, OBJ, OBJ_NM = "3D View", "Object Mode", "Object Non-modal"
@@ -99,7 +99,7 @@ ENTRIES = {
                                        note="여백 0.95, 사이드바 밑 제외, 선택 없으면 전체"),
     "SelectAllMarkingMenu": _e("KIT", (V3D, "allset.tap_hold", {"binding": "select_all"}),
                                note="탭=Frame All, 홀드+클릭=선택 메뉴"),
-    "RepeatLast": _e("KIT", ("Screen", "allset.repeat_last", {}), step=175,
+    "RepeatLast": _e("KIT", ("Screen", "allset.repeat_last", {}),
                      note="메뉴 · 셸프 · 마킹 명령도 반복 (Blender repeat_last 는 등록된 연산자만)"),
     "SetKey": _e("KIT", (OBJ, "allset.set_key", {}),
                   note="키 가능한 모든 채널 (가시성·커스텀 포함, Hide/Nonkeyable 제외), 포즈 모드 = 선택 본; "
@@ -126,13 +126,13 @@ ENTRIES = {
 
     # --- Planned ---
     "SnapToGridPress": _e("KIT", (V3D, "allset.hold", {"name": "grid"}),
-                          note="누르는 동안 GRID 스냅 (절대 그리드 선, 매니퓰레이터 중심), 놓으면 복원"),
+                          note="누르는 동안 GRID 스냅 (절대 그리드 선, 매니퓰레이터 중심), 놓으면 복원. UV Editor 도: UV GRID 스냅 (uv_grid, #611)"),
     "SnapToCurvePress": _e("KIT", (V3D, "allset.hold", {"name": "curve"}),
                            note="누르는 동안 EDGE 스냅 (커브 전용 없음, 근사)"),
     "SnapToPointPress": _e("KIT", (V3D, "allset.hold", {"name": "point"}),
-                           note="누르는 동안 VERTEX 스냅 (매니퓰레이터 중심이 정점에)"),
+                           note="누르는 동안 VERTEX 스냅 (매니퓰레이터 중심이 정점에). UV Editor 도: UV 점 스냅 (uv_point, #611)"),
     "MoveRotateScaleToolToggleSnapMode": _e("KIT", (V3D, "allset.hold", {"name": "step"}),
-                                            note="누르는 동안 INCREMENT 스냅"),
+                                            note="누르는 동안 INCREMENT 스냅. UV Editor 도: UV INCREMENT 스냅 (uv_step, #611)"),
     "MoveRotateScaleToolToggleSnapRelativeMode": _e("KIT", (V3D, "allset.hold", {"name": "step"}),
                                                     note="J 와 동일 (INCREMENT 는 상대 증분)"),
     "ModifyUpperRadiusPress": _e("KIT", (V3D, "allset.tap_hold", {"binding": "soft_select"}),
@@ -220,7 +220,7 @@ ENTRIES = {
     "ToggleIsolateSelect": _e("KIT", (V3D, "allset.isolate", {}),
                               note="로컬 뷰 (카메라 그대로, 선택의 자손 포함), 다시 누르면 해제"),
     "SelectIsolate": _e("IC", (V3D, "view3d.localview", {}), note="로컬 뷰 토글 (프레이밍 포함)"),
-    "InvertSelection": _e("KIT", (OBJ, "object.select_all", {"action": "INVERT"}),
+    "InvertSelection": _e("KIT", (OBJ, "allset.select_all", {"action": "INVERT"}),
                           note="편집 모드: mesh.select_all(INVERT)"),
     "ToggleWireframeOnShadedCmd": _e("KIT", (V3D, "wm.context_toggle",
                                              {"data_path": "space_data.overlay.show_wireframes"}),
@@ -263,7 +263,7 @@ ENTRIES = {
                                 "World = 같은 스켈레톤의 새 루트"),
     "ShowAttributeEditorOrChannelBox": _e("KIT", (OBJ, "allset.ae_toggle", {}),
                                           note="CB/LE ↔ AE 전환. 편집 / 포즈 / 페인트 마스크 / UV Editor 모드도 (IC Ctrl+A 전체 선택 제거, #65), Graph Editor / Dope Sheet / NLA / 채널 목록도 (#96)"),
-    "SelectAll": _e("KIT", (OBJ, "object.select_all", {"action": 'SELECT'}),
+    "SelectAll": _e("KIT", (OBJ, "allset.select_all", {"action": 'SELECT'}),
                     note="편집 / 포즈 / UV 모드: <모드>.select_all(SELECT)"),
     "SelectNone": _e("KIT", (OBJ, "allset.select_none", {}),
                      note="allset.select_none clears object/bone selection and the active object, leaving component/Pose mode"),
@@ -486,8 +486,10 @@ ENTRIES = {
     "polyTexturePlacementPanel:MoveUVTool": _e("IC", ("UV Editor", "wm.tool_set_by_id", {"name": "builtin.move"})),
     "polyTexturePlacementPanel:RotateUVTool": _e("IC", ("UV Editor", "wm.tool_set_by_id", {"name": "builtin.rotate"})),
     "polyTexturePlacementPanel:ScaleUVTool": _e("IC", ("UV Editor", "wm.tool_set_by_id", {"name": "builtin.scale"})),
-    "polyTexturePlacementPanel:UVEditorFrameSelected": _e("IC", ("Image", "image.view_selected", {})),
-    "polyTexturePlacementPanel:UVEditorFrameAll": _e("IC", ("Image", "image.view_all", {})),
+    "polyTexturePlacementPanel:UVEditorFrameSelected": _e("KIT", ("Image", "allset.uv_frame", {"selected": True}),
+                                                          note="편집 모드 = 선택 UV (image.view_selected), 오브젝트 모드 = 선택 메시 UV (#613)"),
+    "polyTexturePlacementPanel:UVEditorFrameAll": _e("KIT", ("Image", "allset.uv_frame", {}),
+                                                     note="보이는 UV 전부 (오브젝트 모드 = 선택 메시 UV), 0-1 이미지 영역 아님 (#613)"),
     "polyTexturePlacementPanel:CopyUVs": _e("IC", ("UV Editor", "uv.copy", {})),
     "polyTexturePlacementPanel:PasteUVs": _e("IC", ("UV Editor", "uv.paste", {})),
     "timeEditorPanel:TimeEditorFrameAll": _e("IC", ("NLA Editor", "nla.view_all", {}),
@@ -588,14 +590,10 @@ ENTRIES = {
     # --- rows new in Maya 2026 ---
     "dopeSheetPanel:DopeSheetFrameAll": _e("IC", ("Dopesheet", "action.view_all", {})),
     "dopeSheetPanel:DopeSheetFrameSelected": _e("IC", ("Dopesheet", "action.view_selected", {})),
-    "dopeSheetPanel:DopeSheetFramePlaybackRange": _e("KIT", ("Dopesheet", "allset.dope_sheet_key", {"action": "RANGE"}),
-                                                     step=269, note="Timeline 에서는 통과 (g = Repeat Last)"),
-    "dopeSheetPanel:DopeSheetCenterCurrentTime": _e("KIT", ("Dopesheet", "allset.dope_sheet_key", {"action": "CENTER"}),
-                                                    step=269),
-    "dopeSheetPanel:DopeSheetLockChannel": _e("KIT", ("Dopesheet", "allset.dope_sheet_key", {"action": "LOCK"}),
-                                              step=269),
-    "dopeSheetPanel:DopeSheetUnlockChannel": _e("KIT", ("Dopesheet", "allset.dope_sheet_key", {"action": "UNLOCK"}),
-                                                step=269),
+    "dopeSheetPanel:DopeSheetFramePlaybackRange": _e("KIT", ("Dopesheet", "allset.dope_sheet_key", {"action": "RANGE"}), note="Timeline 에서는 통과 (g = Repeat Last)"),
+    "dopeSheetPanel:DopeSheetCenterCurrentTime": _e("KIT", ("Dopesheet", "allset.dope_sheet_key", {"action": "CENTER"})),
+    "dopeSheetPanel:DopeSheetLockChannel": _e("KIT", ("Dopesheet", "allset.dope_sheet_key", {"action": "LOCK"})),
+    "dopeSheetPanel:DopeSheetUnlockChannel": _e("KIT", ("Dopesheet", "allset.dope_sheet_key", {"action": "UNLOCK"})),
     "CutSliderExpandShots": _e("NO", note="Camera Sequencer 샷 없음 (Blender 는 마커 / VSE); IC Ctrl+화살표 그대로"),
     "CutSliderShrinkShots": _e("NO", note="Camera Sequencer 샷 없음"),
     "CutSliderPrevShot": _e("NO", note="Camera Sequencer 샷 없음"),

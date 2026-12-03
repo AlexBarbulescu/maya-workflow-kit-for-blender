@@ -163,10 +163,8 @@ class ALLSET_OT_edge_flow(bpy.types.Operator):
         return context.mode == 'EDIT_MESH'
 
     def execute(self, context):
-        for ob in context.objects_in_mode:
-            bm = bmesh.from_edit_mesh(ob.data)
-            edit_edge_flow(bm, [e for e in bm.edges if e.select], self.flow)
-            bmesh.update_edit_mesh(ob.data)
+        from . import poly_nodes        # an editable polyEditEdgeFlow node on each mesh (In-View Editor rows)
+        poly_nodes.record(context, poly_nodes.EDGE_FLOW, {"edge_flow": True, "adjust_edge_flow": self.flow})
         return {'FINISHED'}
 
 
@@ -225,13 +223,13 @@ class ALLSET_OT_wedge(bpy.types.Operator):
             self.report({'WARNING'}, "No faces selected to wedge. Select faces and one or more edges from the "
                                      "selected faces to wedge about.")   # Maya's warning
             return {'CANCELLED'}
-        last = wedge(bm, faces, edge, self.angle, self.divisions)
-        from . import wedge_hinge
+        from . import poly_nodes, wedge_hinge
+        # an editable polyWedgeFace node (Wedge Angle, Divisions in the In-View Editor)
+        params = {"wedge_angle": self.angle, "divisions": self.divisions, "hinge": poly_nodes.hinge_text(bm, edge)}
+        made = poly_nodes.record(context, poly_nodes.WEDGE, params, [ob])
         wedge_hinge.clear(ob)
-        for el in (*bm.verts, *bm.edges, *bm.faces):
-            el.select = False
-        for f in last:
-            f.select = True
-        bm.select_flush(True)
-        bmesh.update_edit_mesh(ob.data)
+        if not made:
+            self.report({'WARNING'}, "No faces selected to wedge. Select faces and one or more edges from the "
+                                     "selected faces to wedge about.")
+            return {'CANCELLED'}
         return {'FINISHED'}

@@ -1,7 +1,8 @@
 """Selected edges and manipulator look.
 
-Edges: Blender's sharp-edge overlay is switched off with the face overlay in Maya layout views, the hilite wire is
-1.5 px (just covers Blender's own 2 px edit edge), selected edges 2 px with a larger depth bias. Manipulator: plane
+Edges: Blender's sharp-edge overlay is switched off with the face overlay in Maya layout views, the hilite wire and
+selected edges are as wide as Blender's own edit edge (one pixel at UI scale 1.0), selected edges with a larger depth
+bias. Manipulator: plane
 handles at 0.52-0.68 arrow units with a rim + lightened translucent fill, the active handle / centre #fdff88,
 the centre light blue #64dcff while an axis is active."""
 
@@ -17,7 +18,7 @@ def _mod(name):
 def test_edge_constants():
     cc = _mod(".ui.component_colors")
     assert cc.OVERLAY_OFF == ("show_faces", "show_edge_sharp")
-    assert cc.LINE_PX == 1.5 and cc.EDGE_SEL_PX == 2.0
+    assert cc.LINE_PX == 1.0 and cc.EDGE_SEL_PX == 1.0
     assert cc.EDGE_SEL_BIAS > cc.DEPTH_BIAS > cc.FACE_BIAS
     # a switch the kit made is the only one it undoes (same rule for both overlays)
     act = cc.face_overlay_action

@@ -268,6 +268,9 @@ def _uv_close():
 
 @step
 def s_uv_press():
+    ts = bpy.context.scene.tool_settings     # the UV menu: UV component mode (edges / vertices have their own menus)
+    ts.use_uv_select_sync = False
+    ts.uv_select_mode = 'VERTEX'
     _uv_press()
 
 
@@ -308,6 +311,7 @@ def s_uv_pinning():
 @step
 def s_uv_face_press():
     check("menu closed", not draw().ACTIVE)
+    bpy.context.scene.tool_settings.use_uv_select_sync = True
     bpy.context.scene.tool_settings.mesh_select_mode = (False, False, True)
     b = bmesh.from_edit_mesh(bpy.data.objects[C["grid"]].data)
     for f in b.faces:

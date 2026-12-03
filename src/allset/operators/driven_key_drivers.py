@@ -31,6 +31,18 @@ def maya_slopes(points):
     return out
 
 
+def auto_handles(pts):
+    """[(left handle, right handle)] of Maya auto tangents for sorted (x, y) keys: a third of each segment long."""
+    slopes = maya_slopes(pts)
+    n = len(pts)
+    out = []
+    for i, (x, y) in enumerate(pts):
+        dl = (x - pts[i - 1][0]) / 3.0 if i > 0 else ((pts[1][0] - x) / 3.0 if n > 1 else 1.0 / 3.0)
+        dr = (pts[i + 1][0] - x) / 3.0 if i + 1 < n else dl
+        out.append(((x - dl, y - slopes[i] * dl), (x + dr, y + slopes[i] * dr)))
+    return out
+
+
 def maya_auto(fc):
     """Bezier keys with Maya auto tangents: ALIGNED handles a third of each segment long."""
     kps = fc.keyframe_points
@@ -39,14 +51,9 @@ def maya_auto(fc):
         kp.handle_left_type = kp.handle_right_type = 'ALIGNED'
     fc.update()        # sorts the keys
     pts = [(kp.co[0], kp.co[1]) for kp in kps]
-    slopes = maya_slopes(pts)
-    n = len(pts)
-    for i, kp in enumerate(kps):
-        x, y = pts[i]
-        dl = (x - pts[i - 1][0]) / 3.0 if i > 0 else ((pts[1][0] - x) / 3.0 if n > 1 else 1.0 / 3.0)
-        dr = (pts[i + 1][0] - x) / 3.0 if i + 1 < n else dl
-        kp.handle_left = (x - dl, y - slopes[i] * dl)
-        kp.handle_right = (x + dr, y + slopes[i] * dr)
+    for kp, (left, right) in zip(kps, auto_handles(pts)):
+        kp.handle_left = left
+        kp.handle_right = right
     fc.update()
 
 
@@ -142,6 +149,8 @@ def _copy_curve(src, dst):
         b.interpolation = a.interpolation
         b.handle_left_type, b.handle_right_type = a.handle_left_type, a.handle_right_type
         b.handle_left, b.handle_right = a.handle_left, a.handle_right
+        b.select_control_point = a.select_control_point
+        b.select_left_handle, b.select_right_handle = a.select_left_handle, a.select_right_handle
     dst.extrapolation = src.extrapolation
     dst.auto_smoothing = src.auto_smoothing
     dst.driver.type = src.driver.type
@@ -218,7 +227,8 @@ def set_key(driven, key, driver_node, driver_key):
             kp.co[1] = y
             break
     else:
-        fc.keyframe_points.insert(x, y, options={'FAST'})
+        kp = fc.keyframe_points.insert(x, y, options={'FAST'})
+        kp.select_control_point = kp.select_left_handle = kp.select_right_handle = False   # Maya: not picked
     maya_auto(fc)
     for f in (fc, channel):
         f.mute = False

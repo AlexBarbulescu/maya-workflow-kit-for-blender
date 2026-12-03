@@ -41,8 +41,8 @@ from .manipulator_shapes import (CENTER_HALF, CONE_LEN, CONE_R, CUBE_AT, CUBE_HA
                                  PLANE_AT, PLANE_HALF, RING_STEPS, _bar, _box, _cone, _disc, _ring, _square,
                                  _square_outline, front_arcs, shapes)
 from .manipulator_frame import (SLOT, _axis_rot, _edit_points, _has_selection, _object_points,  # noqa: F401
-                                _ring_rot, axes_of, center_of, follow_centre, gimbal_axes, pivot_axes, pivot_edit,
-                                pivot_frame, slot_type)
+                                _ring_rot, axes_of, center_of, follow_centre, gimbal_axes, gimbal_rings, pivot_axes,
+                                pivot_edit, pivot_frame, slot_type)
 from .manipulator_tools import (GROUP, KINDS, MODES, TOOLS, _ensure_timer, _find_item,  # noqa: F401
                                 _on_load_post, active_tool, draw_tool_settings, ensure_tools, patch_tools,
                                 refresh_pivot_tool, resetup, stale, tool_kind, unpatch_tools)
@@ -238,7 +238,6 @@ class ALLSET_GT_maya_ring(Gizmo):
 # Blender's gizmo_size preference, which the kit never writes.
 SIZE = [1.0]
 PIVOT_RING_CACHE = {}  # region pointer -> (plain numeric signature, projected ring paths)
-_PIVOT_RING_POINTS = tuple(Vector(p) for p in _ring(1.0, 48)[::2])
 
 
 def _cache_pivot_rings(context, handles, editing):
@@ -255,11 +254,13 @@ def _cache_pivot_rings(context, handles, editing):
     if previous is not None and previous[0] == signature:
         return
     from ..operators import preselect
+    view_z = context.region_data.view_matrix.inverted_safe().col[2].xyz.normalized()
     paths = []
     for matrix in matrices:
-        xy, front = preselect.project([matrix @ p for p in _PIVOT_RING_POINTS], projection, region.width, region.height)
-        if front.all():
-            paths.append(xy)
+        for arc in front_arcs(matrix, view_z, 48):      # the drawn (and picked) front half of the ring
+            xy, front = preselect.project(arc, projection, region.width, region.height)
+            if front.all():
+                paths.append(xy)
     PIVOT_RING_CACHE[key] = (signature, paths)
 
 
@@ -323,13 +324,13 @@ class ALLSET_GGT_xform(GizmoGroup):
         gz.alpha = gz.alpha_highlight = ALPHA
         return gz
 
-    def _ring(self, axis):
+    def _ring(self, axis, role='RING', line_width=ROTATE_LINE):
         gz = self.gizmos.new(RING_GIZMO)
-        gz.handle_role, gz.handle_axis = 'RING', axis
+        gz.handle_role, gz.handle_axis = role, axis
         gz.use_draw_scale = True
         gz.use_draw_modal = True
         gz.use_tooltip = False
-        gz.line_width = ROTATE_LINE
+        gz.line_width = line_width
         gz.color_highlight = YELLOW
         gz.alpha = gz.alpha_highlight = ALPHA
         return gz
@@ -349,14 +350,17 @@ class ALLSET_GGT_xform(GizmoGroup):
     def _build(self, context, kind, pivot):
         self._clear()
         if kind == 'TRANSLATE':
+            if pivot:
+                # #610: the pivot orientation rings, like Maya's: only their front halves are drawn and picked, and
+                # they are made first so the arrows, plane handles and centre win where they cross (Blender picks
+                # from the last made gizmo): grabbing the pivot does not turn it by accident
+                for ax in 'XYZ':
+                    self.handles.append((self._ring(ax, 'PIVOT_RING', 1.5), 'PIVOT_RING', ax))
             for ax in 'XYZ':
                 self.handles.append((self._new('ARROW', 'AXIS', ax), 'AXIS', ax))
             for pl in PLANES:
                 self.handles.append((self._new('PLANE', 'PLANE', pl), 'PLANE', pl))
             self.handles.append((self._new('PIVOT_CENTER' if pivot else 'CENTER', 'CENTER'), 'CENTER', None))
-            if pivot:
-                for ax in 'XYZ':
-                    self.handles.append((self._dial(), 'PIVOT_RING', ax))
         elif kind == 'ROTATE':
             # the trackball (outline drawn, whole disc picked where nothing else is), the view ring, then the axis
             # rings drawn and picked on their front half only. Blender keeps the first hit of its gizmo list,
@@ -386,6 +390,8 @@ class ALLSET_GGT_xform(GizmoGroup):
             op = "allset.pivot_translate"
         # #597: the plain Move drag is the kit's, so X / C / V / J pressed during it snap (operators/manip_move.py)
         kit_move = kind == 'TRANSLATE' and not editing and not groups
+        # the Rotate rings too: no long line along the axis during the drag (operators/manip_rotate.py)
+        kit_rotate = kind == 'ROTATE' and not groups
         for gz, role, data in self.handles:
             if kind == 'RESIZE' and role in ('AXIS', 'PLANE', 'CENTER'):
                 # #200: Maya's scale drag (operators/manip_scale.py)
@@ -438,7 +444,7 @@ class ALLSET_GGT_xform(GizmoGroup):
                 props = gz.target_set_operator("allset.pivot_rotate")
                 props.axis = data
             elif role == 'RING':
-                props = gz.target_set_operator(op)
+                props = gz.target_set_operator("allset.manip_rotate" if kit_rotate else op)
                 props.constraint_axis = tuple(a == data for a in 'XYZ')
                 props.orient_axis = data
                 ALLSET_GGT_xform._orient(props, otype, frame)
@@ -508,7 +514,7 @@ class ALLSET_GGT_xform(GizmoGroup):
         frame = axes_of(context, otype, rv3d)
         rings = frame
         if kind == 'ROTATE' and otype == 'GIMBAL' and context.view_layer.objects.active is not None:
-            rings = gimbal_axes(context.view_layer.objects.active)
+            rings = gimbal_rings(context)
         if pivot and context.active_object is not None:
             from ..operators import pivot as pivot_ops
             frame, otype = pivot_axes(context), pivot_ops.ORIENT_NAME

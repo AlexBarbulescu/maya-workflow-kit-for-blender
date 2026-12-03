@@ -50,6 +50,13 @@ MODE_KEYMAPS = frozenset(("Object Mode", "Mesh", "Pose", "Curve", "Curves", "Arm
 # first, like a Maya editor hotkey over a global one
 _SHARED = frozenset(mapping.CONTEXT_KEYMAPS["global"]) | {"Animation"}
 _MAP_TYPES = {'KEYBOARD', 'MOUSE', 'NDOF', 'TEXTINPUT'}
+# Kit items that are the same Maya hotkey in another editor: a new key for the row moves them too (Maya: one command,
+# X snaps to the grid in the viewport and in the UV Editor)
+_LINKED = {
+    ("3D View", "allset.hold", (("name", "'grid'"),)): (("UV Editor", "allset.hold", {"name": "uv_grid"}),),
+    ("3D View", "allset.hold", (("name", "'point'"),)): (("UV Editor", "allset.hold", {"name": "uv_point"}),),
+    ("3D View", "allset.hold", (("name", "'step'"),)): (("UV Editor", "allset.hold", {"name": "uv_step"}),),
+}
 _ROWS = []            # hotkey_rows.build_rows(), built once
 _BY_INDEX = {}
 _SIBLINGS = {}        # check signature -> [row]
@@ -255,15 +262,17 @@ def _row_pairs(context, row, index=None):
     rows()
     km_name, idname, want = row["check"]
     key = hotkey_rows.event_key(row["event"])
+    places = [(name, idname, want) for name in _row_keymaps(km_name)]
+    places += _LINKED.get(_sig(row["check"]), ())
     out = []
-    for name in _row_keymaps(km_name):
-        if name != km_name and (_sig((name, idname, want)), key) in _PRIMARY:
+    for name, op, props in places:
+        if name != km_name and (_sig((name, op, props)), key) in _PRIMARY:
             continue                # that mode's item is another Maya hotkey row's own
         ukm = kms.get(name)
         if ukm is None:
             continue
-        for akm, a in _addon_candidates(context, name, idname, index):
-            if hotkey_rows.event_key(item_event(a)) == key and _props_match(a, want):
+        for akm, a in _addon_candidates(context, name, op, index):
+            if hotkey_rows.event_key(item_event(a)) == key and _props_match(a, props):
                 out.append((name, akm, a, ukm, ukm.keymap_items.find_match(akm, a)))
                 break
     return out
@@ -988,7 +997,7 @@ def _details(layout, context, row):
         col.label(text="Kit: " + (f"{name} = " if name else "") + idname + (f"({args})" if args else "")
                        + f"  in  {where}")
     else:
-        col.label(text=f"Kit: {row['status_text']}" + (f" (step {row['step']})" if row["step"] else ""))
+        col.label(text=f"Kit: {row['status_text']}")
     same = _SAME_COMMAND.get((row["command"], row["context"]), ()) if row["command"] else ()
     if len(same) > 1:
         col.label(text=f"{row['command']} has {len(same)} Maya hotkeys ({', '.join(r['maya_key'] for r in same)}): "

@@ -22,10 +22,11 @@ class ALLSET_OT_pivot_translate(bpy.types.Operator):
     @classmethod
     def poll(cls, context):
         return ((pivot.pivot_mode(context) and context.active_object is not None)
-                or (context.mode == 'EDIT_MESH' and hold.COMPONENT.on))
+                or (hold.component_mode(context) and hold.COMPONENT.on))
 
     def _capture(self, context):
-        self._component = context.mode == 'EDIT_MESH'
+        self._component = hold.component_mode(context)
+        self._before = context.scene.cursor.matrix.copy()
         self._frame = context.scene.cursor.matrix.to_3x3() if self._component else pivot.axes_for(context.active_object)
         self._origin = (context.scene.cursor.location.copy() if self._component
                         else context.active_object.matrix_world.translation.copy())
@@ -87,12 +88,17 @@ class ALLSET_OT_pivot_translate(bpy.types.Operator):
         # Keep Blender's geometry snapping for X/C/V and persistent surface snaps.
         # J-only gestures use our frame so snap can change during the modal drag.
         if snap_align.other_snaps_on(context.tool_settings):
-            frame = context.scene.cursor.matrix.to_3x3() if context.mode == 'EDIT_MESH' else pivot.axes_for(context.active_object)
+            component = hold.component_mode(context)
+            frame = context.scene.cursor.matrix.to_3x3() if component else pivot.axes_for(context.active_object)
             pivot.origins_for_groups(context)
+            if component:          # Ctrl+Z takes the snapped drag back (operators/pivot_follow.py)
+                from . import pivot_follow
+                pivot_follow.watch_transform(context)
             bpy.ops.transform.translate('INVOKE_DEFAULT', constraint_axis=self.constraint_axis,
                     orient_type='GLOBAL', orient_matrix_type='GLOBAL', orient_matrix=frame,
-                    cursor_transform=context.mode == 'EDIT_MESH', release_confirm=True)
-            return {'FINISHED'}
+                    cursor_transform=component, release_confirm=True)
+            # the translate pushes the drag's one undo step when it ends: this call pushes none of its own
+            return {'CANCELLED'}
         self._capture(context)
         self._start = self._point(context, event)
         self._raw_delta = Vector()
@@ -100,14 +106,19 @@ class ALLSET_OT_pivot_translate(bpy.types.Operator):
         context.window_manager.modal_handler_add(self)
         return {'RUNNING_MODAL'}
 
+    def _done(self, context):
+        if self._component:            # Ctrl+Z takes the component pivot back (operators/pivot_follow.py)
+            from . import pivot_follow
+            pivot_follow.record_step(self, context, self._before)
+        return {'FINISHED'}
+
     def modal(self, context, event):
         if event.type in {'ESC', 'RIGHTMOUSE'} and event.value == 'PRESS':
             self._apply(context, Vector())
             return {'CANCELLED'}
-        if event.type in {'RET', 'NUMPAD_ENTER'} and event.value == 'PRESS':
-            return {'FINISHED'}
-        if event.type == self.button and event.value == 'RELEASE':
-            return {'FINISHED'}
+        if (event.type in {'RET', 'NUMPAD_ENTER'} and event.value == 'PRESS') or (
+                event.type == self.button and event.value == 'RELEASE'):
+            return self._done(context)
         if event.type == 'D':
             return {'RUNNING_MODAL'}
         if event.type == 'J' and event.value in {'PRESS', 'RELEASE'}:

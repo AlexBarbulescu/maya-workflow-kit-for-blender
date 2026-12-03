@@ -137,13 +137,23 @@ def _image_size(space):
     return 256.0, 256.0         # Blender's UV Editor without an image
 
 
+def _pixel_coords(space):
+    """Blender gives the 2D cursor in the shown image's pixels only with the UV Editor's Pixel Coordinates on."""
+    return bool(getattr(getattr(space, "uv_editor", None), "show_pixel_coords", False))
+
+
 def cursor_uv(space):
-    """The UV Editor's 2D cursor in UV units (Blender reports it in the shown image's pixels)."""
+    """The UV Editor's 2D cursor in UV units."""
+    if not _pixel_coords(space):
+        return float(space.cursor_location[0]), float(space.cursor_location[1])
     w, h = _image_size(space)
     return space.cursor_location[0] / w, space.cursor_location[1] / h
 
 
 def set_cursor_uv(space, u, v):
+    if not _pixel_coords(space):
+        space.cursor_location = (u, v)
+        return
     w, h = _image_size(space)
     space.cursor_location = (u * w, v * h)
 

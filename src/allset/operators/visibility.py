@@ -109,18 +109,27 @@ def _clear(objects, key):
             del ob[key]
 
 
-def _hide(objects, all_objects):
-    """Hide ``objects``; they become the "last hidden" set."""
+def _hide(objects, all_objects, *, objects_only=False):
+    """Hide ``objects``; they become the "last hidden" set. A kit skeleton hides its root joints (Maya hides the
+    root joint, #616), so its joints stay pickable and come back with the joints' Show commands."""
     _clear(all_objects, LAST)
     joint_visibility.clear_last_of(o for o in all_objects if o.type == 'ARMATURE')
     for ob in objects:
-        ob.hide_viewport = True
+        if not objects_only and joint_visibility.is_kit_skeleton(ob):
+            joint_visibility.hide_roots(ob)
+        else:
+            ob.hide_viewport = True
+            ob[LAST] = True
         try:
             ob.select_set(False)
         except RuntimeError:
             pass
-        ob[LAST] = True
     return len(objects)
+
+
+def _hidden(ob):
+    """Hidden from Object Mode: the object, or a kit skeleton's root joints."""
+    return ob.hide_viewport or (joint_visibility.is_kit_skeleton(ob) and joint_visibility.roots_hidden(ob))
 
 
 def _signature(view_layer):
@@ -215,17 +224,26 @@ def toggle(context, dependent=False):
         return 0
     if dependent:
         first = _first(members, vl.objects.active if vl.objects.active in members else None)
-        show = first.hide_viewport            # every member gets the opposite of the first one's visibility
+        show = _hidden(first)                 # every member gets the opposite of the first one's visibility
         to_hide = [] if show else members
         to_show = members if show else []
     else:
-        to_hide = [ob for ob in members if not ob.hide_viewport]
-        to_show = [ob for ob in members if ob.hide_viewport]
+        to_hide = [ob for ob in members if not _hidden(ob)]
+        to_show = [ob for ob in members if _hidden(ob)]
     _clear(objs, KEPT)                        # the selection is now ``members``
     if to_hide:
         _hide(to_hide, objs)
+        for ob in to_hide:                    # a kit skeleton (its root joints hidden) stays selected
+            if not ob.hide_viewport:
+                try:
+                    ob.select_set(True)
+                except RuntimeError:
+                    pass
     if to_show:                               # hidden by h while selected: they come back still selected
         _show([ob for ob in to_show if ob.hide_viewport], vl)
+        for ob in to_show:
+            if not ob.hide_viewport and joint_visibility.is_kit_skeleton(ob):
+                joint_visibility.show_roots(ob)
     signature = _signature(vl)
     for ob in members:                        # hidden members stay selected (Maya)
         if ob.hide_viewport:
@@ -258,19 +276,23 @@ def apply(context, action, dependent=None, kind='NONE', *, objects_only=False):
             while p is not None:
                 keep.add(p.session_uid)
                 p = p.parent
-        return _hide([ob for ob in objs if ob.visible_get() and not ob.select_get() and ob.session_uid not in keep],
-                     objs)
+        return _hide([ob for ob in objs if ob.visible_get() and not ob.select_get() and ob.session_uid not in keep
+                      and (objects_only or not _hidden(ob))], objs, objects_only=objects_only)
     if action == 'SHOW_SELECTED':
         act = vl.objects.active
-        return _show([ob for ob in hidden if KEPT in ob or ob == act], vl)
+        # a kit skeleton picked (or the lead) with its root joints hidden: they come back
+        skeletons = [ob for ob in objs if not ob.hide_viewport and (ob.select_get() or ob == act)
+                     and joint_visibility.is_kit_skeleton(ob) and joint_visibility.roots_hidden(ob)]
+        return _show([ob for ob in hidden if KEPT in ob or ob == act], vl) + sum(
+            joint_visibility.show_roots(ob) for ob in skeletons)
     if action == 'SHOW_LAST':        # the last hide may have been joints (Pose / Edit mode)
         return _show([ob for ob in hidden if LAST in ob], vl) + joint_visibility.show_last(context, in_mode=False)
     if action == 'SHOW_ALL':         # hidden joints too
         return _show(hidden, vl, select=False) + joint_visibility.show_all(context)
     if action == 'HIDE_ALL':
-        return _hide([ob for ob in objs if not ob.hide_viewport], objs)
+        return _hide([ob for ob in objs if not _hidden(ob)], objs)
     if action == 'HIDE_TYPE':
-        return _hide([ob for ob in of_kind(context, kind) if not ob.hide_viewport], objs)
+        return _hide([ob for ob in of_kind(context, kind) if not _hidden(ob)], objs)
     if action == 'SHOW_TYPE':
         n = _show([ob for ob in of_kind(context, kind) if ob.hide_viewport], vl, select=False)
         return n + (joint_visibility.show_all(context) if kind in joint_visibility.JOINT_KINDS else 0)
@@ -358,6 +380,8 @@ class ALLSET_OT_visibility(bpy.types.Operator):
         changed = apply(context, self.action,
                         None if self.behaviour == 'SAVED' else self.behaviour == 'DEPENDENT', self.kind,
                         objects_only=self.objects_only)
+        from ..ui import layer_joints
+        layer_joints.bump()                  # joints' Visibility changed: what they hide below them is read again
         from . import dag
         dag.sync(context.scene, vl)          # a hidden parent hides its children (Maya)
         text = message(self.action, had_selection, changed)
@@ -418,4 +442,38 @@ class ALLSET_OT_show_all_components(bpy.types.Operator):
         return {'FINISHED'}
 
 
-classes = (ALLSET_OT_visibility, ALLSET_OT_show_all_components)
+def drop_hidden_skeletons(context):
+    """Unselect the kit skeletons whose root joints are hidden (#616): Blender still selects their object, Maya's
+    Select All / Invert Selection never pick a hidden root joint. Returns how many were dropped."""
+    n = 0
+    for ob in context.selected_objects:
+        if not ob.hide_viewport and joint_visibility.is_kit_skeleton(ob) and joint_visibility.roots_hidden(ob):
+            ob.select_set(False)
+            if context.view_layer.objects.active == ob:
+                context.view_layer.objects.active = None
+            n += 1
+    return n
+
+
+class ALLSET_OT_select_all(bpy.types.Operator):
+    """Select All / Invert Selection in Object Mode, like Maya: skeletons whose root joint is hidden are left out"""
+    bl_idname = "allset.select_all"
+    bl_label = "Select All"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    action: EnumProperty(name="Action", default='SELECT', options={'HIDDEN', 'SKIP_SAVE'}, items=(
+        ('SELECT', "Select All", ""), ('INVERT', "Invert", ""), ('DESELECT', "Deselect All", ""),
+        ('TOGGLE', "Toggle", "")))
+
+    @classmethod
+    def poll(cls, context):
+        return context.mode == 'OBJECT' and context.view_layer is not None
+
+    def execute(self, context):
+        result = bpy.ops.object.select_all(action=self.action)
+        if 'FINISHED' in result and self.action != 'DESELECT':
+            drop_hidden_skeletons(context)
+        return result
+
+
+classes = (ALLSET_OT_visibility, ALLSET_OT_show_all_components, ALLSET_OT_select_all)

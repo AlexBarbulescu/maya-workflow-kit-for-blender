@@ -46,11 +46,18 @@ def _offset_dir(perps):
     return Vector()
 
 
+MAYA_Y = Vector((0.0, 0.0, 1.0))
+
+
 def face_axes(normal, direction=WORLD_X, fallback=MAYA_Z):
-    """Maya's local X / Y of an extruded face (polyExtrudeFace ``localDirection`` 1 0 0): the
-    direction projected into the face plane, ``fallback`` (Maya world Z) when the face looks along it; Y = Z x X."""
+    """The local X / Y of an extruded face (polyExtrudeFace ``localDirection``, world X by default; a zero
+    direction counts as world X): the direction projected into the face plane; when the face looks along it, Maya
+    world Z projected, then Maya world Y; Y = Z x X. ``fallback`` = Maya world Z, or (Maya Z, Maya Y), in the same
+    space as ``direction``."""
     n = normal.normalized() if normal.length > 1e-12 else Vector((0.0, 0.0, 1.0))
-    for d in (direction, fallback, Vector((0.0, 1.0, 0.0))):
+    second = (fallback[0], fallback[1]) if isinstance(fallback, tuple) else (fallback, MAYA_Y)
+    first = direction if direction.length_squared > 1e-12 else WORLD_X
+    for d in (first, *second):
         x = d - n * d.dot(n)
         if x.length > 1e-6:
             x = x.normalized()
@@ -104,8 +111,13 @@ def _vectors(faces, together, direction=WORLD_X, fallback=MAYA_Z):
                     if len(ef) == 1:              # a border edge of the extruded region
                         perps.append(_inward(ef[0], e))
                 parts = [_face_parts(g, v, direction, fallback) for g in vf]
-                out[v.index] = (v.co.copy(), _thickness_dir(normals), _translate_dir(v, vf, normals, perps),
-                                _offset_dir(perps), *(_mean([p[i] for p in parts]) for i in range(5)),
+                lz = _translate_dir(v, vf, normals, perps)
+                means = [_mean([p[i] for p in parts]) for i in range(5)]
+                if not perps:
+                    # inside the region: Local Translate X / Y follow the vertex's own frame (its normal, the local
+                    # direction projected into its plane), like Maya
+                    means[0], means[1] = face_axes(lz, direction, fallback)
+                out[v.index] = (v.co.copy(), _thickness_dir(normals), lz, _offset_dir(perps), *means,
                                 tuple(p[5] for p in parts))
     else:
         for f in faces:
@@ -241,16 +253,41 @@ def _scaling(params, prefix, frac):
     return Matrix.Diagonal([1.0 + (params.get(prefix + a, 1.0) - 1.0) * frac for a in AXES])
 
 
-def world_space(moved, matrix, params, unit=1.0):
-    """What Translate / Rotate / Scale need in ``position``: (object matrix, its inverse, world pivot, Maya unit), or
-    None while they are at rest. Like Maya, the pivot is the centre of the bounding box of the extruded faces, in
-    world space."""
-    if matrix is None or not moved or all(params.get(f, _rest(f)) == _rest(f) for f in WORLD_FIELDS):
-        return None
-    points = [matrix @ m[1] for m in moved]
+PIVOT_FIELDS = tuple(f"pivot_{a}" for a in AXES)
+DIRECTION_FIELDS = tuple(f"local_direction_{a}" for a in AXES)
+
+
+def bbox_centre(points):
     lo = Vector(tuple(min(p[i] for p in points) for i in range(3)))
     hi = Vector(tuple(max(p[i] for p in points) for i in range(3)))
-    return matrix, matrix.inverted_safe(), (lo + hi) / 2, unit
+    return (lo + hi) / 2
+
+
+def pivot_params(moved, matrix, unit=1.0):
+    """{pivot_x / y / z}: the centre of the bounding box of the extruded faces in world space (Maya units), the
+    Pivot the Extrude command gives the node."""
+    if not moved:
+        return {f: 0.0 for f in PIVOT_FIELDS}
+    mw = matrix if matrix is not None else Matrix.Identity(4)
+    c = bbox_centre([mw @ m[1] for m in moved]) / (unit or 1.0)
+    return dict(zip(PIVOT_FIELDS, (c.x, c.y, c.z)))
+
+
+def world_pivot(params, fallback_points, unit=1.0):
+    """The world point Rotate / Scale turn and scale about: the node's Pivot (world space, Maya units), else the
+    centre of the bounding box of ``fallback_points`` (world)."""
+    if all(f in params for f in PIVOT_FIELDS):
+        return Vector([params[f] for f in PIVOT_FIELDS]) * unit
+    return bbox_centre(fallback_points)
+
+
+def world_space(moved, matrix, params, unit=1.0):
+    """What Translate / Rotate / Scale need in ``position``: (object matrix, its inverse, world pivot, Maya unit), or
+    None while they are at rest. Like Maya, they turn and scale about the node's Pivot (world space), which starts
+    at the centre of the bounding box of the extruded faces."""
+    if matrix is None or not moved or all(params.get(f, _rest(f)) == _rest(f) for f in WORLD_FIELDS):
+        return None
+    return matrix, matrix.inverted_safe(), world_pivot(params, [matrix @ m[1] for m in moved], unit), unit
 
 
 def position(p0, vecs, params, world=None):
@@ -283,6 +320,36 @@ def position(p0, vecs, params, world=None):
         base = mw @ thick
         p = p + inv.to_3x3() @ (pivot + turned @ (base + shift - pivot) - base)
     return p
+
+
+SMOOTHING_ANGLE = 30.0       # start value (degrees)
+
+
+def side_edges(bm, caps, verts):
+    """The edges Smoothing Angle sets: every edge of the faces the extrusion made around ``caps`` (its sides, the
+    rings between its divisions, the border of the caps and the old border it starts from); the caps' inner edges
+    keep their hardness."""
+    cap_set = set(caps)
+    faces = {f for v in verts if v.is_valid for f in v.link_faces if f not in cap_set}
+    return list({e for f in faces for e in f.edges})
+
+
+def edge_hard(e, limit_cos):
+    """Smoothing Angle for edge ``e``: hard when the angle between its two faces' normals is the angle
+    or more (``limit_cos`` = its cosine; a face of no area counts as square to the other), or when it has not two
+    faces."""
+    faces = e.link_faces
+    if len(faces) != 2:
+        return True
+    return faces[0].normal.dot(faces[1].normal) < limit_cos + 1e-6
+
+
+def apply_smoothing(edges, angle):
+    """Set ``edges`` hard / soft by Smoothing Angle ``angle`` (degrees; the faces' normals must be current)."""
+    limit = math.cos(math.radians(max(0.0, min(180.0, angle))))
+    for e in edges:
+        if e.is_valid:
+            e.smooth = not edge_hard(e, limit)
 
 
 def place(moved, thickness=0.0, ltz=0.0, offset=0.0, matrix=None, unit=1.0, **manip):
@@ -341,6 +408,7 @@ def extrude(bm, faces, thickness=0.0, local_translate_z=0.0, offset=0.0, divisio
     moved = [(bm.verts[i], *rest) for i, rest in moved_ids]
     bm.select_flush_mode()
     bm.normal_update()
+    apply_smoothing(side_edges(bm, caps, [m[0] for m in moved]), manip.get("smoothing_angle", SMOOTHING_ANGLE))
     return caps, moved
 
 
@@ -496,7 +564,21 @@ def renumber(bm, plan, levels, src, caps, moved, lineage=None):
     return [bm.faces[i] for i in cap_ids], [(bm.verts[i], *rest) for i, rest in moved_ids]
 
 
-def mesh_axes(ob):
-    """Maya world X / Z in ``ob``'s mesh space (Maya takes ``localDirection`` in world space)."""
-    m = ob.matrix_world.to_3x3().inverted_safe()
-    return {"direction": m @ WORLD_X, "fallback": m @ MAYA_Z}
+def local_direction(params):
+    """The node's Local Direction (world space), world X when it has none."""
+    if all(f in params for f in DIRECTION_FIELDS):
+        return Vector([params[f] for f in DIRECTION_FIELDS])
+    return WORLD_X.copy()
+
+
+def mesh_axes_of(matrix, params=None):
+    """Local Direction and Maya world Z in mesh space for an object with world matrix ``matrix`` (Maya takes
+    ``localDirection`` in world space)."""
+    m = (matrix if matrix is not None else Matrix.Identity(4)).to_3x3().inverted_safe()
+    d = local_direction(params or {})
+    return {"direction": m @ (d if d.length_squared > 1e-12 else WORLD_X), "fallback": (m @ MAYA_Z, m @ MAYA_Y)}
+
+
+def mesh_axes(ob, params=None):
+    """Local Direction (default Maya world X) and Maya world Z in ``ob``'s mesh space."""
+    return mesh_axes_of(ob.matrix_world, params)

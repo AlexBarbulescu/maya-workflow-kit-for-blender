@@ -324,6 +324,14 @@ def set_value(ob, key, value):
     elif kind == "VIS":
         if is_bone(ob):
             compat.set_bone_hidden(ob, not value)
+            arm = ob.id_data
+            if arm.mode == 'EDIT':          # skeleton Edit mode draws and picks the edit bone
+                eb = arm.data.edit_bones.get(ob.name)
+                if eb is not None:
+                    eb.hide = not value
+            if value:       # a joint a hide hid together with the joints below it brings them back too (#625)
+                from ..operators import joint_visibility
+                joint_visibility.shown_by_hand(ob.id_data, [ob.name])
             from . import layer_joints
             from ..operators import dag
             layer_joints.bump()          # Maya: the joints and objects below a hidden joint are hidden too

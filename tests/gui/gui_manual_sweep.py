@@ -2116,7 +2116,7 @@ def _m77_1_pick():
 
 @named("m77_1_clicked")
 def _m77_1_clicked():
-    loc, z = cursor().location.copy(), cursor().matrix.to_3x3().col[2]
+    loc, z = cursor().location.copy(), cursor().matrix.to_3x3().col[0]     # Maya: X = the face normal
     # a component of that face: its centre, or an edge / vertex of it when one is near the click on screen
     on_face = abs(loc.x - 0.5 * k()) < 0.02 * k() and abs(loc.y) <= 0.5 * k() + 1e-6 and abs(loc.z) <= 0.5 * k() + 1e-6
     check(f"[M77-1] a click on a face puts the cursor on a component of it ({cm(loc)} cm), its axis turned to it "
@@ -2144,10 +2144,12 @@ def _m77_1_off():
     slot = bpy.context.scene.transform_orientation_slots[1].type
     with override():
         centre, frame, _o = mod("ui.manipulator").pivot_frame(bpy.context, 'TRANSLATE')
-    zx = abs(Vector(frame.col[2]).x) if hasattr(frame, "col") else 0
+    # Maya's picked frame: X = the face normal; a face frame that equals the world axes keeps the World slot
+    xx = abs(Vector(frame.col[0]).x) if hasattr(frame, "col") else 0
     check(f"[M77-1] Insert again: the Move tool ({tool_id()}), manipulator at the pivot ({cm(centre)} cm), "
-          f"face-normal axes ({slot})",
-          tool_id() == "builtin.move" and (centre - C["pivot"]).length < 1e-6 and slot == "Maya Pivot")
+          f"face-normal axes ({slot}, X.x {xx:.3f})",
+          tool_id() == "builtin.move" and (centre - C["pivot"]).length < 1e-6
+          and (slot == "Maya Pivot" or slot == "GLOBAL") and xx > 0.99)
     hover()
     tap('INSERT')
 
@@ -3549,6 +3551,22 @@ def iv_rows():
     return {f: Vector((region.x + (x0 + x1) / 2, region.y + (y0 + y1) / 2)) for f, x0, y0, x1, y1 in lay["rows"]}
 
 
+def iv_values():
+    """Window point in the middle of each row's value field (a click there types / toggles; on the name it only
+    selects the row)."""
+    _a, region = view3d()
+    with v3d_ctx():
+        rec, lay = iv().current_layout(bpy.context)
+    if lay is None:
+        return {}
+    s = iv().box_scale()
+    out = {}
+    for row in lay["rows"]:
+        fx0, fx1 = iv().value_rect(row, s, iv().value_width(rec))
+        out[row[0]] = Vector((region.x + (fx0 + fx1) / 2, region.y + (row[2] + row[4]) / 2))
+    return out
+
+
 def fresh(name, n_faces=1):
     """Steps: a new cube in edit mode with its top face (and a side face) selected, then Ctrl+E."""
     @named(f"{name}_fresh")
@@ -3728,20 +3746,18 @@ row_drag("m65_3_plain", "thickness", 20)
 
 @named("m65_3_plain_check")
 def _m65_3_plain_check():
+    # the box follows the extruded faces (Thickness moves them), so the dragged row is checked by name, not by
+    # the mouse position after the drag
     C["t_plain"] = xrec().params["thickness"]
     C["hot"] = iv()._state["hot"]
-    _a, region = view3d()
     with v3d_ctx():
         _r, lay = iv().current_layout(bpy.context)
-    import sim as _sim
-    mx, my = _sim._pos
-    C["under"] = next((i for i, (_f, x0, y0, x1, y1) in enumerate(lay["rows"])
-                       if region.x + x0 <= mx <= region.x + x1 and region.y + y0 <= my <= region.y + y1), None)
+    C["dragged"] = next((i for i, row in enumerate(lay["rows"]) if row[0] == "thickness"), None)
     with v3d_ctx():
         bpy.ops.allset.extrude_edit('EXEC_DEFAULT', True, thickness=0.0)
     check(f"[M65-3] dragging the Thickness row sideways changes it ({C['t_plain']:.3f}); the row is the hot (yellow) one "
-          f"({C['hot']} = row under the mouse {C['under']})",
-          C["t_plain"] > 0.05 and C["hot"] == C["under"])
+          f"({C['hot']} = the Thickness row {C['dragged']})",
+          C["t_plain"] > 0.05 and C["hot"] == C["dragged"])
 
 
 row_drag("m65_3_ctrl", "thickness", 20, mods={"ctrl": True})
@@ -3773,13 +3789,13 @@ def _m65_3_shift_check():
         C["typed"].append(op.row)
         return C["type_invoke"](op, context, event)
     cls.invoke = invoke
-    p = iv_rows()["divisions"]
+    p = iv_values()["divisions"]
     move_to(p)
 
 
 @named("m65_3_click")
 def _m65_3_click():
-    p = iv_rows()["divisions"]
+    p = iv_values()["divisions"]
     ev('LEFTMOUSE', 'PRESS', x=int(p.x), y=int(p.y))
     ev('LEFTMOUSE', 'RELEASE', x=int(p.x), y=int(p.y))
 
@@ -3800,13 +3816,13 @@ def _m65_3_keep_drag():
     with v3d_ctx():
         bpy.ops.allset.extrude_edit('EXEC_DEFAULT', True, local_translate_z=0.5)
     C["together"] = ecounts()
-    p = iv_rows()["keep_faces_together"]
+    p = iv_values()["keep_faces_together"]
     move_to(p)
 
 
 @named("m65_3_keep_click")
 def _m65_3_keep_click():
-    p = iv_rows()["keep_faces_together"]
+    p = iv_values()["keep_faces_together"]
     ev('LEFTMOUSE', 'PRESS', x=int(p.x), y=int(p.y))
     ev('LEFTMOUSE', 'RELEASE', x=int(p.x), y=int(p.y))
 

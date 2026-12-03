@@ -34,7 +34,7 @@ def option(name, context=None):
 def pivot_editing(context):
     """True while a pivot is being edited: objects (D / Insert) or components (hold.COMPONENT)."""
     from . import hold
-    if context.mode == hold.EDIT_MODE:
+    if hold.component_mode(context):
         return hold.COMPONENT.on
     scene = getattr(context, "scene", None)
     return context.mode == 'OBJECT' and scene is not None and scene.tool_settings.use_transform_data_origin
@@ -77,8 +77,11 @@ class ALLSET_OT_pivot_reset(bpy.types.Operator):
 
     def execute(self, context):
         from . import hold
-        if context.mode == hold.EDIT_MODE:
+        if hold.component_mode(context):
+            before = context.scene.cursor.matrix.copy()
             hold.COMPONENT.reset(context, self.position, self.orientation)
+            from . import pivot_follow
+            pivot_follow.record_step(self, context, before)
             return {'FINISHED'}
         if not bpy.ops.allset.reset_pivot.poll():      # no selected object in Object Mode: no pivot to put back
             return {'CANCELLED'}
@@ -100,7 +103,7 @@ class ALLSET_OT_pivot_exit(bpy.types.Operator):
 
     def execute(self, context):
         from . import hold
-        if context.mode == hold.EDIT_MODE:
+        if hold.component_mode(context):
             hold.COMPONENT.finish(context)
         elif context.scene.tool_settings.use_transform_data_origin:
             hold.toggle_object_pivot(context.scene.tool_settings)

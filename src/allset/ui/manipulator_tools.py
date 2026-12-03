@@ -10,7 +10,7 @@ import bpy
 from .manipulator_frame import SLOT, pivot_edit
 
 GROUP = "ALLSET_GGT_xform"
-MODES = ('OBJECT', 'EDIT_MESH', 'EDIT_LATTICE', 'EDIT_CURVE', 'EDIT_SURFACE')
+MODES = ('OBJECT', 'EDIT_MESH', 'EDIT_LATTICE', 'EDIT_CURVE', 'EDIT_SURFACE', 'POSE', 'EDIT_ARMATURE')
 TOOLS = {"builtin.move": 'TRANSLATE', "builtin.rotate": 'ROTATE', "builtin.scale": 'RESIZE'}
 KINDS = {"builtin.move": 'TRANSLATE', "builtin.rotate": 'ROTATE', "builtin.scale": 'RESIZE'}
 
@@ -29,7 +29,7 @@ def tool_kind(context):
     if tool is None or tool.widget != GROUP:
         return None
     if pivot_edit(context) and (tool.idname == 'builtin.rotate'
-                                or (tool.idname == 'builtin.scale' and context.mode == 'EDIT_MESH')):
+                                or (tool.idname == 'builtin.scale' and context.mode != 'OBJECT')):
         return 'TRANSLATE'      # like Maya: Rotate (and Scale on components) edit the pivot with the Move handles
     return TOOLS.get(tool.idname)
 

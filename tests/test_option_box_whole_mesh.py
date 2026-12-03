@@ -104,6 +104,9 @@ def test_other_commands_run_on_the_whole_mesh():
     ob = _cube(cuts=2)
     assert _apply_options("Edit Mesh/Edit Edge Flow") == {'FINISHED'}
     assert bpy.context.mode == 'OBJECT'
+    ob = _cube()
+    assert bpy.ops.allset.menu_item(item="Edit Mesh/Chamfer Vertices", hotkey=True) == {'FINISHED'}
+    assert bpy.context.mode == 'OBJECT' and len(ob.data.polygons) > 6
 
 
 def test_component_mode_option_box_is_unchanged():

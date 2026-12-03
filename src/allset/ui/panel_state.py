@@ -5,6 +5,7 @@ tables (``TIPS``, ``FAILS``, ``TOGGLE_OFF``, ``CAMERA_KEYS``, ``RADIO``, ``SET_K
 ``main_region``. Rows: ``panel_menu_data``; the operator that runs a key: ``panel_menus.ALLSET_OT_panel_set``."""
 
 import bpy
+from bpy.app.handlers import persistent
 
 from ..operators import view as view_ops
 from . import camera_bookmarks
@@ -129,8 +130,12 @@ def show_ik_handles(context, on):
             pass
 
 
-# Blender draws light, camera and locator shapes as Extras: a view can hide the light shapes but keep their light
-# (overlay Extras off) only while those other types are hidden too; the light filter hides the lights and their light.
+# Blender draws light, camera and locator shapes as Extras. Two ways hide the light shapes: overlay Extras off keeps
+# their light but hides the camera and locator shapes too; the view's light filter keeps those but also drops the
+# light from the picture. Like Maya, hiding the shapes never changes the lighting: a view whose shading lights the
+# scene with its lights (Material Preview / Rendered with Scene Lights) hides them with Extras off, a view without
+# scene lighting (Solid, Wireframe) with the light filter while other Extras types are shown. A shading change
+# swaps the way (``_on_shading``).
 _EXTRA_TYPES = ("camera", "empty", "speaker", "light_probe")
 _TYPE_KEYS = {"SHOW_CAMERAS": "camera", "SHOW_LOCATORS": "empty"}
 
@@ -139,17 +144,62 @@ def lights_shown(space):
     return bool(space.show_object_viewport_light and space.overlay.show_extras)
 
 
+def scene_lit(space):
+    """The view's shading lights the scene with its lights (light objects change the picture)."""
+    sh = space.shading
+    return ((sh.type == 'MATERIAL' and sh.use_scene_lights)
+            or (sh.type == 'RENDERED' and sh.use_scene_lights_render))
+
+
 def set_lights(space, on):
-    """Show > Lights in ``space``: shapes shown, or hidden the way that keeps their light when it can."""
+    """Show > Lights in ``space``: shapes shown, or hidden the way that keeps the view's lighting."""
     if on:
         space.show_object_viewport_light = True
         space.overlay.show_extras = True
-    elif any(getattr(space, f"show_object_viewport_{t}") for t in _EXTRA_TYPES):
+    elif not scene_lit(space) and any(getattr(space, f"show_object_viewport_{t}") for t in _EXTRA_TYPES):
         space.show_object_viewport_light = False
         space.overlay.show_extras = True
     else:
         space.show_object_viewport_light = True
         space.overlay.show_extras = False
+
+
+def _views():
+    for screen in bpy.data.screens:
+        for area in screen.areas:
+            for space in area.spaces:
+                if space.type == 'VIEW_3D':
+                    yield space
+
+
+def _on_shading():
+    """A view's shading changed: views whose light shapes are hidden keep them hidden the way that fits it now."""
+    try:
+        for space in _views():
+            if not lights_shown(space):
+                set_lights(space, False)
+    except (AttributeError, ReferenceError):
+        pass
+
+
+_SHADING_OWNER = object()
+
+
+def watch_shading():
+    bpy.msgbus.clear_by_owner(_SHADING_OWNER)
+    for name in ("type", "use_scene_lights", "use_scene_lights_render"):
+        bpy.msgbus.subscribe_rna(key=(bpy.types.View3DShading, name), owner=_SHADING_OWNER, args=(),
+                                 notify=_on_shading)
+
+
+def unwatch_shading():
+    bpy.msgbus.clear_by_owner(_SHADING_OWNER)
+
+
+@persistent
+def on_load_watch(*_args):
+    """Loading a file drops message bus subscriptions: watch the shading again."""
+    watch_shading()
 
 
 def state(context, key):
@@ -217,8 +267,8 @@ def state(context, key):
         return curve_controls.joints_shown(space, context.scene)
     if key == "SHOW_LIGHTS":
         return lights_shown(space)
-    if key in _TYPE_KEYS:
-        return getattr(space, f"show_object_viewport_{_TYPE_KEYS[key]}")
+    if key in _TYPE_KEYS:      # drawn only with the Extras
+        return bool(getattr(space, f"show_object_viewport_{_TYPE_KEYS[key]}") and space.overlay.show_extras)
     if key == "SELECTION_HILITE":
         from . import selection_wire
         return selection_wire.highlighting(context)
@@ -378,8 +428,13 @@ def apply(context, key):
     elif key in _TYPE_KEYS:
         lights = lights_shown(space)
         name = f"show_object_viewport_{_TYPE_KEYS[key]}"
-        setattr(space, name, not getattr(space, name))
-        set_lights(space, lights)
+        want = not state(context, key)
+        setattr(space, name, want)
+        if want and scene_lit(space):
+            # the shapes need the Extras, and the light shapes come back with them: the view keeps its lighting
+            space.overlay.show_extras = True
+        else:
+            set_lights(space, lights)
     elif key in ("SHOW_ALL", "SHOW_NONE"):
         for t in ALL_TYPES:
             setattr(space, f"show_object_viewport_{t}", key == "SHOW_ALL")

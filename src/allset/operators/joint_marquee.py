@@ -105,6 +105,7 @@ def begin(context):
         "window": live_refs.pointer(context.window), "area": context.area.as_pointer(),
         "region": context.region.as_pointer(), "last": last, "snap": snapshot(context),
         "seen": False, "start": time.monotonic(), "mode": context.mode, "box": None, "evaluations": _evaluations[0],
+        "was": {o.name for o in context.selected_objects},
     })
     _counting(True)
     if not bpy.app.timers.is_registered(_watch):
@@ -285,10 +286,22 @@ def _registered(entry):
     return op
 
 
+def _drop_hidden_skeletons(entry):
+    """A box / lasso in Object Mode never picks a skeleton whose root joint is hidden (#616; Blender's lasso picks an
+    object by its origin): one it added is unselected again."""
+    if entry["mode"] != 'OBJECT':
+        return
+    from . import joint_visibility
+    for ob in bpy.context.view_layer.objects:
+        if ob.name not in entry.get("was", ()) and ob.select_get() and not ob.hide_viewport                 and joint_visibility.is_kit_skeleton(ob) and joint_visibility.roots_hidden(ob):
+            ob.select_set(False)
+
+
 def _finish(entry):
     window = live_refs.window(entry["window"])
     if window is None:
         return
+    _drop_hidden_skeletons(entry)
     op = _registered(entry)
     if op is not None:
         poly, mode = region_of(op), op.properties.mode

@@ -36,14 +36,21 @@ Kit primitives keep Maya's hard edges as ``sharp_edge``, so
 Blender drew its theme sharp-edge colour (factory #00ffff) about 3 px wide around the kit's line (at UI 1.25,
 cross-section of a silhouette edge: 519a9a 00dfdf 008a8a with the kit's 64dbff only in the middle) and the selected
 edge looked like an orange sliver inside a thick cyan band. ``overlay.show_edge_sharp`` is now switched off with
-``show_faces`` (Maya has no sharp-edge colour); Blender's plain edit edge left under the kit line is 2 px (474747 333333),
-so the hilite line is 1.5 px x UI scale (2 px at 1.25, nothing of Blender's left; 1 px left a dark pixel beside it).
+``show_faces`` (Maya has no sharp-edge colour). Blender's plain edit edge stays under the kit line.
+#624: the hilite wire was 1.5 px x UI scale (2 px at UI scale 1.25), twice as thick as the object-mode selection wire
+and Maya's one-pixel hilite. The hilite and selected edges now take the width of Blender's own edit edge
+(``line_width``: theme Edge Width x line pixel size, 1 px at UI scale 1.0 - 1.5): both lines rasterise the same
+segment, so the kit line covers Blender's edge and nothing of it shows beside it. With Smooth Wireframe on (the view's
+Shading menu) the lines are antialiased like the object-mode wire.
 The lines also failed the depth test on one side of a silhouette edge (bias 0.0005): ``DEPTH_BIAS`` 0.002 for the
-hilite wire, ``EDGE_SEL_BIAS`` 0.003 for selected edges, drawn last and 2 px so they stay on top.
+hilite wire, ``EDGE_SEL_BIAS`` 0.003 for selected edges, drawn last so they stay on top.
 
 UV mode (the kit's F12 UV component, UV Sync Selection off): like Maya, the 3D View shows the UV selection, not the
 mesh selection (the kit selects every face so the UV Editor shows all UVs). Every vertex is drawn as a point,
-vertices with a selected UV in the selected-vertex colour; no selected edges or face stipple.
+vertices with a selected UV in the selected-vertex colour; no selected edges or face stipple. Every edge is then
+selected for Blender, which draws it in its selected-edge orange; on some slants that antialiased line reaches one pixel
+past the kit's one-pixel wire and showed as an orange sliver beside it, so in UV mode the wire is ``UV_WIRE`` times
+wider and covers it.
 
 Vertices are drawn with Blender's point shader: the plain uniform-colour shader ignores the point size on Vulkan and
 Metal (every vertex became a single dark pixel there and the theme's Vertex Size did nothing).
@@ -64,8 +71,9 @@ EDGE_SEL = "#e3ac79"        # selected edges
 FACE_SEL = "#e3ac79"        # selected face stipple
 VERT_PX = 3.0               # pixel sizes at UI scale 1.0 when the theme vertex size can't be read
 VERT_SEL_PX = 4.0           # selected = theme vertex size + 1 (Blender's factory 3 gives Maya's 3 / 4)
-LINE_PX = 1.5               # thin lines; 1.5 x UI scale just covers Blender's own 2 px edit edge
-EDGE_SEL_PX = 2.0           # selected edges a little wider, drawn over the hilite wire
+LINE_PX = 1.0               # hilite wire, x the width of Blender's edit edge (``line_width``): one thin line
+EDGE_SEL_PX = 1.0           # selected edges the same width, drawn over the hilite wire
+UV_WIRE = 2.0               # UV mode: the wire covers Blender's selected (orange) edit edge under it
 BMESH_LIMIT = 50000         # cage read from the BMesh (modifiers shown in edit mode) only up to this many vertices
 DEPTH_BIAS = 0.002          # relative pull toward the camera: 0.0005 lost the line's far side on silhouettes
 EDGE_SEL_BIAS = 0.003       # selected edges in front of the hilite wire
@@ -135,6 +143,24 @@ def theme_point_sizes(context):
         return point_sizes(context.preferences.themes[0].view_3d.vertex_size)
     except (AttributeError, IndexError):
         return VERT_PX, VERT_SEL_PX
+
+
+def edge_width(pixel_size, theme_width):
+    """Pixel width of Blender's own edit-mesh edge: the theme's Edge Width x the line pixel size (1 up to about UI
+    scale 1.5, 2 at 2.0). The kit's lines take this width so they cover Blender's edge exactly, no wider."""
+    try:
+        return max(1.0, float(pixel_size or 1.0)) * max(1.0, float(theme_width))
+    except (TypeError, ValueError):
+        return max(1.0, float(pixel_size or 1.0))
+
+
+def line_width(context):
+    system = context.preferences.system
+    try:
+        theme_width = context.preferences.themes[0].view_3d.edge_width
+    except (AttributeError, IndexError):
+        theme_width = 1.0
+    return edge_width(system.pixel_size, theme_width)
 
 
 def fan_triangles(loop_start, loop_total, corner_vert, mask):
@@ -678,6 +704,7 @@ def _draw():
         return
     scale = context.preferences.system.ui_scale or 1.0
     vert_px = theme_point_sizes(context)
+    line_px = line_width(context)
     smooth = antialiasing(context)
     blend = gpu.state.blend_get() if smooth else None
     gpu.state.depth_test_set('NONE' if _xray(space) else 'LESS_EQUAL')
@@ -697,7 +724,7 @@ def _draw():
                         gpu.state.point_size_set(max(1.0, round(vert_px[size] * scale)))
                     elif kind in ('LINES', 'LINES_SEL'):
                         sh.uniform_float("viewportSize", (region.width, region.height))
-                        sh.uniform_float("lineWidth", size * scale)
+                        sh.uniform_float("lineWidth", size * line_px * (UV_WIRE if uv and kind == 'LINES' else 1.0))
                         sh.uniform_bool("lineSmooth", smooth)
                         if smooth:
                             gpu.state.blend_set('ALPHA')

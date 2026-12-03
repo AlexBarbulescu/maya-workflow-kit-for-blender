@@ -135,10 +135,21 @@ def test_display_ops():
         assert not wm.allset_uv_texture_borders
         bpy.ops.allset.uv_display(mode='TEXTURE_BORDERS')
         assert wm.allset_uv_texture_borders
-        bpy.ops.allset.uv_display(mode='WIREFRAME')
-        assert not sp.uv_editor.show_faces, "4 = UVs as wireframe (no faces)"
+        # the kit draws the faces (Component Colors on, #621): 4 / 5 switch only the kit's Shaded colours
+        sp.uv_editor.show_faces = False
         bpy.ops.allset.uv_display(mode='SHADED')
-        assert sp.uv_editor.show_faces and sp.uv_editor.uv_face_opacity == 1.0
+        assert wm.allset_uv_face_colors and not sp.uv_editor.show_faces
+        bpy.ops.allset.uv_display(mode='WIREFRAME')
+        assert not wm.allset_uv_face_colors and not sp.uv_editor.show_faces
+        prefs = bpy.context.preferences.addons[kit.MODULE].preferences
+        prefs.maya_component_colors = False
+        try:        # Component Colors off: the UV Editor's own face fill
+            bpy.ops.allset.uv_display(mode='WIREFRAME')
+            assert not sp.uv_editor.show_faces, "4 = UVs as wireframe (no faces)"
+            bpy.ops.allset.uv_display(mode='SHADED')
+            assert sp.uv_editor.show_faces and sp.uv_editor.uv_face_opacity == 1.0
+        finally:
+            prefs.maya_component_colors = True
         # 6: no image anywhere -> nothing shown; then a material image shows and toggles off / on
         bpy.ops.allset.uv_display(mode='IMAGE')
         assert sp.image is None

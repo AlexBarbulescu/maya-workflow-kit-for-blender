@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Maya X/C/V/J hold snapping and D tap-toggle / hold pivot editing.
+"""Maya X/C/V/J hold snapping (X/V/J in the UV Editor too) and D tap-toggle / hold pivot editing.
 
 Maya press/release hotkeys, D hold /
 Insert, X grid, C curve, V point; j =
@@ -55,6 +55,27 @@ class SnapGroup(HoldGroup):
         ts.snap_target = target
         if affect:
             ts.use_snap_translate, ts.use_snap_rotate, ts.use_snap_scale = affect
+
+
+class UVSnapGroup(HoldGroup):
+    """X / V / J held over the UV Editor (#611): UV snapping (its own switch and elements, not the 3D View's) while
+    held, like Maya's grid / point / step snapping of UVs."""
+    ELEMENTS = {"uv_grid": {'GRID'}, "uv_point": {'VERTEX'}, "uv_step": {'INCREMENT'}}
+
+    def capture(self, ts):
+        return (ts.use_snap_uv, set(ts.snap_uv_element), ts.use_snap_translate, ts.use_snap_rotate,
+                ts.use_snap_scale)
+
+    def apply(self, ts, names):
+        ts.snap_uv_element = set().union(*(self.ELEMENTS[n] for n in names))
+        ts.use_snap_uv = True
+        ts.use_snap_translate = ts.use_snap_rotate = ts.use_snap_scale = True
+
+    def restore(self, ts, state):
+        use_snap, elements, *affect = state
+        ts.snap_uv_element = elements
+        ts.use_snap_uv = use_snap
+        ts.use_snap_translate, ts.use_snap_rotate, ts.use_snap_scale = affect
 
 
 class PivotGroup(HoldGroup):
@@ -122,7 +143,7 @@ def toggle_object_pivot(ts):
 
 
 class ComponentPivotGroup(HoldGroup):
-    """D in mesh edit mode: the 3D cursor is the temporary or toggled pivot."""
+    """D in component mode: the 3D cursor is the temporary or toggled pivot."""
 
     def capture(self, ts):
         return ts.transform_pivot_point
@@ -171,28 +192,59 @@ def component_pivot_after(saved, moved):
     return 'BOUNDING_BOX_CENTER' if saved == 'CURSOR' else saved
 
 
-# --- component pivot edit: D hold and Insert toggle in mesh edit mode ----------
+# --- component pivot edit: D hold and Insert toggle in component mode ----------
 
 EDIT_MODE = 'EDIT_MESH'
+# Maya edits the component pivot the same way for mesh components, curve and surface CVs and lattice points
+EDIT_MODES = ('EDIT_MESH', 'EDIT_CURVE', 'EDIT_SURFACE', 'EDIT_LATTICE')
+
+
+def component_mode(context):
+    """``context`` is in a component mode whose pivot D / Insert edit (meshes, curves, surfaces, lattices)."""
+    return getattr(context, "mode", None) in EDIT_MODES
+
 # Like Maya, the component pivot is edited with the Move / Rotate / Scale tools: the tool stays and its manipulator
 # shows the pivot handles (ui/manipulator_frame.pivot_edit). With the Select tool D / Insert do nothing.
 PIVOT_TOOLS = ("builtin.move", "builtin.rotate", "builtin.scale")
 
 
-def pivot_tool(context):
-    """True when the active edit-mode tool edits the component pivot with D / Insert."""
+def pivot_tool(context, mode=None):
+    """True when the active tool of ``mode`` (default: the context's mode) edits the pivot with D / Insert (Move /
+    Rotate / Scale, like Maya)."""
+    mode = mode or context.mode
     try:
-        tool = context.workspace.tools.from_space_view3d_mode(EDIT_MODE, create=False)
+        tool = context.workspace.tools.from_space_view3d_mode(mode, create=False)
     except (AttributeError, TypeError):
         return False
     return tool is not None and tool.idname in PIVOT_TOOLS
 
 
+def _point_flags(ob):
+    """Selected flags of a curve's / surface's control points (Bezier keys and handles each) or a lattice's points."""
+    if ob.type == 'LATTICE':
+        return tuple(p.select for p in ob.data.points)
+    flags = []
+    for spline in ob.data.splines:
+        if spline.type == 'BEZIER':
+            for bp in spline.bezier_points:
+                flags += (bp.select_control_point, bp.select_left_handle, bp.select_right_handle)
+        else:
+            flags += [p.select for p in spline.points]
+    return tuple(flags)
+
+
 def selection_signature(context):
-    """Cheap edit-mode selection fingerprint: selected counts and the active element per edited mesh."""
+    """Cheap edit-mode selection fingerprint: selected counts and the active element per edited mesh; the selected
+    points of each edited curve, surface or lattice."""
     import bmesh
     sig = []
     for ob in getattr(context, "objects_in_mode", None) or ():
+        if ob.type in ('CURVE', 'SURFACE', 'LATTICE'):
+            try:
+                sig.append((ob.name, hash(_point_flags(ob))))
+            except (AttributeError, ReferenceError):
+                pass
+            continue
         if ob.type != 'MESH':
             continue
         me = ob.data
@@ -206,19 +258,24 @@ def selection_signature(context):
 
 
 def selection_center(context):
-    """World centre of the bounding box of the selected vertices (Maya component manipulator, P11) or None."""
+    """World centre of the bounding box of the selected vertices, CVs or lattice points (Maya component manipulator,
+    P11) or None."""
     import bmesh
     from mathutils import Vector
     lo = hi = None
-    for ob in getattr(context, "objects_in_mode", None) or ():
-        if ob.type != 'MESH':
-            continue
-        mw = ob.matrix_world
-        for v in bmesh.from_edit_mesh(ob.data).verts:
-            if v.select:
-                p = mw @ v.co
-                lo = p.copy() if lo is None else Vector(map(min, lo, p))
-                hi = p.copy() if hi is None else Vector(map(max, hi, p))
+    if context.mode != EDIT_MODE:
+        from ..ui.manipulator_frame import _edit_points
+        pts = _edit_points(context)[0]
+    else:
+        pts = []
+        for ob in getattr(context, "objects_in_mode", None) or ():
+            if ob.type != 'MESH':
+                continue
+            mw = ob.matrix_world
+            pts += [mw @ v.co for v in bmesh.from_edit_mesh(ob.data).verts if v.select]
+    for p in pts:
+        lo = p.copy() if lo is None else Vector(map(min, lo, p))
+        hi = p.copy() if hi is None else Vector(map(max, hi, p))
     return None if lo is None else (lo + hi) / 2
 
 
@@ -272,7 +329,8 @@ def _restore_selection_flags(flags):
 
 
 class ComponentPivotEdit:
-    """One edit-mode pivot edit: the 3D cursor is the pivot. The Move / Rotate / Scale tool stays and its manipulator
+    """One component-mode pivot edit (mesh components, curve / surface CVs, lattice points): the 3D cursor is the
+    pivot. The Move / Rotate / Scale tool stays and its manipulator
     shows the pivot handles (moving and turning the cursor) like Maya's; a changed cursor rotation becomes the
     "Maya Pivot" Move orientation (as in object mode). A placed pivot then follows Move drags of the components
     (operators/pivot_follow.py)."""
@@ -284,6 +342,8 @@ class ComponentPivotEdit:
         self.sel_sig = None           # the selection it was placed for (Pin Component Pivot off: reset on change)
         self.outside = None           # (pivot point, Move / Rotate orientation types) before the component pivot
         self.turned_axes = False      # this component pivot set the "Maya Pivot" axes
+        self.picked_axes = False      # a pick gave the pivot a component's axes (even ones equal to before)
+        self.mode = EDIT_MODE         # the component mode the pivot was edited in (meshes, curves, lattices)
 
     def start(self, context, toggled=False):
         """Begin editing the pivot (D / Insert check ``pivot_tool`` first). The 3D cursor stays hidden in the Maya
@@ -302,12 +362,16 @@ class ComponentPivotEdit:
                 cursor.location = centre
         self.location = cursor.location.copy()
         self.rotation = cursor.matrix.to_3x3()
-        self.select_mode = tuple(ts.mesh_select_mode)
-        self.selection = _selection_flags(context)
+        self.mode = context.mode
+        mesh = context.mode == EDIT_MODE
+        self.select_mode = tuple(ts.mesh_select_mode) if mesh else None
+        self.selection = _selection_flags(context) if mesh else None
         self.on, self.toggled = True, toggled
+        self.picked_axes = False
         ts.transform_pivot_point = 'CURSOR'
-        ts.mesh_select_mode = (True, True, True)      # a click places the pivot on a vertex, edge or face
-        _restore_selection_flags(self.selection)      # switching select modes grows the selection: keep it as it was
+        if mesh:
+            ts.mesh_select_mode = (True, True, True)      # a click places the pivot on a vertex, edge or face
+            _restore_selection_flags(self.selection)      # switching select modes grows the selection: keep it
         self.custom = False
         from . import pivot_follow
         pivot_follow.clear()
@@ -322,16 +386,20 @@ class ComponentPivotEdit:
         moved = (cursor.location - self.location).length > 1e-6
         rot = cursor.matrix.to_3x3()
         rotated = turned(self.rotation, rot)
-        ts.mesh_select_mode = self.select_mode
-        _restore_selection_flags(getattr(self, "selection", None))
+        if getattr(self, "select_mode", None) is not None and context.mode == EDIT_MODE:
+            ts.mesh_select_mode = self.select_mode
+            _restore_selection_flags(getattr(self, "selection", None))
         self.selection = None
         ts.transform_pivot_point = component_pivot_after(self.pivot, moved or rotated)
         self.custom = ts.transform_pivot_point == 'CURSOR'
         self.sel_sig = selection_signature(context) if self.custom else None
-        if rotated:
+        if rotated or self.picked_axes:
+            # Maya: a picked component's axes make the axis orientation Custom, also when they equal the axes the
+            # pivot had (a face facing along World X with its first edge along Y)
             from . import pivot
             pivot.set_custom_orientation(context, rot)
             self.turned_axes = True
+        self.picked_axes = False
         if not moved and not rotated:
             cursor.matrix = self.previous_cursor
         if self.custom:
@@ -351,6 +419,7 @@ class ComponentPivotEdit:
         if orientation:
             cursor.rotation_mode = 'XYZ'
             cursor.rotation_euler = (0.0, 0.0, 0.0)
+            self.picked_axes = False
             from . import pivot
             pivot.leave_custom_orientation(context.scene)
         if self.on:                   # releasing D now = no custom pivot (the reset place counts as "not moved")
@@ -390,12 +459,12 @@ class ComponentPivotEdit:
     def tick(self, context):
         """Timer: close a toggled session that left edit mode; drop an unpinned custom pivot when the selection
         changes (Maya Pin Component Pivot off); let a placed pivot follow a finished Move drag."""
-        if self.on and context.mode != EDIT_MODE:
+        if self.on and context.mode != getattr(self, "mode", EDIT_MODE):
             self.finish(context)
         if self.custom and not self.on:
             from .pivot_menu import option
             ts = context.scene.tool_settings
-            if context.mode != EDIT_MODE:
+            if context.mode != getattr(self, "mode", EDIT_MODE):
                 self.leave_edit(context)
             elif ts.transform_pivot_point != 'CURSOR':
                 self.custom, self.sel_sig = False, None
@@ -458,10 +527,11 @@ def unregister_component():
     pivot_follow.clear()
 
 
-GROUPS = {"snap": SnapGroup(), "pivot": PivotGroup(), "component_pivot": ComponentPivotGroup(),
-          "preserve_children": PreserveChildrenGroup()}
-HOLDS = {"grid": "snap", "curve": "snap", "point": "snap", "step": "snap", "pivot": "pivot",
-         "component_pivot": "component_pivot", "preserve_children": "preserve_children"}
+GROUPS = {"snap": SnapGroup(), "uv_snap": UVSnapGroup(), "pivot": PivotGroup(),
+          "component_pivot": ComponentPivotGroup(), "preserve_children": PreserveChildrenGroup()}
+HOLDS = {"grid": "snap", "curve": "snap", "point": "snap", "step": "snap", "uv_grid": "uv_snap",
+         "uv_point": "uv_snap", "uv_step": "uv_snap", "pivot": "pivot", "component_pivot": "component_pivot",
+         "preserve_children": "preserve_children"}
 
 # group -> {"saved": state, "active": [hold names in press order]}
 _state = {}
@@ -469,20 +539,6 @@ _state = {}
 
 def active_holds():
     return {g: list(s["active"]) for g, s in _state.items()}
-
-
-def point_snap_only():
-    """True while V alone is held over snapping that was off: the kit's Move drag snaps to points itself then."""
-    st = _state.get('snap')
-    return st is not None and st["active"] == ["point"] and not st["saved"][0]
-
-
-def increment_snap_only():
-    """True while X and / or J alone are held over snapping that was off: the kit's Move drag runs Blender's grid /
-    increment snap in its own moves then."""
-    st = _state.get('snap')
-    return (st is not None and bool(st["active"]) and set(st["active"]) <= {"grid", "step"}
-            and not st["saved"][0])
 
 
 def step_state(ts, kind):
@@ -545,8 +601,12 @@ _HOLD_ITEMS = (
     ("curve", "Curve Snap", "Maya C: snap to curves/edges while held"),
     ("point", "Point Snap", "Maya V: snap to vertices while held"),
     ("step", "Step Snap", "Maya J: incremental snap while held"),
+    ("uv_grid", "UV Grid Snap", "Maya X in the UV Editor: snap UVs to the grid while held"),
+    ("uv_point", "UV Point Snap", "Maya V in the UV Editor: snap UVs to UV points while held"),
+    ("uv_step", "UV Step Snap", "Maya J in the UV Editor: incremental snap while held"),
     ("pivot", "Pivot Edit", "Maya D: tap to toggle pivot editing, or hold temporarily"),
     ("component_pivot", "Component Pivot", "Maya D: tap to toggle component pivot editing, or hold temporarily"),
+    ("uv_pivot", "UV Pivot", "Maya D in the UV Editor: tap to toggle editing the UV manipulator pivot, or hold"),
     ("preserve_children", "Preserve Children", "Maya D on joints: move the joint only, its children stay"),
 )
 
@@ -557,10 +617,15 @@ class ALLSET_OT_hold(bpy.types.Operator):
     bl_options = {'INTERNAL'}
 
     name: bpy.props.EnumProperty(items=_HOLD_ITEMS, name="Hold")
+    # the UV pivot edit started as a toggle (Insert)
+    toggle: bpy.props.BoolProperty(default=False, options={'HIDDEN', 'SKIP_SAVE'})
 
     _POLL_INTERVAL = 0.05
 
     def invoke(self, context, event):
+        if getattr(self, "name", None) == "uv_pivot":       # D / Insert in the UV Editor (operators/uv_pivot.py)
+            from . import uv_pivot
+            return uv_pivot.invoke(self, context, event)
         if event.value != 'PRESS':
             return {'CANCELLED'}
         self._key = event.type
@@ -578,6 +643,8 @@ class ALLSET_OT_hold(bpy.types.Operator):
         elif self.name == "pivot" and self._ts.use_transform_data_origin:
             toggle_object_pivot(self._ts)
             return {'FINISHED'}
+        elif self.name == "pivot" and not pivot_tool(context, 'OBJECT'):
+            return {'PASS_THROUGH'}         # Maya: the Select tool has no pivot edit, D does nothing
         else:
             begin(self._ts, self.name)
         self._timer = context.window_manager.event_timer_add(self._POLL_INTERVAL, window=context.window)
@@ -588,7 +655,8 @@ class ALLSET_OT_hold(bpy.types.Operator):
         if self.name == "component_pivot":
             COMPONENT.finish(context)
         else:
-            end(self._ts, self.name)
+            # the scene's tool settings now: an undo during the hold (Ctrl+Z with D down) gives the scene new memory
+            end(context.scene.tool_settings, self.name)
         context.window_manager.event_timer_remove(self._timer)
         return {'FINISHED'}
 
@@ -597,12 +665,15 @@ class ALLSET_OT_hold(bpy.types.Operator):
             COMPONENT.toggled = True
             watch_component()
         else:
-            latch_object_pivot(self._ts)
+            latch_object_pivot(context.scene.tool_settings)
         context.window_manager.event_timer_remove(self._timer)
         _redraw()
         return {'FINISHED'}
 
     def modal(self, context, event):
+        if getattr(self, "name", None) == "uv_pivot":
+            from . import uv_pivot
+            return uv_pivot.modal(self, context, event)
         if event.type == self._key:
             if event.value == 'RELEASE':
                 if (getattr(self, "_pivot_tap", False) and not self._used
@@ -645,7 +716,7 @@ class ALLSET_OT_pivot_toggle(bpy.types.Operator):
             preserve_children_set(not preserve_children_set(None))
             _redraw()
             return {'FINISHED'}
-        if context.mode == EDIT_MODE:     # Maya component mode Insert: the component pivot edit (3D cursor)
+        if component_mode(context):       # Maya component mode Insert: the component pivot edit (3D cursor)
             if COMPONENT.on:
                 COMPONENT.finish(context)
             elif pivot_tool(context):     # Move / Rotate / Scale only, like Maya
@@ -653,7 +724,8 @@ class ALLSET_OT_pivot_toggle(bpy.types.Operator):
                 watch_component()
             return {'FINISHED'}
         ts = context.scene.tool_settings
-        toggle_object_pivot(ts)
+        if ts.use_transform_data_origin or pivot_tool(context, 'OBJECT'):     # Move / Rotate / Scale only
+            toggle_object_pivot(ts)
         return {'FINISHED'}
 
 
@@ -673,3 +745,5 @@ def unregister_cleanup():
         manipulator.refresh_pivot_tool(bpy.context)
     _object_toggle_saved = None
     unregister_component()
+    from . import uv_pivot
+    uv_pivot.forget()

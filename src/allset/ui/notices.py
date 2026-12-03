@@ -864,8 +864,6 @@ PANEL_MENU = {
         "X-Ray", "Blender X-rays the whole view (X-Ray), not only the components being edited."),
     _PM + "Shading/Interactive Shading": (
         "none", "Blender keeps the view's shading while you tumble (no wireframe fallback): nothing to switch."),
-    _PM + "Shading/Smooth Wireframe": (
-        "none", "Blender always draws anti-aliased wires (a preference: Viewport > Quality > Anti-Aliasing)."),
     _PM + "Shading/Hardware Fog": (
         "Mist pass", "Blender's viewport has no fog: the render's Mist pass (View Layer properties) gives depth fog."),
     _PM + "Lighting/Use Selected Lights": (
@@ -1305,7 +1303,7 @@ NOTICES.update({
 
 
 # UV Editor Shift+RMB marking menus: greyed entries share the UV Editor menus' notices.
-_UV_MENUS = ("SHIFT_UV", "SHIFT_UV_SHELL", "SHIFT_UV_FACE")
+_UV_MENUS = ("SHIFT_UV", "SHIFT_UV_SHELL", "SHIFT_UV_FACE", "SHIFT_UV_EDGE", "SHIFT_UV_VERTEX")
 _UV_CONSTRAINTS = ("Select menu / Snapping", "Blender has no UV selection or transform constraints: pick with Select "
                    "Linked / Select Split and move along edges with snapping.")
 MARKING.update({

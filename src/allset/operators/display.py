@@ -306,6 +306,10 @@ class ALLSET_OT_component_mode(bpy.types.Operator):
             # Maya keeps picked edges while faces are picked next (Wedge's hinge); Blender drops them
             from . import wedge_hinge
             wedge_hinge.remember(context)
+        elif self.type == "EDGE" and ts.mesh_select_mode[2]:
+            # faces picked as faces stay told apart from faces made by picked edges (the hinge Wedge would use)
+            from . import wedge_hinge
+            wedge_hinge.remember_faces(context)
         ts.mesh_select_mode = _SELECT_MODE[self.type]
         from .uv_tools import match_sticky
         match_sticky(ts)

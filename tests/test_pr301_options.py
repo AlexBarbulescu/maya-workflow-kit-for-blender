@@ -210,7 +210,9 @@ def test_in_view_pie_and_rows():
     assert abs(in_view.fan_fraction(cx, cy, cx + 10, cy) - 0.5833333) < 1e-6
     lay = {"title": (0.0, 80.0, 180.0, 96.0), "rows": [("a", 0.0, 64.0, 180.0, 80.0), ("b", 0.0, 48.0, 180.0, 64.0)]}
     fx, fy, fr = in_view.fan_circle(lay, 1.0)
-    assert (fx, fy, fr) == (167.0, 88.0, 8.0)
+    assert (fx, fy, fr) == (151.0, 88.0, 8.0), "left of the configure menu's icon at the right end"
+    assert in_view.menu_rect(lay, 1.0) == (164.0, 80.0, 178.0, 96.0)
+    assert in_view.on_menu(lay, 1.0, 171.0, 88.0) and not in_view.on_title(lay, 1.0, 171.0, 88.0)
     assert in_view.on_title(lay, 1.0, fx, fy), "pie off: its spot is part of the title"
     with _in_view_options():
         assert in_view.on_fan(lay, 1.0, fx, fy) and not in_view.on_title(lay, 1.0, fx, fy)

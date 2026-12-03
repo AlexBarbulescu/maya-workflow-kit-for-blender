@@ -687,7 +687,7 @@ SHIFT_FACE = MarkingMenu(
         ("Bridge Faces", _item("Edit Mesh/Bridge")),
         DIVIDER,
         ("Mirror", "allset.mirror"),
-        ("Extract Faces", ("mesh.separate", {"type": 'SELECTED'})),
+        ("Extract Faces", _item("Edit Mesh/Extract")),
         ("Duplicate Face", ("item", "Edit Mesh/Duplicate")),
         ("Transform Component", TRANSFORM_COMPONENT),
         ("Connect Tool", CONNECT_TOOL),
@@ -1260,8 +1260,8 @@ UV_EDITOR_RMB = MarkingMenu(
     items=[(title, ("menu", f"ALLSET_MT_ed_UvEditor_{i}")) for i, title in enumerate(
         ("Edit", "Create", "Select", "Cut/Sew", "Modify", "Tools", "View", "Image", "Textures", "UV Sets"))])
 
-# Shift+RMB in the UV Editor: Maya's UV Editor editing marking menus, one per component: UVs (also edges and
-# vertices), UV shells and faces. Items run the UV Editor menu commands (same undo step and option box).
+# Shift+RMB in the UV Editor: Maya's UV Editor editing marking menus, one per component: UVs, UV shells, faces,
+# edges and vertices. Items run the UV Editor menu commands (same undo step and option box).
 UV_QUARTER_TURN = math.pi / 2       # transform.rotate in the UV Editor: a positive angle turns clockwise
 
 
@@ -1392,6 +1392,33 @@ SHIFT_UV_FACE = MarkingMenu(
            ("Match UVs", _uve("Modify/Match UVs")),
            ("Symmetrize", _uve("Modify/Symmetrize")), *_UV_LIST_TAIL],
     options={"Straighten UVs", "Optimize", "Normalize", "Flip", "Match Grid", "Match UVs"})
+
+SHIFT_UV_EDGE = MarkingMenu(
+    "SHIFT_UV_EDGE", "UV Editor Edges", "maya",
+    radial={
+        "N": ("Move and Sew Edges", _uve("Cut/Sew/Move and Sew")),
+        "NE": ("Straighten Shell", _uve("Modify/Straighten Shell")),
+        "E": ("Optimize", _uve("Modify/Optimize")),
+        "SE": ("Sew", _uve("Cut/Sew/Sew")),
+        "S": ("Stitch Together", _uve("Cut/Sew/Stitch Together")),
+        "SW": ("Cut", _uve("Cut/Sew/Cut")),
+        "W": ("Unfold", _UNFOLD),
+        "NW": ("Orient Shell to Edges", _uve("Modify/Orient Shells to Edges")),
+    },
+    items=_UV_LIST_TAIL[1:],
+    options={"Move and Sew Edges", "Optimize", "Stitch Together"})
+
+SHIFT_UV_VERTEX = MarkingMenu(
+    "SHIFT_UV_VERTEX", "UV Editor Vertices", "maya",
+    radial={
+        "E": ("Optimize", _uve("Modify/Optimize")),
+        "SE": ("Create UV Shell", _uve("Cut/Sew/Create UV Shell")),
+        "SW": ("Layout", _LAYOUT),
+        "W": ("Unfold", _UNFOLD),
+        "NW": ("Normalize", _uve("Modify/Normalize")),
+    },
+    items=_UV_LIST_TAIL[1:],
+    options={"Optimize", "Normalize"})
 
 # Ctrl+RMB in the UV Editor: Maya's UV Editor selection conversion menu. Its To Vertices / Edges / Faces / UVs
 # convert like Maya's menu (to the touched vertices, edges and UVs, to the contained faces) and pick that component
@@ -1644,7 +1671,8 @@ MENUS = {m.name: m for m in (RMB_MESH, RMB_CURVE, RMB_LATTICE, RMB_JOINT, RMB_EM
                              SHIFT_EDGE, SHIFT_FACE, SHIFT_DEFAULT, CTRL_CONVERT,
                              OPT_MOVE, OPT_ROTATE, OPT_SCALE, OPT_SELECT, OPT_QUAD_DRAW, SELECT_ALL,
                              HB_NORTH, HB_SOUTH, HB_EAST, HB_WEST, HB_CENTER,
-                             UV_EDITOR_RMB, SHIFT_UV, SHIFT_UV_SHELL, SHIFT_UV_FACE, UV_CONVERT,
+                             UV_EDITOR_RMB, SHIFT_UV, SHIFT_UV_SHELL, SHIFT_UV_FACE, SHIFT_UV_EDGE, SHIFT_UV_VERTEX,
+                             UV_CONVERT,
                              UV_OPT_MOVE, UV_OPT_ROTATE, UV_OPT_SCALE, UV_OPT_SELECT, UV_BRUSH, KEY_TANGENT,
                              SELECT_COMPONENT, SELECT_POLYGON,
                              NODE_EMPTY, NODE_MATERIAL, NODE_TEXTURE, NODE_UTILITY, NODE_OUTPUT)}

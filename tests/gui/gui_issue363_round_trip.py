@@ -117,10 +117,13 @@ def level():
 
 
 def used(key, mods):
-    """Active items of the user keyconfig on this key (any keymap)."""
+    """Active items of the user keyconfig on this key (any keymap). The Hypergraph's forwarders (any modifiers,
+    only over the graph, running the 3D View's item for the key) take no key of their own."""
     out = []
     for km in kcs().user.keymaps:
         for k in km.keymap_items:
+            if k.idname == "allset.hg_key":
+                continue
             if k.active and k.type == key and (k.any or all(bool(getattr(k, m)) == bool(mods.get(m))
                                                             for m in ("ctrl", "alt", "shift", "oskey"))):
                 out.append(f"{km.name}: {k.idname}")

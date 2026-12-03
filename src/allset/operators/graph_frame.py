@@ -184,8 +184,15 @@ def drawn_curves(context):
 def curve_data(context, fcurves=None):
     """[(keys, selected key indices)] of the drawn curves, values in the editor's display units."""
     fcs = drawn_curves(context) if fcurves is None else fcurves
+    factors = _factors(context, fcs)
+    if fcurves is None:                 # the driven-key curves the kit draws (ui/graph_driven.py) count too
+        from ..ui import graph_driven
+        from ..ui.graph_layers import value_factor
+        for fc, chan in graph_driven.editable(context):
+            fcs = fcs + [fc]
+            factors.append(value_factor(context.scene, chan))
     out = []
-    for fc, k in zip(fcs, _factors(context, fcs)):
+    for fc, k in zip(fcs, factors):
         pts = sorted(fc.keyframe_points, key=lambda p: p.co.x)
         keys = [(p.co.x, p.co.y * k, p.handle_left.y * k, p.handle_right.y * k, p.interpolation == 'BEZIER')
                 for p in pts]

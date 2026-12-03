@@ -1,6 +1,6 @@
 """In a real UI (#298): a 4 x 4 grid -> UV > UV Editor -> one edge inside the UV shell selected -> Shift+RMB opens
-the UV Editor's UV editing marking menu (edges: the UV menu, ring Snap / Straighten / Optimize / Align / Rotate /
-Layout / Unfold / Normalize) -> release on Cut UVs in its list -> the cut edge is drawn as a border at once, though
+the UV Editor's edge editing marking menu (ring Move and Sew Edges / Straighten Shell / Optimize / Sew / Stitch
+Together / Cut / Unfold / Orient Shell to Edges) -> release on Cut (south-west) -> the cut edge is drawn as a border at once, though
 the shell stays one piece; faces -> Shift+RMB opens the face menu (screenshots)."""
 
 import os
@@ -147,16 +147,16 @@ def s_press():
 @step
 def s_menu_open():
     name = open_menu_name()
-    check(f"Shift+RMB with an edge selected opens the UV menu (got {name})", name == "SHIFT_UV")
+    check(f"Shift+RMB with an edge selected opens the edge menu (got {name})", name == "SHIFT_UV_EDGE")
     s = session()
     if s is None:
         return
     ring = {k: it.label for k, it in s.layout.radial.items()}
-    check(f"ring: N Snap, NE Straighten, E Optimize, SE Align UVs, S Rotate UVs, SW Layout, W Unfold, NW Normalize "
-          f"({ring})", ring == {"N": "Snap", "NE": "Straighten", "E": "Optimize", "SE": "Align UVs",
-                                "S": "Rotate UVs", "SW": "Layout", "W": "Unfold", "NW": "Normalize"})
-    item = next((it for it in s.layout.items if it.label == "Cut UVs"), None)
-    check("the list has Cut UVs", item is not None)
+    want = {"N": "Move and Sew Edges", "NE": "Straighten Shell", "E": "Optimize", "SE": "Sew", "S": "Stitch Together",
+            "SW": "Cut", "W": "Unfold", "NW": "Orient Shell to Edges"}
+    check(f"ring: {want} ({ring})", ring == want)
+    item = s.layout.radial.get("SW")
+    check("the ring has Cut", item is not None and item.label == "Cut")
     w, _a, _r = uv_window()
     shot("gui_issue298_uv_menu.png", w)
     if item is None:

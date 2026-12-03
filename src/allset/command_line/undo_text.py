@@ -32,6 +32,9 @@ from bpy.app.handlers import persistent
 MAX_STEPS = 512
 
 _stack = []            # step names, oldest first (Blender's undo order)
+_ids = []              # a serial number for each step of _stack (kit state that goes back with a step: step_id)
+_serial = [0]
+_by_pointer = {}       # registered operator pointer -> the serial number of its step
 _pos = [-1]            # index of Blender's active step in _stack (-1 = before every known step)
 _seen = set()          # wm.operators pointers already counted
 _claimed = set()       # pointers ``operator_step`` counted before Blender registered them
@@ -45,6 +48,8 @@ _before = [None]       # (text, error) of the result field before the undo / red
 
 def reset():
     _stack.clear()
+    _ids.clear()
+    _by_pointer.clear()
     _pos[0] = -1
     _seen.clear()
     _claimed.clear()
@@ -53,13 +58,24 @@ def reset():
     _before[0] = None
 
 
-def _add(name):
+def _add(name, pointer=None):
     _new_command()
     del _stack[_pos[0] + 1:]
+    del _ids[_pos[0] + 1:]
     _stack.append(name or "")
+    _serial[0] += 1
+    _ids.append(_serial[0])
+    if pointer:
+        _by_pointer[pointer] = _serial[0]
     if len(_stack) > MAX_STEPS:
         del _stack[:len(_stack) - MAX_STEPS]
+        del _ids[:len(_ids) - MAX_STEPS]
+    if len(_by_pointer) > 4 * MAX_STEPS:
+        live = set(_ids)
+        for key in [key for key, sid in _by_pointer.items() if sid not in live]:
+            del _by_pointer[key]
     _pos[0] = len(_stack) - 1
+    return _serial[0]
 
 
 def _new_command():
@@ -113,34 +129,52 @@ def _scan():
         except (AttributeError, ReferenceError):
             undo = False
         if undo:
-            _add(op.name)
+            _add(op.name, p)
     _looked[0] = mark
 
 
 def pushed(name):
-    """A kit ``ed.undo_push`` made a step called ``name`` (Maya's chunk name)."""
+    """A kit ``ed.undo_push`` made a step called ``name`` (Maya's chunk name). Returns its serial number."""
     _scan()
-    _add(name)
+    return _add(name)
+
+
+def step_of(pointer):
+    """The serial number of the step of the registered operator at ``pointer`` (``wm.operators``), or None."""
+    _scan()
+    return _by_pointer.get(pointer)
 
 
 def operator_step(op):
     """A kit operator reported a result: Blender pushes its step (named ``bl_label``) when it finishes, if it is the
-    outer call of an UNDO operator."""
+    outer call of an UNDO operator. Returns the step's serial number (``step_id``), or None."""
     from .. import undo_steps
     if undo_steps.depth() > 0:            # inside a Maya command: that command pushes the one step
-        return
+        return None
     try:
         if 'UNDO' not in op.bl_options:
-            return
+            return None
         name, p = op.bl_label, op.as_pointer()
     except (AttributeError, ReferenceError, TypeError):
-        return
+        return None
     if p in _seen or p in _claimed:       # a second result from the same run
-        return
+        return _by_pointer.get(p)
     _scan()
     _claimed.add(p)                       # it registers after it finishes: don't count it twice
     _looked[0] = None
-    _add(name)
+    return _add(name, p)
+
+
+def undone_step():
+    """In an undo_post handler: the serial number of the step the undo took back, or None."""
+    i = _pos[0] + 1
+    return _ids[i] if 0 <= i < len(_ids) else None
+
+
+def redone_step():
+    """In a redo_post handler: the serial number of the step the redo brought back, or None."""
+    i = _pos[0]
+    return _ids[i] if 0 <= i < len(_ids) else None
 
 
 def _current():

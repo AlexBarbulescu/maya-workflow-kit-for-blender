@@ -152,6 +152,8 @@ def _offset(context, fc):
 class KeySet:
     """The selected keys of the editable curves with their positions at the press."""
 
+    auto = ()                   # (driven-key curve, indices of its keys with Maya auto tangents)
+
     def __init__(self, context):
         fcs = [fc for fc in (getattr(context, "editable_fcurves", None) or ())
                if any(kp.select_control_point for kp in fc.keyframe_points)]
@@ -163,6 +165,19 @@ class KeySet:
                     for i, kp in enumerate(fc.keyframe_points) if kp.select_control_point]
             self.curves.append((fc, scale, keys))
             self.offsets.append(_offset(context, fc))
+            for i, *_rest in keys:
+                kp = fc.keyframe_points[i]
+                self.types[(fc.as_pointer(), i)] = (kp.handle_left_type, kp.handle_right_type)
+        from ..ui import graph_driven
+        from . import graph_driven_keys
+        self.auto = []
+        for fc, chan, pts in graph_driven.selected_keys(context):      # driven-key curves the kit draws
+            self.auto.append((fc, graph_driven_keys.auto_indices(fc)))
+            off, k = graph_driven.mapping(context, fc, chan)
+            keys = [(i, tuple(kp.co), tuple(kp.handle_left), tuple(kp.handle_right))
+                    for i, kp in enumerate(fc.keyframe_points) if kp.select_control_point]
+            self.curves.append((fc, 1.0 / (k or 1.0), keys))
+            self.offsets.append(off)
             for i, *_rest in keys:
                 kp = fc.keyframe_points[i]
                 self.types[(fc.as_pointer(), i)] = (kp.handle_left_type, kp.handle_right_type)
@@ -181,6 +196,12 @@ class KeySet:
                 kp.handle_left = (left[0] + ox, left[1] + oy)
                 kp.handle_right = (right[0] + ox, right[1] + oy)
             _recalc(fc)
+        self._keep_auto()
+
+    def _keep_auto(self):
+        from . import graph_driven_keys
+        for fc, indices in self.auto:
+            graph_driven_keys.keep_auto(fc, indices)
 
     def apply_scale(self, pivot, sx, sy, snap):
         """Every key and its handles scaled by (``sx`` in time, ``sy`` in display value) around ``pivot`` = (frame,
@@ -200,6 +221,7 @@ class KeySet:
                 kp.handle_left = (scaled(left[0], pt, sx) + shift, value(left[1]))
                 kp.handle_right = (scaled(right[0], pt, sx) + shift, value(right[1]))
             _recalc(fc)
+        self._keep_auto()
 
     def apply_rotate(self, angle, px_frame, px_value):
         """Every key's tangents turned by ``angle`` radians on screen (counter-clockwise), the key itself stays.
@@ -229,6 +251,9 @@ class KeySet:
         for fc, _scale, _keys in self.curves:
             fc.update()
             fc.id_data.update_tag()
+        from . import maya_tangents
+        for fc, _indices in self.auto:
+            maya_tangents.apply(fc)             # a driver curve's other Maya tangent types (no watcher runs there)
 
 
 def _redraw(context):

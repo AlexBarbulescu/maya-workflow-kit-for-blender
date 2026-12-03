@@ -13,7 +13,7 @@ action (``menu_map.MAP``) or, when the item is greyed, its notice (``ui/notices.
 Maya menu carry their own notice in ``NOTICES``. Unmapped buttons are drawn greyed with the notice as tooltip.
 """
 
-from .menu_map import MAP as _MENU_MAP, _con, _create, _dock, _mod
+from .menu_map import MAP as _MENU_MAP, _con, _create, _dock
 
 
 def _key(kind):
@@ -57,16 +57,16 @@ BY_COMMAND = {
     "DeleteHistory": ("allset.delete_history", 'MODIFIER_OFF'),
     "FreezeTransformations": ("allset.freeze_transform", 'FREEZE'),
     "CombinePolygons": ("allset.combine", 'AUTOMERGE_ON'),
-    "ExtractFace": (("mesh.separate", {"type": 'SELECTED'}), 'MOD_EXPLODE'),
+    "ExtractFace": (("item", "Edit Mesh/Extract"), 'MOD_EXPLODE'),     # the menu's polyChipOff
     "MirrorPolygonGeometry": ("allset.mirror", 'MOD_MIRROR'),
     "SmoothPolygon": (("item", "Mesh/Smooth"), 'MOD_SUBSURF'),     # the menu's polySmoothFace (#204)
-    "ReducePolygon": (_mod('DECIMATE'), 'MOD_DECIM'),
-    "PolyRemesh": (_mod('REMESH'), 'MOD_REMESH'),
+    "ReducePolygon": (("item", "Mesh/Reduce"), 'MOD_DECIM'),
+    "PolyRemesh": (("item", "Mesh/Remesh"), 'MOD_REMESH'),
     "PolyExtrude": (("v3d", "allset.extrude", {}), 'FACESEL'),     # polyExtrudeFace
     "BridgeOrFill": (("item", "Edit Mesh/Bridge"), 'MOD_LATTICE'),     # the menu's Bridge: two loops or one filled
     "BevelPolygon": (("item", "Edit Mesh/Bevel"), 'MOD_BEVEL'),
     "PolyMerge": (("item", "Edit Mesh/Merge"), 'AUTOMERGE_OFF'),
-    "MergeToCenter": (("mesh.merge", {"type": 'CENTER'}), 'PIVOT_MEDIAN'),
+    "MergeToCenter": (("item", "Edit Mesh/Merge to Center"), 'PIVOT_MEDIAN'),
     "FlipTriangleEdge": ("mesh.edge_rotate", 'MOD_TRIANGULATE'),
     "DuplicateFace": (("v3d", "mesh.duplicate_move", {}), 'DUPLICATE'),
     "PolygonCollapse": ("mesh.edge_collapse", 'FULLSCREEN_EXIT'),

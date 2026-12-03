@@ -39,9 +39,10 @@ _hold = {"t": -1.0, "back": None}
 
 
 def modifier_held():
-    """Shift or Ctrl physically down (the OS key state; Blender gives a menu item no event)."""
-    from ..operators import keystate
-    return any(keystate.is_down(k) for k in ("LEFT_SHIFT", "RIGHT_SHIFT", "LEFT_CTRL", "RIGHT_CTRL"))
+    """Shift or Ctrl down: the OS key state, else (macOS, Linux) the modifiers of the click running the item."""
+    from .menu_item_ops import click_held, keys_down
+    return (keys_down(("LEFT_SHIFT", "RIGHT_SHIFT"), lambda: click_held("shift"))
+            or keys_down(("LEFT_CTRL", "RIGHT_CTRL"), lambda: click_held("ctrl")))
 
 
 def _point_at_hold_row_later(context):
@@ -204,12 +205,12 @@ class ALLSET_OT_menu_option_box(bpy.types.Operator):
 def _whole_mesh_option(context, path):
     """(bl_idname, props) of the whole-mesh option operator of ``path`` in object mode (``menu_map.OBJECT_MODE``:
     Maya runs the command on every component of the selected meshes), else None."""
-    from .menu_item_ops import WHOLE_MESH_OPTIONS, WHOLE_MESH_PROPS
+    from .menu_item_ops import WHOLE_MESH_OPTIONS
     idname = WHOLE_MESH_OPTIONS.get(path)
     if idname is None or context.mode != 'OBJECT' or option_kind(path) != "redo":
         return None
     s = menu_map.spec(path)
-    return idname, {**s[2], **WHOLE_MESH_PROPS.get(path, {})}
+    return idname, s[2]
 
 
 def option_kind(path):

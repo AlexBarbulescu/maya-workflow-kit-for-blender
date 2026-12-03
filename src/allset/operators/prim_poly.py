@@ -457,7 +457,7 @@ def _ngon_solid(a, n, side, length, sh, sc, apex):
         _cap(verts, faces, uvs, list(range(n)), -length / 2, sc, R, False, (0.5, CAP_V[0]), CAP_R, 0.0, CAP_DV)
         _cap(verts, faces, uvs, list(range(sh * n, sh * n + n)), length / 2, sc, R, True, (0.5, CAP_V[1]), CAP_R,
              0.0, CAP_DV)
-    return Mesh(_orient(verts, a), faces, uvs, ALL)
+    return Mesh(_orient(_shifted(verts, _baseline(a, length / 2)), a), faces, uvs, ALL)
 
 
 def poly_pyramid(a):

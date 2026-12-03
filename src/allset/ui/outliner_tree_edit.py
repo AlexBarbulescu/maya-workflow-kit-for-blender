@@ -584,6 +584,9 @@ def set_column(context, row, col, on, recursive=False):
                 compat.set_bone_hidden(ob.pose.bones[x.name], not on)
         obs = [o for o in ob.children if o.parent_type == 'BONE' and o.parent_bone in names] if recursive else []
         if col == 'EYE':
+            if on:          # a joint a hide hid together with the joints below it brings them back too (#625)
+                from ..operators import joint_visibility
+                joint_visibility.shown_by_hand(ob, names)
             from . import layer_joints
             layer_joints.bump()
     if recursive:

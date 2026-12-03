@@ -8,7 +8,7 @@ import bpy
 
 from . import graph_layers
 from .graph_channels import (_memo_get, one_pass, attr_label, node_key, node_curves, data_curves, shape_key,
-                             object_curves, split_object_curves, node_drivers, character_curves, maya_order,
+                             object_curves, split_object_curves, node_drivers, joint_nodes, character_curves, maya_order,
                              is_driver, upstream_rows, sdk_target, curve_kinds, _character_routed)
 
 
@@ -184,11 +184,23 @@ def row_objects(context, space):
     return obs
 
 
+def _picked_joints(ob):
+    """Names of the selected, shown joints of an armature in Pose Mode (the kit's joint selection), else empty."""
+    if ob.type != 'ARMATURE' or ob.mode != 'POSE' or ob.pose is None:
+        return frozenset()
+    import numpy as np
+    bones = ob.pose.bones
+    sel, hide = np.zeros(len(bones), dtype=bool), np.zeros(len(bones), dtype=bool)
+    bones.foreach_get("select", sel)       # = cb_nodes.bone_selected
+    bones.foreach_get("hide", hide)        # = compat.bone_hidden
+    return frozenset(bones[int(i)].name for i in np.flatnonzero(sel & ~hide))
+
+
 def _has_attr(ob, flt):
     own, joints = split_object_curves(ob)
     if filter_curves(ob, own + node_drivers(ob), flt):
         return True
-    if any(filter_curves(pb, curves + node_drivers(pb), flt) for pb, curves in joints):
+    if any(filter_curves(pb, curves, flt) for pb, curves in joint_nodes(ob, joints)):
         return True
     key = shape_key(ob)
     return bool(key is not None and filter_curves(key, object_curves(key) + node_drivers(key), flt))
@@ -308,14 +320,27 @@ def _listed_nodes(context, space):
         own, joints = split_object_curves(ob)
         start = len(out)
         add("OBJECT", ob, maya_order(own + node_drivers(ob)) + data_curves(ob))
-        for pb, curves in joints:
+        # the armature's joints are the Maya nodes: its keyed or driven (#630) joints, and with Auto Load its selected
+        # joints without curves as bare node rows (Maya lists a selected node before it has keys)
+        animated = joint_nodes(ob, joints)
+        by_name = {pb.name: curves for pb, curves in animated}
+        picked = _picked_joints(ob) if auto and not flt else ()
+        if picked:
+            nodes = [pb for pb in ob.pose.bones if pb.name in by_name or pb.name in picked]
+        else:
+            nodes = [pb for pb, _c in animated]
+        for pb in nodes:
             if auto and not channel_box.bone_selected(pb) or not _bone_loaded(space, pb):
                 continue
-            add("JOINT", pb, maya_order(curves + node_drivers(pb)))
+            curves = by_name.get(pb.name)
+            if curves is not None:
+                add("JOINT", pb, maya_order(curves))
+            else:
+                out.append(("JOINT", pb, []))
         key = shape_key(ob)
         if key is not None:
             add("SHAPES", key, object_curves(key) + node_drivers(key))
-        if len(out) == start and not flt and not joints:      # keyed joints: the joints are the Maya nodes
+        if len(out) == start and not flt and not animated:
             out.append(("OBJECT", ob, []))     # Maya lists the node before it has keys (a bare node row)
     # pinned channels stay listed under their node whatever the list / selection is now, the node below the listed
     # ones (Maya Pin Channel)

@@ -49,6 +49,8 @@ class Record:
         self.input_snapshot = None
         self.input_hash = None
         self.input_history = None
+        self.start_values = {}      # values the command gave this node that differ per node (the Pivot)
+        self.side_edges = []        # [(edge index, face index, face index)] whose hardness Smoothing Angle sets
 
     def free(self):
         self.input_history = None
@@ -154,6 +156,10 @@ def _store(rec, bm, caps, moved, params, full_hash=None):
     rec.topology = (params["divisions"], params["keep_faces_together"])
     rec.moved = [(v.index, p0, *vecs) for v, p0, *vecs in moved]
     rec.cap_faces = [f.index for f in caps]
+    from .extrude_face import side_edges
+    bm.edges.index_update()
+    rec.side_edges = [(e.index, *(f.index for f in e.link_faces)) if len(e.link_faces) == 2 else (e.index,)
+                      for e in side_edges(bm, caps, [m[0] for m in moved])]
     cap_verts = sorted({v.index for f in caps for v in f.verts})
     rec.cap_verts = cap_verts
     rec.states.append((dict(params), signature(bm, cap_verts), None,
@@ -187,11 +193,18 @@ def current(ob):
     if rec.live:
         return rec
     bm = bmesh.from_edit_mesh(ob.data)
-    for params, sig, sel, *_full in reversed(rec.states):
-        if rec.history_id and params != rec.params:
-            continue
+    states = [st for st in reversed(rec.states) if not (rec.history_id and st[0] != rec.params)]
+    whole = None
+    for k, (params, sig, sel, *_full) in enumerate(states):
         cap_verts = list(sig[2]) if sig else []
         if sig is not None and signature(bm, cap_verts) == sig:
+            # states with the same points but other values (a Smoothing Angle that only changed hard edges): the one
+            # whose whole mesh (hard edges included) is this one, after Ctrl+Z / Shift+Z
+            if _full and any(st[1] == sig and st[0] != params for st in states[k + 1:]):
+                if whole is None:
+                    whole = coords_hash(bm)
+                if _full[0] != whole:
+                    continue
             if rec.spec is not FACE:
                 rec.params, rec.cap_verts, rec.sel = dict(params), cap_verts, sel
                 return rec
