@@ -315,6 +315,8 @@ for _fn in FOUR:
 @step
 def s_uv_open():
     with ctx():
+        import sim
+        sim.uv_edit_mode()
         S["open"] = mod(".marking.modal").run_action(bpy.context, mod(".ui.menu_map").MAP["UV/UV Editor"])
 
 

@@ -58,6 +58,7 @@ MOVE_TOOL = "builtin.move"
 MODES = (("WIREFRAME", "Wireframe", "Maya 4: UVs as wireframe (no shaded faces)"),
          ("SHADED", "Shaded", "Maya 5: UV faces shaded"),
          ("IMAGE", "Texture Image", "Maya 6: show / hide the texture image"),
+         ("DISTORTION", "UV Distortion", "Maya 7: UV distortion colours on / off (ui/uv_distortion.py)"),
          ("SHELL_BORDERS", "Shell Borders", "Maya 8: UV shell borders in colour"),
          ("TEXTURE_BORDERS", "Texture Borders", "Maya 9: UV shell borders drawn thick"))
 
@@ -413,7 +414,8 @@ def _lines(context, wm, space):
                 if mask is not None and len(mask) == len(g[0]):
                     dots.append((g[0], mask))
     else:
-        if wm.allset_uv_face_colors and (space.uv_editor.show_faces or kit_faces):
+        if (wm.allset_uv_face_colors and (space.uv_editor.show_faces or kit_faces)
+                and not getattr(wm, "allset_uv_distortion", False)):     # UV Distortion fills the faces instead
             faces = _face_sets(obs, synced)
         if stippled:
             stipple = [p for p in (uv_face_stipple.points(ob, synced, False) for ob in obs) if p is not None and len(p)]
@@ -530,7 +532,8 @@ def _in_uv_editor(context):
 
 
 class ALLSET_OT_uv_display(bpy.types.Operator):
-    """Maya UV Editor display keys: 4 Wireframe, 5 Shaded, 6 texture image, 8 shell borders, 9 texture borders"""
+    """Maya UV Editor display keys: 4 Wireframe, 5 Shaded, 6 texture image, 7 UV distortion, 8 shell borders,
+    9 texture borders"""
     bl_idname = "allset.uv_display"
     bl_label = "UV Editor Display"
     bl_options = set()          # display only: no undo step, no redo panel
@@ -558,6 +561,8 @@ class ALLSET_OT_uv_display(bpy.types.Operator):
             had = space.image is not None
             if toggle_image(space, context.view_layer.objects.active) is None and not had:
                 results.result(self, "No texture image to show")
+        elif self.mode == 'DISTORTION':
+            wm.allset_uv_distortion = not wm.allset_uv_distortion
         elif self.mode == 'SHELL_BORDERS':
             wm.allset_uv_shell_borders = not wm.allset_uv_shell_borders
         else:

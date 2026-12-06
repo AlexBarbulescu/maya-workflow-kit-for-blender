@@ -360,35 +360,6 @@ class ALLSET_OT_render_settings(bpy.types.Operator):
         return {'FINISHED'} if show_properties(context.screen, 'RENDER') else {'CANCELLED'}
 
 
-class ALLSET_OT_light_editor(bpy.types.Operator):
-    """Open an Outliner window that lists only the scene's lights (Blender has no Light Editor)"""
-    bl_idname = "allset.light_editor"
-    bl_label = "Light Editor"
-
-    def execute(self, context):
-        from ..operators import menu_extras
-        from . import window_places
-        window = context.window
-        area = max(window.screen.areas, key=lambda a: a.width * a.height, default=None) if window else None
-        if area is None:
-            return {'CANCELLED'}
-        new = menu_extras.open_window(context, area, "light_editor")
-        if new is None:
-            if not window_places.deferred():     # opens on a later tick
-                self.report({'ERROR'}, "Could not open a new window")
-            return {'CANCELLED'}
-        target = new.screen.areas[0]
-        target.ui_type = 'OUTLINER'
-        space = target.spaces.active
-        space.display_mode = 'VIEW_LAYER'
-        space.use_filter_object = True
-        for name in ("mesh", "armature", "empty", "camera", "others", "grease_pencil"):
-            if hasattr(space, "use_filter_object_" + name):
-                setattr(space, "use_filter_object_" + name, False)
-        space.use_filter_object_light = True
-        return {'FINISHED'}
-
-
 class ALLSET_OT_ipr_toggle(bpy.types.Operator):
     """IPR: interactive render in its own window, looking where the main view looks; click again to close it"""
     bl_idname = "allset.ipr_toggle"

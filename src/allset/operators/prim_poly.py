@@ -173,7 +173,7 @@ def _cap(verts, faces, uvs, rim, centre_y, sc, r, top, uv_c, uv_r, dome=0.0, cen
     """A cylinder / cone / pyramid / prism cap on ring ``rim`` (vertex ids): an n-gon (sc 0) or ``sc`` rings with a
     centre fan. ``dome`` > 0: Maya Round Cap (rings on a hemisphere of radius ``dome``). UVs: a circle of
     radius ``uv_r`` around ``uv_c`` (u = x, v = z on the bottom cap and -z on the top one, menu Create UVs = Normalize
-    and Preserve Aspect Ratio); Maya puts the centre vertex ``centre_dv`` lower."""
+    and Preserve Aspect Ratio); the centre vertex ``centre_dv`` below the circle's centre."""
     n = len(rim)
     sign = 1 if top else -1
     rim_r = math.hypot(verts[rim[0]][0], verts[rim[0]][2]) or 1.0
@@ -218,20 +218,22 @@ def _cap(verts, faces, uvs, rim, centre_y, sc, r, top, uv_c, uv_r, dome=0.0, cen
 
 
 # Menu UV layout (Create UVs = Normalize and Preserve Aspect Ratio): sides in u 0.375..0.625,
-# v 0.3125..0.68844; caps circles of radius 0.15625 around v 0.15625 / 0.84375
-SIDE_U, SIDE_V = (0.375, 0.625), (0.3125, 0.68844)
-CAP_R, CAP_V, CAP_DV = 0.15625, (0.15625, 0.84375), 0.00625
+# v 0.3125..0.6875; caps circles of radius 0.15625 around v 0.15625 / 0.84375 (centre vertex on the centre)
+SIDE_U, SIDE_V = (0.375, 0.625), (0.3125, 0.6875)
+CAP_R, CAP_V, CAP_DV = 0.15625, (0.15625, 0.84375), 0.0
 
 
 def cylinder_heights(a):
-    """(side height, y shift) of polyCylinder: Round Cap Height Compensation keeps the round caps inside Height
-    (the side gets 2 x radius shorter); Height Baseline moves the shape by -baseline x half its whole height
-    (-1 = bottom on the origin, 1 = top on the origin)."""
-    h, sc = a["height"], a["subdivisionsCaps"]
-    dome = a["radius"] if a.get("roundCap") and sc > 0 else 0.0
+    """(side height, y shift, radius) of polyCylinder: Round Cap Height Compensation keeps the round caps inside
+    Height (the side gets 2 x radius shorter, down to 0.01; when Height leaves less room the radius, and so the
+    caps, shrink to (Height - 0.01) / 2, at least 0.01); Height Baseline moves the shape by -baseline x half its
+    whole height (-1 = bottom on the origin, 1 = top on the origin)."""
+    h, sc, r = a["height"], a["subdivisionsCaps"], a["radius"]
+    dome = r if a.get("roundCap") and sc > 0 else 0.0
     if dome and a.get("roundCapHeightCompensation"):
-        h = max(h - 2.0 * dome, 0.0)
-    return h, -a.get("heightBaseline", 0.0) * (h + 2.0 * dome) / 2.0
+        dome = r = max(min(r, (h - 0.01) / 2.0), 0.01)
+        h = max(h - 2.0 * r, 0.01)
+    return h, -a.get("heightBaseline", 0.0) * (h + 2.0 * dome) / 2.0, r
 
 
 def _baseline(a, half):
@@ -244,8 +246,8 @@ def _shifted(verts, dy):
 
 
 def poly_cylinder(a):
-    r, sx, sy, sc = a["radius"], a["subdivisionsAxis"], a["subdivisionsHeight"], a["subdivisionsCaps"]
-    h, dy = cylinder_heights(a)
+    sx, sy, sc = a["subdivisionsAxis"], a["subdivisionsHeight"], a["subdivisionsCaps"]
+    h, dy, r = cylinder_heights(a)
     dome = r if a.get("roundCap") and sc > 0 else 0.0
     if sc == 0:
         return _cylinder_ngon_caps(a, r, h, sx, sy, dy)
@@ -263,8 +265,8 @@ def poly_cylinder(a):
     c0, c1 = len(verts), len(verts) + 1
     verts += [(0.0, -h / 2 - dome, 0.0), (0.0, h / 2 + dome, 0.0)]
     rim0, rim1 = sc - 1, sc - 1 + sy          # the rim rings
-    uv_bottom = _cap_uv(r, False, (0.5, CAP_V[0]), CAP_R, CAP_DV)
-    uv_top = _cap_uv(r, True, (0.5, CAP_V[1]), CAP_R, CAP_DV)
+    uv_bottom = _cap_uv(r, False, (0.5, CAP_V[0]), CAP_R, CAP_DV, dome)
+    uv_top = _cap_uv(r, True, (0.5, CAP_V[1]), CAP_R, CAP_DV, dome)
     faces, uvs, side = [], [], []
     for q in range(len(rings) - 1):
         for i in range(sx):
@@ -327,15 +329,20 @@ def _cap_ring(r, centre_y, sc, c, sign, dome):
     return r * c / sc, centre_y
 
 
-def _cap_uv(rim_r, top, uv_c, uv_r, centre_dv):
-    """``_cap``'s UV rule as a function of the position (``rim_r`` = the rim's radius)."""
+def _cap_uv(rim_r, top, uv_c, uv_r, centre_dv, dome=0.0):
+    """``_cap``'s UV rule as a function of the position (``rim_r`` = the rim's radius). Round caps (``dome`` > 0):
+    ring c of n (counted from the centre) sits at c / n of ``uv_r``, evenly spaced like a flat cap's rings."""
     sign = 1 if top else -1
     rim_r = rim_r or 1.0
 
     def uv(p):
         if abs(p[0]) < 1e-12 and abs(p[2]) < 1e-12:
             return (uv_c[0], uv_c[1] - centre_dv)
-        k = uv_r / rim_r
+        if dome:
+            d = math.hypot(p[0], p[2])
+            k = uv_r * (2.0 / math.pi) * math.asin(min(1.0, d / dome)) / d
+        else:
+            k = uv_r / rim_r
         return (uv_c[0] + k * p[0], uv_c[1] - sign * k * p[2])
     return uv
 
@@ -359,6 +366,11 @@ def _side_uv(i, j, n, rows):
 def poly_cone(a):
     r, h, sx, sy, sc = a["radius"], a["height"], a["subdivisionsAxis"], a["subdivisionsHeight"], a["subdivisionsCap"]
     dome = r if a.get("roundCap") and sc > 0 else 0.0
+    if sc >= 1:      # Maya's order: the cap's rings, the side rings, the centre, the apex (``_apex_stack``)
+        verts, faces, uvs, rim, last, apex = _apex_stack(sx, r, h, sy, sc, dome, (0.5, 0.25), 0.25)
+        hard = set() if dome else {frozenset((rim * sx + i, rim * sx + (i + 1) % sx)) for i in range(sx)}
+        hard |= {frozenset((last + i, apex)) for i in range(sx)}   # Maya keeps the apex edges hard
+        return Mesh(_orient(_shifted(verts, _baseline(a, h / 2)), a), faces, uvs, hard)
     verts = []
     for j in range(sy):
         verts += _ring(sx, r * (1 - j / sy), -h / 2 + h * j / sy)
@@ -426,9 +438,54 @@ def _apex_uv(i, j, n, rows):
     return (0.5 + (i / n - 0.5) * 0.5 * (1 - j / rows), 0.5 + 0.5 * j / rows)
 
 
+def _apex_stack(n, r, h, rows, sc, dome, cap_c, cap_r):
+    """Cone / pyramid with Subdivisions Cap(s) >= 1 in Maya's order: the bottom cap's rings from the innermost out,
+    the side rings up to the last one below the apex, the cap centre, the apex; faces strip by strip between those
+    rings, the centre's fan, the apex's triangles. Returns (verts, faces, uvs, rim ring, last ring's first vertex,
+    apex). ``dome`` > 0: Round Cap."""
+    rings = [_cap_ring(r, -h / 2, sc, c, -1, dome) for c in range(1, sc)]
+    rings += [(r * (1 - j / rows), -h / 2 + h * j / rows) for j in range(rows)]
+    verts = []
+    for rr, yy in rings:
+        verts += _ring(n, rr, yy)
+    centre, apex = len(verts), len(verts) + 1
+    verts += [(0.0, -h / 2 - dome, 0.0), (0.0, h / 2, 0.0)]
+    cap_uv = _cap_uv(r, False, cap_c, cap_r, 0.0, dome)
+    rim = sc - 1
+    faces, uvs = [], []
+    for q in range(len(rings) - 1):
+        for i in range(n):
+            k = (i + 1) % n
+            f = [q * n + i, q * n + k, (q + 1) * n + k, (q + 1) * n + i]
+            faces.append(f)
+            if q < rim:
+                uvs.append([cap_uv(verts[v]) for v in f])
+            else:
+                j = q - rim
+                uvs.append([_apex_uv(i, j, n, rows), _apex_uv(i + 1, j, n, rows), _apex_uv(i + 1, j + 1, n, rows),
+                            _apex_uv(i, j + 1, n, rows)])
+    for i in range(n):
+        f = [(i + 1) % n, i, centre]
+        faces.append(f)
+        uvs.append([cap_uv(verts[v]) for v in f])
+    last = (len(rings) - 1) * n
+    for i in range(n):
+        faces.append([last + i, last + (i + 1) % n, apex])
+        uvs.append([_apex_uv(i, rows - 1, n, rows), _apex_uv(i + 1, rows - 1, n, rows), (0.5, 1.0)])
+    return verts, faces, uvs, rim, last, apex
+
+
 def _ngon_solid(a, n, side, length, sh, sc, apex):
-    """Pyramid (``apex``) / prism: Maya side-length based polygons."""
+    """Pyramid (``apex``) / prism: Maya side-length based polygons. With Subdivisions Caps >= 1 the points and faces
+    follow Maya's order: a prism's like the cylinder's, a pyramid's like the cone's (``_apex_stack``)."""
     R = side / (2 * math.sin(math.pi / n))
+    if sc >= 1 and not apex:
+        m = poly_cylinder({**a, "radius": R, "subdivisionsAxis": n, "subdivisionsHeight": sh, "subdivisionsCaps": sc,
+                           "height": length, "roundCap": False, "roundCapHeightCompensation": False})
+        return Mesh(m.verts, m.faces, m.uvs, ALL)
+    if sc >= 1:
+        verts, faces, uvs, _rim, _last, _apex = _apex_stack(n, R, length, sh, sc, 0.0, (0.5, 0.25), 0.25)
+        return Mesh(_orient(_shifted(verts, _baseline(a, length / 2)), a), faces, uvs, ALL)
     verts, faces, uvs = [], [], []
     rows = sh if apex else sh + 1
     for j in range(rows):

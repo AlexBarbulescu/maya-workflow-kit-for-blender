@@ -81,10 +81,10 @@ FIELDS = {
                                                           ("adjust_edge_flow", "Adjust Edge Flow:", 1.0)]),
     # :252-256
     "connect_tool": ("Connect Tool", "Connect", [("slide", "Slide:", 0.5), ("segments", "Segments:", 1)]),
-    # :141-152 (Relax Interior / Alignment / Smoothing Angle / Supporting Edges: missing)
+    # :141-152 (Relax Interior / Smoothing Angle / Supporting Edges: missing)
     "circularize": ("Polygon Circularize Options", "Circularize", [
         ("normal_offset", "Normal Offset:", 0.0), ("radial_offset", "Radial Offset:", 0.0), ("twist", "Twist:", 0.0),
-        ("evenly", "Evenly Distribute:", True), ("divisions", "Add Divisions:", 0)]),
+        ("alignment", "Alignment:", "Automatic"), ("evenly", "Evenly Distribute:", True), ("divisions", "Add Divisions:", 0)]),
     # :247-250
     "make_hole": ("Make Hole Tool", "Make Hole", [("merge_mode", "Merge mode:", "None")]),
     # :239-245

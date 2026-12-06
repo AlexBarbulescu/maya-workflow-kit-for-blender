@@ -24,6 +24,8 @@ MAYA_BELOW = [["Mesh", "Edit Mesh", "Mesh Tools", "Mesh Display", "Curves", "Sur
               ["nParticles", "Fluids", "nCloth", "nHair", "nConstraint", "nCache", "Fields/Solvers", "Effects", "MASH"],
               ["Lighting/Shading", "Texturing", "Render", "Toon", "Stereo"]]
 PLUGIN = {"MASH"}
+# The kit's Renderer menu (where a render plug-in's menu sits) ends the Rendering menu set, in the hotbox row too.
+KIT_BELOW = [[], [], [], [], ["Renderer"]]
 
 # Maya 2026 RMB list over pCube1, "-" = divider.
 MAYA_RMB = ["pCube1...", "-", "Select", "Select All", "Deselect All", "Select Hierarchy", "Invert Selection", "-",
@@ -37,6 +39,10 @@ def measure(text):
     return 7.0 * len(text)
 
 
+def _below():
+    return [[m for m in row if m not in PLUGIN] + kit for row, kit in zip(MAYA_BELOW, KIT_BELOW)]
+
+
 def _labels(row):
     return [label for _key, label in row]
 
@@ -45,7 +51,7 @@ def test_hotbox_rows_are_maya_rows():
     above, sides, below = modal.hotbox_rows(bpy.context, area_type='VIEW_3D')
     assert [_labels(r) for r in above] == MAYA_ABOVE
     assert [label for _k, label in sides] == MAYA_SIDES
-    assert [_labels(r) for r in below] == [[m for m in row if m not in PLUGIN] for row in MAYA_BELOW]
+    assert [_labels(r) for r in below] == _below()
     # outside a 3D View there are no panel menus (Maya's pane-specific row)
     assert len(modal.hotbox_rows(bpy.context, area_type='OUTLINER')[0]) == 1
 
@@ -60,7 +66,7 @@ def test_hotbox_layout_like_maya():
         rows.setdefault(rect[1], []).append((rect[0], label))
     ys = sorted(rows, reverse=True)                      # top first
     order = [[label for _x, label in sorted(rows[y])] for y in ys]
-    want = MAYA_ABOVE + [MAYA_SIDES] + [[m for m in row if m not in PLUGIN] for row in MAYA_BELOW]
+    want = MAYA_ABOVE + [MAYA_SIDES] + _below()
     assert order == want, order
     pitch = [round(a - b, 3) for a, b in zip(ys, ys[1:])]
     assert set(pitch) == {35.0}, pitch                   # 26 px boxes, 9 px apart

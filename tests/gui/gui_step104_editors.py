@@ -203,6 +203,8 @@ def s_dope_shot():
           f"({a.spaces.active.dopesheet.show_expanded_summary})", a.spaces.active.dopesheet.show_expanded_summary)
     shot("gui_step104_dope_sheet.png", w)
     close_extra_windows()
+    import sim
+    sim.uv_edit_mode()
     C["uv"] = menu("UV/UV Editor")
 
 

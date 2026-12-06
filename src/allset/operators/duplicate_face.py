@@ -148,7 +148,7 @@ def start_pivot(bm, ob, unit):
 SPEC = extrude.add_spec(extrude.Spec(
     'CHIP_OFF', "polyChipOff", FIELDS, {f: LABELS[f] for f in FIELDS}, dict(DEFAULTS), KINDS,
     "local_translate_z", "duplicate_face_edit", _build, with_object=True, view_fields=IN_VIEW, component='FACE',
-    full_manip=True, start=start_pivot))
+    full_manip=True, start=start_pivot, world_shape=True))
 
 
 COPY = "allset_duplicate_copy"     # face attribute marking the copies while the mesh is separated

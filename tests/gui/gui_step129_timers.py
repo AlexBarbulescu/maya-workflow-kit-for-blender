@@ -66,6 +66,16 @@ def s_hypershade():
 def s_light_editor():
     remember()
     in_view(bpy.ops.allset.light_editor)
+
+
+@step
+def s_light_editor_close():
+    # the Light Editor keeps a first place, so its window opens a few ticks later: close it in the tick it appears
+    C["le_waits"] = C.get("le_waits", 0) + 1
+    if not new_windows() and C["le_waits"] < 40:
+        import sim
+        sim._steps.insert(0, s_light_editor_close)
+        return
     close_new("Light Editor")
 
 

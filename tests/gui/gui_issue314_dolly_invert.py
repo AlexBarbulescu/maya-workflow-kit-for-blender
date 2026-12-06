@@ -1,5 +1,6 @@
-"""Issue #314: with Preferences > Input > Invert Zoom Direction (Mouse) on, the Maya Alt+RMB drag zooms the same way
-as Blender's own drag zoom (Ctrl+MMB): drag up = out, drag down = in."""
+"""Issue #314: Preferences > Input > Invert Zoom Direction (Mouse) reverses the Maya Alt+RMB dolly (which, like Maya,
+zooms out on a drag up and in on a drag down): with it on, drag up = in, drag down = out. Blender's own drag zoom
+(Ctrl+MMB) keeps following the same preference."""
 
 import os
 import sys
@@ -49,7 +50,7 @@ def s_setup():
 @step
 def s_maya_up():
     d = rv3d().view_distance
-    check(f"Maya mode, invert on: Alt+RMB drag up zooms out ({C['d0']:.2f} -> {d:.2f})", d > C["d0"] + 0.5)
+    check(f"Maya mode, invert on: Alt+RMB drag up zooms in ({C['d0']:.2f} -> {d:.2f})", d < C["d0"] - 0.5)
     C["d0"] = d
     drag('RIGHTMOUSE', -120, alt=True)
 
@@ -57,7 +58,7 @@ def s_maya_up():
 @step
 def s_maya_down():
     d = rv3d().view_distance
-    check(f"... drag down zooms in ({C['d0']:.2f} -> {d:.2f})", d < C["d0"] - 0.5)
+    check(f"... drag down zooms out ({C['d0']:.2f} -> {d:.2f})", d > C["d0"] + 0.5)
     rv3d().view_distance = 20.0
     import_module(MODULE + ".switch").set_mode(False, layout=False)
     C["b0"] = rv3d().view_distance
@@ -67,7 +68,7 @@ def s_maya_down():
 @step
 def s_blender_up():
     d = rv3d().view_distance
-    check(f"Blender mode, invert on: Ctrl+MMB drag up zooms out too ({C['b0']:.2f} -> {d:.2f})", d > C["b0"] + 0.5)
+    check(f"Blender mode, invert on: Ctrl+MMB drag up zooms out ({C['b0']:.2f} -> {d:.2f})", d > C["b0"] + 0.5)
     bpy.context.preferences.inputs.invert_mouse_zoom = False
 
 

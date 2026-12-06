@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Maya light shape channels on Blender lights: Color R / G / B, Use Ray Trace Shadows, the spot light's Cone Angle
-/ Penumbra Angle and the kept Shad Color R / G / B (operators/shape_attrs.py) as Channel Box SHAPES rows
+"""Maya light shape channels on Blender lights: Color R / G / B, Use Ray Trace Shadows, the point and spot light's
+Light Radius (Blender's light Radius), the spot light's Cone Angle / Penumbra Angle and the kept Shad Color R / G / B (operators/shape_attrs.py) as Channel Box SHAPES rows
 (``channel_attrs``).
 
 A light's power, its falloff and its other values are Blender's own: a new light has Blender's values, and the
@@ -70,6 +70,14 @@ def _shadow_set(light, v):
     light.use_shadow = bool(v)
 
 
+def _radius_get(light):
+    return light.shadow_soft_size
+
+
+def _radius_set(light, v):
+    light.shadow_soft_size = max(0.0, float(v))
+
+
 def channel_attrs(light=None):
     """Maya light shape channels Blender keeps differently (keyable attributes): Color R / G / B
     (one colour vector), Use Ray Trace Shadows (the light's shadow switch), spot Cone Angle / Penumbra Angle
@@ -91,6 +99,10 @@ def channel_attrs(light=None):
         out.append(a)
     from . import shape_attrs
     out += shape_attrs.shadow_color_attrs()     # Shad Color R / G / B, kept by the kit
+    a = Attr("lightRadius", "Light Radius", "LENGTH", _radius_get, _radius_set)
+    a.paths = (("shadow_soft_size", -1),)
+    a.light_types = ("PointLight", "SpotLight")
+    out.append(a)
     return out
 
 

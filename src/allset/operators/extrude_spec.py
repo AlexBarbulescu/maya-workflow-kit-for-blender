@@ -59,7 +59,7 @@ class Spec:
                  view_fields=None, component=None, full_manip=False,
                  choices=None, enabled=None, atomic=False, preview=None, prepare=None, cleanup=None,
                  object_note=None, frame=None, view_labels=None, grey=None, box=True, show_on_create=True,
-                 start=None, preserve_ids=False, allow_empty=False):
+                 start=None, world_shape=False, preserve_ids=False, allow_empty=False):
         self.start = start                     # (bm, ob, unit) -> {field: value} every new node starts with (per node,
         #                                        e.g. its Pivot = the centre of the picked components)
         self.view_labels = dict(view_labels or {})   # In-View Editor row names where they differ from ``labels``
@@ -92,6 +92,13 @@ class Spec:
         self.manip = tuple(manip)              # values only the manipulator sets: not shown as rows
         self.defaults, self.kinds, self.arrow, self.edit_op, self.build = dict(defaults), dict(kinds), arrow, \
             edit_op, build
+        # lengths in world units, directions from the world shape: the node runs on the mesh times the object's
+        # scale (operators/world_shape.py), like Maya on a scaled object
+        self.world_shape = world_shape
+        if world_shape and build is not None:
+            from . import world_shape as shape
+            self.build = shape.wrap(build, with_object)
+            self.with_object = True
 
     @property
     def all_fields(self):
@@ -120,4 +127,4 @@ def add_spec(spec):
 FACE = add_spec(Spec('FACE', NODE, ROWS, dict(LABELS, **MANIP_LABELS, **MORE_LABELS), DEFAULTS,
                      dict({"thickness": "NONE", "local_translate_z": "NONE", "offset": "NONE", "divisions": "INT",
                            "keep_faces_together": "BOOL"}, **{k: "NONE" for k in MANIP_FIELDS + tuple(MORE_LABELS)}),
-                     "local_translate_z", "extrude_edit", view_fields=FIELDS))
+                     "local_translate_z", "extrude_edit", view_fields=FIELDS, world_shape=True))

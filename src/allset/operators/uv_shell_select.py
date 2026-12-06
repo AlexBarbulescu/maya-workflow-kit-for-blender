@@ -280,7 +280,17 @@ class ALLSET_OT_uv_shell_box(bpy.types.Operator):
     bl_label = "Select UV Shells (Box)"
     bl_options = {'INTERNAL'}
 
+    lasso: BoolProperty(options={'HIDDEN', 'SKIP_SAVE'})      # the item of a Lasso keymap (the tool or a fallback)
+
     def invoke(self, context, event):
+        from . import face_marquee           # #661: UV faces by Whole face / Center (Maya: whole faces)
+        if self.lasso:
+            if face_marquee.uv_lasso_takes(context):
+                face_marquee.start_lasso(context, event, 'UV')
+                return {'FINISHED'}
+        elif face_marquee.uv_box_takes(context):
+            face_marquee.start_box(context, event, 'UV')
+            return {'FINISHED'}
         if not active(context):
             from . import sel_constraint     # Selection Constraint > Angle grows Blender's marquee afterwards (#435)
             sel_constraint.watch(context, event)

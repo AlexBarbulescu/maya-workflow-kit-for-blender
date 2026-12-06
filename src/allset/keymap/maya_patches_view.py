@@ -161,6 +161,12 @@ def patch_view_keys(kd):
                        (make_event("MINUS"), 0.8), (make_event("NUMPAD_PLUS"), 1.25),
                        (make_event("NUMPAD_MINUS"), 0.8)):
         _add(kd, "3D View", "allset.manip_size", ev, {"factor": factor})
+    # #675: the same keys over the UV Editor, like Maya (they are global keys there; the UV manipulator has the size
+    # of the 3D one). The numpad keys keep Blender's zoom there: the Image keymap also serves the Image Editor that
+    # shows renders.
+    for ev, factor in ((make_event("EQUAL"), 1.25), (make_event("EQUAL", shift=True), 1.25),
+                       (make_event("MINUS"), 0.8)):
+        _add(kd, "Image", "allset.manip_size", ev, {"factor": factor})
     # Text edit mode keeps Home = line start (Font keymap runs first).
     _add(kd, "3D View", "allset.view_home", make_event("HOME"), shadows=("Font",))
     _add(kd, "3D View", "wm.context_toggle", make_event("FIVE", alt=True),

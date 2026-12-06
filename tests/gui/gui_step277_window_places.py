@@ -144,6 +144,8 @@ for editor in ('SHELF_EDITOR', 'UV'):
             if editor == 'SHELF_EDITOR':
                 bpy.ops.allset.shelf_editor_open()
             else:
+                import sim
+                sim.uv_edit_mode()
                 bpy.ops.allset.open_editor(ui_type='UV')
 
     for _i in range(6):

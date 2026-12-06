@@ -1,6 +1,8 @@
-"""#438: an edge marquee picks every edge it touches. The screen clipping and the select modes; the drag itself:
-tests/gui/gui_issue438_edge_marquee.py."""
+"""#438: an edge marquee picks every edge it touches, and so does a lasso (like Maya). The screen clipping, the lasso
+test and the select modes; the drags themselves: tests/gui/gui_issue438_edge_marquee.py."""
 from importlib import import_module
+
+import numpy as np
 
 import kit
 
@@ -42,3 +44,20 @@ def test_modes():
     assert [em.combine(s, h, 'ADD') for s, h in ((0, 0), (0, 1), (1, 0), (1, 1))] == [False, True, True, True]
     assert [em.combine(s, h, 'SUB') for s, h in ((0, 0), (0, 1), (1, 0), (1, 1))] == [False, False, True, False]
     assert [em.combine(s, h, 'XOR') for s, h in ((0, 0), (0, 1), (1, 0), (1, 1))] == [False, True, True, False]
+
+
+def _ring(x0, y0, x1, y1, per=5):
+    c = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+    return np.array([(a[0] + (b[0] - a[0]) * k / per, a[1] + (b[1] - a[1]) * k / per)
+                     for a, b in zip(c, c[1:] + c[:1]) for k in range(per)], float)
+
+
+def test_lasso_touching():
+    poly = _ring(10, 10, 20, 20)
+    a = np.array([(12, 12), (0, 15), (15, 15), (0, 0), (0, 25), (21, 0), (-5, 9)], float)
+    b = np.array([(18, 18), (30, 15), (15, 40), (30, 30), (30, 25), (21, 30), (40, 9)], float)
+    got = em.lasso_touching(a, b, poly).tolist()
+    assert got == [True, True, True, True, False, False, False], got
+    # a part inside for the visibility samples: the middle third of an edge across the outline
+    us = em.lasso_params((0, 15), (30, 15), poly)
+    assert len(us) and min(us) >= 0.33 and max(us) <= 0.67, us

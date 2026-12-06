@@ -217,9 +217,8 @@ def _select(bm, selection, name, node_id=None):
 def _build(bm, spec, params, unit, ob, node_id=None):
     from . import extrude
     if spec is extrude.FACE:
-        caps, moved = extrude.extrude(bm, [f for f in bm.faces if f.select], unit=unit,
-                                      history_id=node_id, matrix=ob.matrix_world.copy(), **params,
-                                      **extrude.mesh_axes(ob, params))
+        caps, moved, _shape, _seen = extrude.extrude_world(bm, [f for f in bm.faces if f.select], ob.matrix_world,
+                                                           unit=unit, history_id=node_id, **params)
         return caps, moved
     values = {key: params[key] for key in spec.fields+spec.hidden if key in params}
     values['_history_id'] = node_id

@@ -35,6 +35,14 @@ def test_shaded_and_wireframe_turn_the_colours_on_and_off():
     assert bpy.context.window_manager.allset_uv_face_colors is False      # off until Shaded is picked
 
 
+def test_wireframe_and_shaded_icons_act_like_the_menu_items():
+    """#673: the UV Editor's Wireframe / Shaded icons set the same property as View > Wireframe / Shaded."""
+    eid = import_module(kit.MODULE + ".ui.editor_icon_data")
+    icons = {row[0]: row[2] for row in eid.UV_ICONS if isinstance(row, tuple)}
+    assert icons["uv_shaded"] == emm.MAP["UV Editor/View/Shaded"], icons["uv_shaded"]
+    assert icons["uv_wireframe"] == emm.MAP["UV Editor/View/Wireframe"], icons["uv_wireframe"]
+
+
 def test_shaded_property_shows_or_hides_faces_in_uv_editors():
     wm = bpy.context.window_manager
     area = bpy.context.screen.areas[0] if bpy.context.screen else None

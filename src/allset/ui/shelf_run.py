@@ -524,8 +524,8 @@ def menu_path_of(shelf, label, action):
     if path:
         return path
     if not _by_action:
-        from . import menu_map, menu_data
-        main = {m[0] for m in menu_data.MENUS.values()}
+        from . import menu_map, menu_tree
+        main = {m[0] for m in menu_tree.MENUS.values()}
         for p, a in menu_map.MAP.items():
             if p.split("/", 1)[0] in main:
                 _by_action.setdefault(repr(a), p)

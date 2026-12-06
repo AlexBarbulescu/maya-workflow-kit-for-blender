@@ -39,6 +39,26 @@ def win():
     return bpy.context.window_manager.windows[0]
 
 
+# the kit's Move drag with Ctrl+Shift (Maya's edge constraint) as listed by ``modal_names``
+EDGE_MOVE = 'ALLSET_OT_manip_move[edge]'
+SLIDE_OPS = ('TRANSFORM_OT_edge_slide', 'TRANSFORM_OT_vert_slide', EDGE_MOVE)
+
+
+def modal_names():
+    """bl_idname of every running modal operator; a kit Move drag that keeps the points on their edges is EDGE_MOVE."""
+    out = []
+    for op in win().modal_operators:
+        name = op.bl_idname
+        if name == 'ALLSET_OT_manip_move':
+            try:
+                if op.properties.edge:
+                    name = EDGE_MOVE
+            except (AttributeError, ReferenceError):
+                pass
+        out.append(name)
+    return out
+
+
 def graph_value(fc, value):
     """Where the Graph Editor's value axis puts ``value`` of the length or unitless curve ``fc``: Blender 5.3 draws
     length curves in the scene's length unit (5 for 0.05 in a centimetre scene), 5.2 as stored. Positions computed
@@ -52,6 +72,16 @@ def view3d():
     area = max((a for a in win().screen.areas if a.type == 'VIEW_3D'), key=lambda a: a.width * a.height)
     region = next(r for r in area.regions if r.type == 'WINDOW')
     return area, region
+
+
+def uv_edit_mode():
+    """Edit mode on the active mesh before UV > UV Editor, for tests of the UV Editor's component work (opened from
+    object mode the UV Editor keeps object mode, like Maya)."""
+    ob = bpy.context.view_layer.objects.active
+    if ob is not None and ob.type == 'MESH' and ob.mode == 'OBJECT':
+        area, region = view3d()
+        with bpy.context.temp_override(window=win(), area=area, region=region):
+            bpy.ops.object.mode_set(mode='EDIT')
 
 
 def dock_area(kind=None):

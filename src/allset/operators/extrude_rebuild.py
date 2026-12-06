@@ -12,7 +12,8 @@ import bpy
 
 from .. import compat
 from . import units
-from .extrude_face import SMOOTHING_ANGLE, extrude, mesh_axes, position, world_space
+from . import world_shape
+from .extrude_face import SMOOTHING_ANGLE, extrude, extrude_world, mesh_axes, position, world_space  # noqa: F401
 from .extrude_spec import DIRECTION
 from .extrude_record import (RECORDS, Record, _pre_signature, _store, _store_generic, _uv_signature, keep,
                              mesh_coords_hash, mesh_signature, next_name, object_record)
@@ -70,8 +71,8 @@ def _rebuild(ob, rec, bm, params, unit):
         return bool(tracked) or rec.spec.allow_empty
     restore_pre(bm, rec)
     faces = [f for f in bm.faces if f.select]
-    caps, moved = extrude(bm, faces, unit=unit, history_id=rec.history_id, matrix=ob.matrix_world.copy(), **params,
-                          **mesh_axes(ob, params))
+    caps, moved, rec.shape, _seen = extrude_world(bm, faces, ob.matrix_world, unit=unit, history_id=rec.history_id,
+                                                  **params)
     _store(rec, bm, caps, moved, params)
     return bool(caps)
 
@@ -127,11 +128,17 @@ def _preview_face(ob, rec, params, unit):
         return False
     if any(params.get(f) != rec.params.get(f) for f in DIRECTION):
         return False        # the faces' local axes change: rebuild
+    f = world_shape.frame(ob.matrix_world)
+    shape, seen = f if f is not None else (None, ob.matrix_world)
+    if not world_shape.same(shape, getattr(rec, "shape", None)):
+        return False        # the object's scale changed since the build: rebuild
     if bm is not None:
         vertices.ensure_lookup_table()
-    world = world_space(rec.moved, ob.matrix_world, params, unit)
+    world = world_space(rec.moved, seen, params, unit)
+    back = shape.inverted() if shape is not None else None
     for i, p0, *vecs in rec.moved:
-        vertices[i].co = position(p0, vecs, params, world)
+        co = position(p0, vecs, params, world)
+        vertices[i].co = back @ co if back is not None else co
     if bm is not None:
         bm.normal_update()
         _smooth_preview(bm.faces, bm.edges, rec, params, bmesh_data=True)

@@ -210,7 +210,7 @@ EDGE_FLOW = extrude.add_spec(extrude.Spec(
 
 CIRC_VIEW = ("normal_offset", "radial_offset", "normal_orientation", "twist", "relax_interior", "alignment",
              "evenly_distribute", "divisions", "supporting_edges")
-CIRC_FIXED = ("normal_orientation", "alignment", "supporting_edges")
+CIRC_FIXED = ("supporting_edges",)
 
 
 def _build_circularize(bm, params, unit):
@@ -221,7 +221,8 @@ def _build_circularize(bm, params, unit):
     count = poly_maya.circularize_loops(
         bm, mode, float(params["normal_offset"]) * unit, float(params["radial_offset"]) * unit,
         math.radians(float(params["twist"])), bool(params["evenly_distribute"]), int(params["divisions"]),
-        relax=float(params.get("relax_interior", 1.0)))
+        relax=float(params.get("relax_interior", 1.0)), orientation=int(params.get("normal_orientation", 0)),
+        alignment=int(params.get("alignment", 0)))
     if not count:
         return []
     bm.normal_update()
@@ -247,7 +248,8 @@ CIRCULARIZE = extrude.add_spec(extrude.Spec(
     {"normal_offset": "NONE", "radial_offset": "NONE", "normal_orientation": "ENUM", "twist": "NONE",
      "relax_interior": "NONE", "alignment": "ENUM", "evenly_distribute": "BOOL", "divisions": "INT",
      "supporting_edges": "ENUM", "mode": "STRING", "smoothing_angle": "NONE"},
-    None, "circularize_edit", _build_circularize, hidden=("mode",), manip=CIRC_FIXED + ("mode",),
+    None, "circularize_edit", _build_circularize, hidden=("mode", "normal_orientation", "alignment"),
+    manip=("normal_orientation", "alignment") + CIRC_FIXED + ("mode",),
     view_fields=CIRC_VIEW, view_labels={"divisions": i18n.mark("Add Divisions")},
     choices={"normal_orientation": ((i18n.mark("Automatic"), i18n.mark("Face Average"), i18n.mark("Edge Loop")),
                                     (0, 1, 2)),
@@ -255,7 +257,7 @@ CIRCULARIZE = extrude.add_spec(extrude.Spec(
                             i18n.mark("Surface (average)")), (0, 1, 2)),
              "supporting_edges": ((i18n.mark("Off"), i18n.mark("Exterior"), i18n.mark("Interior"),
                                    i18n.mark("Both sides")), (0, 1, 2, 3))},
-    grey=lambda params, field: field in CIRC_FIXED))
+    grey=lambda params, field: field in CIRC_FIXED, world_shape=True))
 
 
 # --- Chamfer Vertices (polyChamfer) -------------------------------------------------------------------------------
@@ -313,14 +315,14 @@ EXTRACT = extrude.add_spec(extrude.Spec(
     'EXTRACT', "polyChipOff", duplicate_face.FIELDS, dict(duplicate_face.SPEC.labels),
     dict(duplicate_face.DEFAULTS, duplicate=False), dict(duplicate_face.KINDS), "local_translate_z",
     "duplicate_face_edit", duplicate_face._build, with_object=True, view_fields=duplicate_face.IN_VIEW,
-    component='FACE', full_manip=True, start=duplicate_face.start_pivot))
+    component='FACE', full_manip=True, start=duplicate_face.start_pivot, world_shape=True))
 # a separated piece of Duplicate / Extract (an object of its own): its node takes the piece's faces out of the piece
 # and places them; the faces it was copied from are in another object, so Duplicate shows greyed out
 PIECE = extrude.add_spec(extrude.Spec(
     'CHIP_PIECE', "polyChipOff", duplicate_face.FIELDS, dict(duplicate_face.SPEC.labels), dict(duplicate_face.DEFAULTS),
     dict(duplicate_face.KINDS), "local_translate_z", "duplicate_face_edit", _build_extract, with_object=True,
     view_fields=duplicate_face.IN_VIEW, component='FACE', full_manip=True, start=duplicate_face.start_pivot,
-    grey=_piece_grey, enabled=_piece_enabled))
+    grey=_piece_grey, enabled=_piece_enabled, world_shape=True))
 
 
 class ALLSET_OT_extract(bpy.types.Operator):

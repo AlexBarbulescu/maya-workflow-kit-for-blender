@@ -122,6 +122,8 @@ def s_cube():
         bpy.ops.view3d.view_selected()
     view3d()[0].spaces.active.region_3d.view_distance *= 1.6
     with ctx():
+        import sim
+        sim.uv_edit_mode()
         S["open"] = mod(".marking.modal").run_action(bpy.context, mod(".ui.menu_map").MAP["UV/UV Editor"])
 
 

@@ -412,13 +412,29 @@ def _source_name(id_):
     return ref.name if ref is not None else id_.name
 
 
+def _users_first(ids):
+    """``ids`` with each one before the IDs of ``ids`` it uses (``bpy.data.user_map``: collection contents, parents,
+    modifiers, constraints, drivers ...); IDs that use each other keep their order."""
+    users = bpy.data.user_map(subset=ids)
+    wanted = set(ids)
+    left = {i: {u for u in users.get(i, ()) if u in wanted and u is not i} for i in ids}
+    out, done = [], set()
+    while len(out) < len(ids):
+        ready = [i for i in ids if i not in done and left[i] <= done]
+        if not ready:                         # a loop: the first left goes next
+            ready = [next(i for i in ids if i not in done)]
+        for i in ready:
+            out.append(i)
+            done.add(i)
+    return out
+
+
 def reference(path, ns, context, editable=True):
     """Bring the scene of ``path`` in as a reference under the collection ``ns``; returns that collection.
 
     Linked collections / objects of the source's first scene are put under ``ns``, then (editable) replaced by
-    library overrides (``override_hierarchy_create`` needs the linked data in the scene first) whose objects and
-    collections are renamed ``ns:name``."""
-    scene, view_layer = context.scene, context.view_layer
+    library overrides whose objects and collections are renamed ``ns:name``."""
+    scene = context.scene
     with bpy.data.libraries.load(path, link=True) as (src, dst):
         if not src.scenes:
             raise ValueError("no scene in the file")
@@ -428,23 +444,20 @@ def reference(path, ns, context, editable=True):
     scene.collection.children.link(group)
     for coll in list(linked.collection.children):
         group.children.link(coll)
-        if editable:
-            ov = coll.override_hierarchy_create(scene, view_layer, do_fully_editable=True)
-            if ov is not None:
-                # the override takes the linked collection's place next to it: drop the original
-                if coll in list(group.children):
-                    group.children.unlink(coll)
-                if ov not in list(group.children):
-                    group.children.link(ov)
-    for ob in list(linked.collection.objects):
+    for ob in linked.collection.objects:
         group.objects.link(ob)
-        if editable:
-            ov = ob.override_hierarchy_create(scene, view_layer, do_fully_editable=True)
-            if ov is not None:
-                if ob in list(group.objects):
-                    group.objects.unlink(ob)
-                if ov not in list(group.objects):
-                    group.objects.link(ov)
+    if editable:
+        # one override per collection and per object, each standing on its own (no override made for another one's
+        # sake: nothing comes in twice, and nothing is dropped when the file is opened again)
+        ids = []
+        for id_ in (*linked.collection.children_recursive, *linked.collection.all_objects):
+            if id_ not in ids:
+                ids.append(id_)
+        # an override takes the place of its linked ID in every local ID made before it: made users first (a mesh
+        # before its skeleton, a collection before its objects), the overrides' collections, parents, skins,
+        # constraints and drivers point at the overrides
+        for id_ in _users_first(ids):
+            id_.override_create(remap_local_usages=True)
     if editable:
         # the source's names, not the ".001" Blender gave an override whose name was taken locally (Maya: prop:pCube1)
         for coll in list(group.children_recursive):
@@ -453,6 +466,15 @@ def reference(path, ns, context, editable=True):
         for ob in group.all_objects:
             if ob.library is None and not ob.name.startswith(f"{ns}:"):
                 ob.name = f"{ns}:{_source_name(ob)}"
+    if editable:
+        # a Radius is centimetres of the file the skeleton comes from: its joints keep their size next to its meshes
+        # when that file has other units than this scene (Maya converts the referenced file to the scene's units)
+        from . import joint_display, units
+        src_cm = units.cm_unit(linked)
+        for ob in group.all_objects:
+            if ob.type == 'ARMATURE' and ob.library is None and ob.override_library is not None:
+                if abs(src_cm - units.cm_unit(scene)) > 1e-12 * max(src_cm, 1.0):
+                    ob[joint_display.SOURCE_CM] = src_cm
     group["allset_reference"] = path
     return group
 

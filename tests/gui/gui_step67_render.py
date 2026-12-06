@@ -196,11 +196,9 @@ def s_light():
 def s_light_open():
     w = bpy.context.window_manager.windows[-1]
     a = w.screen.areas[0]
-    sp = a.spaces.active
-    check(f"Windows > Rendering Editors > Light Editor: an Outliner window that lists only lights "
-          f"(got {C['le']}, windows {C['nwin']}, {a.type})",
-          a.type == 'OUTLINER' and sp.use_filter_object and sp.use_filter_object_light
-          and not sp.use_filter_object_mesh and not sp.use_filter_object_camera)
+    mw = import_module(sys.modules["sim"].MODULE + ".ui.marked_window")
+    check(f"Windows > Rendering Editors > Light Editor: the kit Light Editor window "
+          f"(got {C['le']}, windows {C['nwin']}, {a.type}, {mw.kind_of(a)})", mw.kind_of(a) == "LIGHT_EDITOR")
     C["lew"] = w
     redraw_all()
 
@@ -221,6 +219,33 @@ def s_render_settings_open():
           len(bpy.context.window_manager.windows) == C["nwin_rs"] + 1 and a.type == 'PROPERTIES'
           and a.spaces.active.context == 'RENDER')
     shot("gui_step67_render_settings.png", w)
+    C["rs_win"] = w
+
+
+@step
+def s_render_settings_tabs():
+    """The Maya tab row: Common = Output tab, AOVs = View Layer tab (shots of both)."""
+    w = C["rs_win"]
+    space = w.screen.areas[0].spaces.active
+    space.context = 'OUTPUT'
+    w.screen.areas[0].tag_redraw()
+
+
+@step
+def s_render_settings_output():
+    w = C["rs_win"]
+    shot("render_settings_tab_common.png", w)
+    space = w.screen.areas[0].spaces.active
+    check(f"Render Settings tab row: Common = Blender's Output tab ({space.context})", space.context == 'OUTPUT')
+    space.context = 'VIEW_LAYER'
+    w.screen.areas[0].tag_redraw()
+
+
+@step
+def s_render_settings_aovs():
+    w = C["rs_win"]
+    shot("render_settings_tab_aovs.png", w)
+    w.screen.areas[0].spaces.active.context = 'RENDER'
 
 
 @step

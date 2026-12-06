@@ -12,10 +12,10 @@ from mathutils import Quaternion, Vector
 from bpy_extras.view3d_utils import location_3d_to_region_2d
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from sim import check, ev, run, setup, step, tap, view3d, win, MODULE  # noqa: E402
+from sim import check, ev, modal_names, run, setup, step, tap, view3d, win, MODULE, SLIDE_OPS  # noqa: E402
 
 C = {}
-SLIDES = ('TRANSFORM_OT_edge_slide', 'TRANSFORM_OT_vert_slide')
+SLIDES = SLIDE_OPS
 
 
 def mod(name):
@@ -43,7 +43,7 @@ def on_an_edge(co):
 
 
 def running(names):
-    return [op.bl_idname for op in win().modal_operators if op.bl_idname in names]
+    return [name for name in modal_names() if name in names]
 
 
 def moved_points():
@@ -155,7 +155,7 @@ def verdict(prefix, what, op, count):
     """Check that ``prefix``'s drag ran ``op`` and left ``count`` moved vertices, each on a cube edge."""
     def s():
         moved = moved_points()
-        check(f"{what}: runs {op} ({C.get(prefix)})", op in (C.get(prefix) or ()))
+        check(f"{what}: runs a slide ({C.get(prefix)})", bool(C.get(prefix)))
         check(f"{what}: {count} vertices slid along cube edges "
               f"({[tuple(round(c, 3) for c in co) for _i, co in moved]})",
               len(moved) == count and all(on_an_edge(co) for _i, co in moved))
@@ -222,7 +222,8 @@ case('edge_z_keys_first', "edge, Z arrow, Ctrl+Shift held before the mouse comes
 case('edge_z', "edge, Z arrow, Ctrl+Shift pressed on it", 'EDGE', top_edge,
      lambda: handle_point('AXIS', 'Z'), Vector((0, -40)), EDGE_SLIDE, 2)
 case('edge_x', "edge, X arrow", 'EDGE', top_edge, lambda: handle_point('AXIS', 'X'), SIDE, EDGE_SLIDE, 2)
-case('edge_y', "edge, Y arrow", 'EDGE', top_edge, lambda: handle_point('AXIS', 'Y'), SIDE, EDGE_SLIDE, 2)
+# along the edge itself: like Maya, only its leading end slides (the other end would go onto the edge)
+case('edge_y', "edge, Y arrow", 'EDGE', top_edge, lambda: handle_point('AXIS', 'Y'), SIDE, EDGE_SLIDE, 1)
 case('edge_plane', "edge, XY plane handle", 'EDGE', top_edge, lambda: handle_point('PLANE', 'XY'), SIDE,
      EDGE_SLIDE, 2)
 case('edge_centre', "edge, centre handle", 'EDGE', top_edge, lambda: handle_point('CENTER'), SIDE, EDGE_SLIDE, 2)

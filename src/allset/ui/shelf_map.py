@@ -122,7 +122,7 @@ BY_COMMAND = {
 }
 
 BY_LABEL = {
-    "UVEditing/Planar Mapping": (("v3d", "uv.project_from_view", {}), 'UV_FACESEL'),
+    "UVEditing/Planar Mapping": (("item", "UV/Planar"), 'UV_FACESEL'),
     "UVEditing/Cylindrical Mapping": (("item", "UV/Cylindrical"), 'MESH_CYLINDER'),
     "UVEditing/Spherical Mapping": (("item", "UV/Spherical"), 'MESH_UVSPHERE'),
     "UVEditing/Automatic Mapping": (("item", "UV/Automatic"), 'UV_DATA'),

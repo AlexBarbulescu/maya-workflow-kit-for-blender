@@ -262,10 +262,11 @@ def _build(bm, params, unit, ob=None):
 
 SPEC = extrude.add_spec(extrude.Spec(
     'FACE_CURVE', "polyExtrudeFace", FIELDS, LABELS, DEFAULTS, KINDS, None, "extrude_curve_edit", _build,
-    hidden=("curve",), with_object=True, component='FACE', view_fields=VIEW_FIELDS))
+    hidden=("curve",), with_object=True, component='FACE', view_fields=VIEW_FIELDS,
+    world_shape=True))       # like Maya: on a scaled object the lengths are world lengths
 EDGE_SPEC = extrude.add_spec(extrude.Spec(
     'EDGE_CURVE', "polyExtrudeEdge", FIELDS, LABELS, DEFAULTS, KINDS, None, "extrude_curve_edit", _build_edges,
-    hidden=("curve",), with_object=True, component='EDGE', view_fields=VIEW_FIELDS))
+    hidden=("curve",), with_object=True, component='EDGE', view_fields=VIEW_FIELDS, world_shape=True))
 
 
 def run(context, ob, bm, curve_ob, unit=1.0, edges=False, **values):

@@ -80,10 +80,19 @@ def _walk_menu(items, out):
             _walk_menu(it[1], out)
 
 
+def kit_menus():
+    """``menu_tree.KIT_MENUS`` (the kit's own menus in the Maya menu bar), read as a literal: menu_tree imports the
+    rest of the package."""
+    tree = ast.parse((PKG / "ui/menu_tree.py").read_text(encoding="utf-8"))
+    node = next(n.value for n in tree.body if isinstance(n, ast.Assign)
+                and any(getattr(t, "id", None) == "KIT_MENUS" for t in n.targets))
+    return ast.literal_eval(node)
+
+
 def menus():
     md = _load("ui/menu_data.py")
     out = set()
-    for _name, (label, _set, _src, items) in md.MENUS.items():
+    for _name, (label, _set, _src, items) in {**md.MENUS, **kit_menus()}.items():
         out.add(label)
         _walk_menu(items, out)
     for _sid, label, _menus in md.MENU_SETS:
@@ -447,7 +456,7 @@ def sections():
             out.setdefault(section, set()).update(strings)
 
     md = _load("ui/menu_data.py")
-    for _name, (label, _set, _src, items) in md.MENUS.items():
+    for _name, (label, _set, _src, items) in {**md.MENUS, **kit_menus()}.items():
         found = {label}
         _walk_menu(items, found)
         put(f"Main menu/{label}", found)

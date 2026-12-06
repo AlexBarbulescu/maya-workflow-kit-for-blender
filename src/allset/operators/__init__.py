@@ -12,6 +12,7 @@ from . import (auto_key, undo_pairs, bookmarks, ik_fk, component, create, curve_
                anim_layers, lights, material, menu_extras, menu_items, mesh_maya, multi_cut, poly_maya, rig_maya, mesh_tools, outliner_drag, parenting, pickwalk, pivot, playblast, preselect, project, rig_tools, select_convert, select_priority, sets, shading_maps, skin, snap_align, soft_select, symmetry, symmetry_select, taphold,
                time_keys, tool_keys, units, uv_shells, uv_tools, uv_modify, uv_select_178, view, view_keys3, visibility)
 from . import poly_draw, quad_draw  # Create Polygon / Append to Polygon / Quad Draw (#30)
+from . import snap_together  # Modify > Snap Together Tool
 from . import edge_loops  # Insert / Offset Edge Loop, Slide Edge (#31)
 from . import connect_tool  # Mesh Tools > Connect tool (#322)
 from . import move_component  # Edit Mesh > Transform (Transform Component)
@@ -49,7 +50,7 @@ classes = (*display.classes, *group.classes, *hold.classes, *taphold.classes,
            *duplicate.classes, *history.classes, *create.classes, *visibility.classes,
            *component.classes, *manip.classes, *material.classes,
            *marquee.classes, *lattice_pick.classes, *preselect.classes, *select_priority.classes, *menu_extras.classes,
-           *tool_keys.classes, *symmetry.classes, *symmetry_select.classes, *pivot.classes, *snap_align.classes, *time_keys.classes,
+           *tool_keys.classes, *symmetry.classes, *symmetry_select.classes, *pivot.classes, *snap_align.classes, *snap_together.classes, *time_keys.classes,
            *joints.classes, *skin.classes, *driven_key.classes, *rig_tools.classes, *mesh_maya.classes,
            *mesh_tools.classes, *extrude.classes, *uv_tools.classes, *uv_shells.classes, *uv_modify.classes, *anim_layers.classes, *uv_select_178.classes, *shading_maps.classes, *fx.classes, *project.classes, *graph_keys.classes, *graph_key_menu.classes, *deformer_weights.classes, *joint_labels.classes, *ik_fk.classes, *playblast.classes, *key_batch.classes, *cut_sew.classes, *multi_cut.classes,
            *outliner_drag.classes, *key_insert.classes, *view_keys3.classes, *global_keys4.classes,
@@ -117,6 +118,10 @@ classes += trax_clips.classes
 
 from . import poly_attribute_nodes
 classes += poly_attribute_nodes.classes
+
+from . import light_link_select  # noqa: E402  Select Lights Illuminating / Shadowing Object
+
+classes += light_link_select.classes
 from . import poly_mirror
 classes += poly_mirror.classes
 
@@ -212,9 +217,13 @@ from . import edge_rotate  # noqa: E402  #429: Ctrl+Shift Rotate drag kept on th
 classes += edge_rotate.classes
 from . import edge_marquee  # noqa: E402  #438: an edge marquee picks every edge it touches
 classes += edge_marquee.classes
+from . import face_marquee  # noqa: E402  #661: a face marquee by Whole face / Center, centre dots
+classes += face_marquee.classes
 classes += universal_manip.classes
 from . import dome_light  # noqa: E402  #201: Create > Lights > Dome Light = the World environment
 classes += dome_light.classes
+from . import renderer_lights  # noqa: E402  the Renderer menu's Physical Sky / Light Portal
+classes += renderer_lights.classes
 from . import image_plane  # noqa: E402  #398: the panel toolbar's Image Plane button
 classes += image_plane.classes
 from . import graph_move  # noqa: E402  #192: Graph Editor Shift axis lock + time snap to whole frames
@@ -298,6 +307,7 @@ def register():
     wire_color.register_props()
     constrain_multi.register_props()
     constrain_interp.register_handlers()
+    face_marquee.register_draw()
     blend_shapes_227.register_props()
     pose_space_227.register_props()
     motion_path_228.register_props()
@@ -393,6 +403,7 @@ def register():
 
 
 def unregister():
+    face_marquee.unregister_draw()
     bookmarks.unregister_props()
     connect_tool.unregister_handlers()
     graph_sculpt.unregister()

@@ -23,6 +23,8 @@ SHADOW_COLOR = "allset_shadow_color"
 DEPTH_MAP = "allset_use_depth_map_shadows"
 DMAP_BIAS = "allset_dmap_bias"
 DROPOFF = "allset_dropoff"
+CONE_ANGLE = "allset_cone_angle"            # Maya's Cone Angle / Penumbra Angle of Blender's spot (not stored)
+PENUMBRA_ANGLE = "allset_penumbra_angle"
 # Locator object
 LOCAL_SCALE = "allset_local_scale"
 LOCATOR_SIZE = "allset_locator_size"     # display size at Local Scale 1 (kept while Local Scale is 0)
@@ -58,6 +60,18 @@ def register_props():
     bpy.types.SpotLight.allset_dropoff = FloatProperty(
         name="Dropoff", default=0.0, min=0.0, precision=3,
         description="Spot light Dropoff, like Maya (kept by the kit; Blender's spot blend is the Penumbra Angle)")
+    from . import lights
+    cone_get, cone_set = lights._cone()
+    pen_get, pen_set = lights._penumbra()
+    bpy.types.SpotLight.allset_cone_angle = FloatProperty(
+        name="Cone Angle", precision=3, soft_min=0.006, soft_max=179.994, options=set(),
+        get=cone_get, set=cone_set,
+        description="Cone Angle in degrees, like Maya: Blender's spot Size without the penumbra")
+    bpy.types.SpotLight.allset_penumbra_angle = FloatProperty(
+        name="Penumbra Angle", precision=3, soft_min=-10.0, soft_max=10.0, options=set(),
+        get=pen_get, set=pen_set,
+        description="Penumbra Angle in degrees, like Maya: Blender's spot Blend (a positive angle widens the cone, "
+                    "a negative one softens it inward)")
 
 
 def unregister_props():
@@ -68,8 +82,9 @@ def unregister_props():
         for prop in (SHADOW_COLOR, DEPTH_MAP, DMAP_BIAS):
             if hasattr(cls, prop):
                 delattr(cls, prop)
-    if hasattr(bpy.types.SpotLight, DROPOFF):
-        delattr(bpy.types.SpotLight, DROPOFF)
+    for prop in (DROPOFF, CONE_ANGLE, PENUMBRA_ANGLE):
+        if hasattr(bpy.types.SpotLight, prop):
+            delattr(bpy.types.SpotLight, prop)
 
 
 # --- light Shad Color R / G / B rows ---------------------------------------------------------------------------------

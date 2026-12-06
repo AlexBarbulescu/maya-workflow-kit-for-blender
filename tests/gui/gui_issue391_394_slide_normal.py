@@ -16,7 +16,7 @@ from bpy_extras.view3d_utils import location_3d_to_region_2d
 from mathutils import Quaternion, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from sim import check, ev, run, setup, step, view3d, win, MODULE  # noqa: E402
+from sim import check, ev, modal_names, run, setup, step, view3d, win, MODULE, SLIDE_OPS  # noqa: E402
 
 C = {}
 
@@ -46,7 +46,7 @@ def on_an_edge(co):
 
 
 def running(names):
-    return any(op.bl_idname in names for op in win().modal_operators)
+    return any(name in names for name in modal_names())
 
 
 def select(kind, pick):
@@ -152,7 +152,7 @@ def s_setup():
 
 
 drag('slide', 'LEFTMOUSE', ('ctrl', 'shift'), z_arrow, Vector((0, -40)),
-     ('TRANSFORM_OT_edge_slide', 'TRANSFORM_OT_vert_slide'))
+     SLIDE_OPS)
 
 
 @step
@@ -170,7 +170,7 @@ def s_slide_check():
 
 # Transform Constraint Edge: a Ctrl+drag on an axis (the other two axes) slides like every handle drag does
 drag('cslide', 'LEFTMOUSE', ('ctrl',), z_arrow, Vector((0, -40)),
-     ('TRANSFORM_OT_edge_slide', 'TRANSFORM_OT_vert_slide'))
+     SLIDE_OPS)
 
 
 @step

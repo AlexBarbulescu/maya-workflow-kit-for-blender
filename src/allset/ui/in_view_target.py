@@ -263,6 +263,12 @@ def cap_frame(ob, rec):
     n = sum((f.normal for f in faces), Vector()) if rec.spec is extrude.FACE else _pre_direction(rec).copy()
     n = n.normalized() if n.length > 1e-9 else Vector((0, 0, 1))
     mw = ob.matrix_world
+    from ..operators import world_shape
+    shaped = world_shape.frame(mw) if getattr(rec.spec, "world_shape", False) else None
+    if shaped is not None:      # the node's lengths are world lengths along the world shape's normal
+        a, seen = shaped
+        nw = seen.to_3x3() @ world_shape.normal(a, n)
+        return mw @ centre, (nw.normalized() if nw.length > 1e-9 else Vector((0, 0, 1))), 1.0
     nw = mw.to_3x3() @ n
     k = nw.length or 1.0
     return mw @ centre, nw / k, k

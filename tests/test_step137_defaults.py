@@ -140,7 +140,11 @@ def test_ae_light_rows():
     for name, label in (("POINT", "Power"), ("SPOT", "Power"), ("AREA", "Power"), ("SUN", "Strength")):
         rows = _rows(name)
         assert ("prop", "data", "energy", label) in rows, name
-        assert not any(r[0] == "prop" and r[2].startswith("allset_") for r in rows), name
+        # No kit value stands in for Blender's light values; the spot's Cone / Penumbra Angle rows are Blender's spot
+        # Size / Blend shown in degrees, and Dropoff is the spot's own kept value.
+        kit = {r[2] for r in rows if r[0] == "prop" and r[2].startswith("allset_")}
+        allowed = {"allset_cone_angle", "allset_penumbra_angle", "allset_dropoff"} if name == "SPOT" else set()
+        assert kit <= allowed, (name, kit - allowed)
 
 
 # --- Render Settings -----------------------------------------------------------------------------------------------

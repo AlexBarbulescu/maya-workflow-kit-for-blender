@@ -1,5 +1,6 @@
 """#438 in a real UI, mesh edit mode with edge selection: a marquee picks every edge it touches (inside it or across
-its border), like Maya; Shift toggles, Ctrl removes; without selecting through, only edges seen in front count.
+its border), like Maya; Shift toggles, Ctrl removes; without selecting through, only edges seen in front count. The
+Lasso picks every edge it touches too (not only the edges wholly inside it).
 The clipping helper itself: tests/test_issue438_edge_marquee.py."""
 import os
 import sys
@@ -210,6 +211,43 @@ def s_check_toggle():
     want = set(range(12)) - touched(C['toggle'])
     check(f"Shift+marquee toggles the touched edges ({len(selected())} selected, {len(want)} expected)",
           selected() == want)
+
+
+@step
+def s_lasso_setup():
+    mesh_setup('GRID')
+    with override():
+        bpy.ops.wm.tool_set_by_id(name='builtin.select_lasso')
+    x0, y0, x1, y1 = C['lasso'] = strip_rect()
+    loop = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+    C['lasso_path'] = [(int(a[0] + (b[0] - a[0]) * k / 6), int(a[1] + (b[1] - a[1]) * k / 6))
+                       for a, b in zip(loop, loop[1:] + loop[:1]) for k in range(6)]
+    x, y = C['lasso_path'][0]
+    ev('MOUSEMOVE', 'NOTHING', x=x, y=y)
+    ev('LEFTMOUSE', 'PRESS', x=x, y=y)
+
+
+@step
+def s_lasso_move():
+    for x, y in C['lasso_path'][1:] + C['lasso_path'][:1]:
+        ev('MOUSEMOVE', 'NOTHING', x=x, y=y)
+
+
+@step
+def s_lasso_release():
+    C['lasso_running'] = any(op.bl_idname == 'ALLSET_OT_component_lasso' for op in win().modal_operators)
+    x, y = C['lasso_path'][0]
+    ev('LEFTMOUSE', 'RELEASE', x=x, y=y)
+
+
+@step
+def s_check_lasso():
+    want, fully, got = touched(C['lasso']), inside(C['lasso']), selected()
+    check(f"a Lasso on edges runs the kit's lasso ({C.get('lasso_running')}) and picks every edge it touches "
+          f"({len(got)} of {len(want)}; {len(fully)} wholly inside)",
+          C.get('lasso_running') and got == want and len(want) > len(fully) > 0)
+    with override():
+        bpy.ops.wm.tool_set_by_id(name='builtin.select_box')
 
 
 run()

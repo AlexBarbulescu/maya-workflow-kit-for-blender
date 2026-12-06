@@ -103,6 +103,8 @@ def s_setup():
     menu_map = mod(".ui.menu_map")
     modal = mod(".marking.modal")
     with bpy.context.temp_override(window=win(), area=area, region=region):
+        import sim
+        sim.uv_edit_mode()
         C["open"] = modal.run_action(bpy.context, menu_map.MAP["UV/UV Editor"])
 
 

@@ -1,5 +1,5 @@
 """#371 with simulated events: Alt+RMB dolly reacts to a left / right drag in a view that looks through a camera or a
-spot light, like in the perspective view (Maya: the same dolly in both; it moves the camera). A drag right (or up)
+spot light, like in the perspective view (Maya: the same dolly in both; it moves the camera). A drag right (or down)
 moves the camera forward, a drag left moves it back, Ctrl+Z puts it back, and an orthographic camera changes its
 width instead."""
 
@@ -100,14 +100,14 @@ def s_cam_out():
     check(f"camera view: a drag left moves the camera back ({along:.3f} along, {side:.4f} sideways)",
           along < -0.1 and side < 1e-3)
     note(cam, "c2")
-    drag(0, 120)                                # vertical only
+    drag(0, -120)                               # vertical only: down
 
 
 @step
-def s_cam_up():
+def s_cam_down():
     cam = bpy.data.objects[C["cam"]]
     along, _side = moved(cam, "c2")
-    check(f"camera view: a drag up still moves the camera forward ({along:.3f})", along > 0.1)
+    check(f"camera view: a drag down also moves the camera forward ({along:.3f})", along > 0.1)
     note(cam, "c3")
     ev('Z', 'PRESS', ctrl=True)
     ev('Z', 'RELEASE', ctrl=True)

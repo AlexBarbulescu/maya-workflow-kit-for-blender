@@ -47,6 +47,7 @@ READERS = frozenset((
     "ui.time_slider:_drop_held", "ui.selection_wire:_on_depsgraph", "ui.maya_joints:_depsgraph_post",
     "ui.component_colors:_on_depsgraph", "ui.ghosting:_on_depsgraph", "ui.weight_numbers:_on_depsgraph",
     "ui.uv_display:_invalidate", "ui.uv_shell_preview:_invalidate", "ui.uv_hud:_invalidate", "ui.uv_object_mode:_invalidate",
+    "ui.uv_distortion:_invalidate",
     "ui.graph_keys_draw:_on_depsgraph", "ui.component_editor:_on_depsgraph", "ui.hypergraph:_on_depsgraph",
     "operators.skin_layers:on_depsgraph", "ui.soft_overlay:_on_depsgraph", "command_line.undo_text:_on_depsgraph",
     "ui.object_normals:_on_depsgraph",

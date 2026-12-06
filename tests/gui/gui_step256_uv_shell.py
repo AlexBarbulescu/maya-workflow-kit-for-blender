@@ -192,6 +192,8 @@ box("box_ctrl_right", a1, b1, lambda: check(f"Ctrl+box over the right face remov
 @step
 def s_uv_open():
     with ctx():
+        import sim
+        sim.uv_edit_mode()
         bpy.ops.allset.open_editor(ui_type='UV')
     uss = import_module(MODULE + ".operators.uv_shell_select")
     uss.pick(bpy.context, ob(), 0, False, False)       # A selected from the 3D side

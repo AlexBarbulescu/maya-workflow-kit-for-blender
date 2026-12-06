@@ -811,7 +811,7 @@ class ALLSET_OT_manip_ctrl(bpy.types.Operator):
         return {'FINISHED'}
 
 
-def kit_move(context, axes, otype, button='LEFTMOUSE', ctrl_kept=False):
+def kit_move(context, axes, otype, button='LEFTMOUSE', ctrl_kept=False, edge=False):
     """A Move along the handle with constraint ``axes`` (an axis or a plane) as the kit's own Move drag
     (operators/manip_move.py: no line drawn across the view, snap keys work during it), where the plain handle drag
     is the kit's too; no axis at all = the free move in the view plane. False elsewhere (pivot editing, live
@@ -838,7 +838,7 @@ def kit_move(context, axes, otype, button='LEFTMOUSE', ctrl_kept=False):
     res = bpy.ops.allset.manip_move('INVOKE_DEFAULT', constraint_axis=axes,
                                     orient_type=otype if otype in builtin else 'GLOBAL', orient_matrix_type='GLOBAL',
                                     orient_matrix=frame.to_3x3() if custom else Matrix.Identity(3),
-                                    release_confirm=True, ctrl_kept=ctrl_kept, button=button, **kw)
+                                    release_confirm=True, ctrl_kept=ctrl_kept, button=button, edge=edge, **kw)
     return bool(res & {'RUNNING_MODAL', 'FINISHED'})
 
 
@@ -1027,8 +1027,14 @@ class ALLSET_OT_manip_slide(bpy.types.Operator):
         if not _slide_applies(context):
             return {'PASS_THROUGH'}
         slide_hint_clear()
+        # like Maya, the handle drags as in a plain move (its axis / plane, the free move for the centre) and the
+        # components follow it along their edges
+        _kind, handle = handle_from_gizmo(context, _highlighted(context))
+        handle = handle or {}
         try:
-            res = bpy.ops.allset.component_slide('INVOKE_DEFAULT', mode='EDGE')
+            res = bpy.ops.allset.component_slide(
+                'INVOKE_DEFAULT', mode='EDGE', constraint_axis=handle.get("constraint_axis", (False, False, False)),
+                orient_type=handle.get("orient_type", 'GLOBAL'))
         except RuntimeError:
             return {'PASS_THROUGH'}
         if not res & {'RUNNING_MODAL', 'FINISHED'}:
@@ -1096,7 +1102,7 @@ class ALLSET_OT_manip_mmb_edge(bpy.types.Operator):
 
 
 # the transform modes a Ctrl+Shift+drag on a Move handle runs
-SLIDE_OPS = ("transform.edge_slide", "transform.vert_slide", "transform.transform")
+SLIDE_OPS = ("transform.edge_slide", "transform.vert_slide", "transform.transform", "allset.manip_move")
 
 
 AUTO_PX = 6          # movement that decides the Shift+MMB axis (x UI scale)
@@ -1230,9 +1236,11 @@ class ALLSET_OT_manip_size(bpy.types.Operator):
             new = max(10, min(200, size + (1 if self.factor > 1 else -1)))
         manipulator.SIZE[0] = new / max(base, 1)
         results.result(self, f"Manipulator size {new} px")
-        for area in context.screen.areas if context.screen else ():
-            if area.type == 'VIEW_3D':
-                area.tag_redraw()
+        # the UV Editor's manipulator has the same size (ui/uv_manipulator.length_px), in any window
+        for window in context.window_manager.windows:
+            for area in window.screen.areas:
+                if area.type in {'VIEW_3D', 'IMAGE_EDITOR'}:
+                    area.tag_redraw()
         return {'FINISHED'}
 
 

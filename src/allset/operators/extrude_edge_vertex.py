@@ -251,7 +251,7 @@ EDGE = add_spec(Spec('EDGE', "polyExtrudeEdge", EDGE_ROWS, dict(LABELS, **MANIP_
                      {f: DEFAULTS[f] for f in EDGE_ROWS},
                      dict({f: "NONE" for f in EDGE_ROWS}, divisions="INT", keep_faces_together="BOOL"),
                      "local_translate_z", "extrude_edge_edit", _build_edges, view_fields=EDGE_FIELDS,
-                     with_object=True, start=_edge_pivot))
+                     with_object=True, start=_edge_pivot, world_shape=True))
 VERTEX = add_spec(Spec('VERTEX', "polyExtrudeVertex", ("width", "length", "divisions"),
                        {"width": "Width", "length": "Length", "divisions": "Divisions"},
                        {"width": 0.5, "length": 1.0, "divisions": 1},

@@ -1455,6 +1455,12 @@ def _m59_9_click2():
     ev('LEFTMOUSE', 'RELEASE', x=int(p.x), y=int(p.y))
 
 
+@named("m59_9_enter")
+def _m59_9_enter():
+    check("[M59-9] Snap Together: the two clicks move nothing before Enter", C["a"].matrix_world == C["a_mw0"])
+    tap('RET')
+
+
 @named("m59_9_together_check")
 def _m59_9_together_check():
     a = C["a"]
@@ -4023,8 +4029,9 @@ def _m66_1_open():
 @named("m66_1_open_check")
 def _m66_1_open_check():
     ob = OB()
-    check(f"[M66-1] UV > UV Editor: a UV Editor window, the cube in edit mode with its UVs ({len(uv_windows())} window, "
-          f"{ob.mode}, {len(ob.data.uv_layers)} UV map)", len(uv_windows()) == 1 and ob.mode == 'EDIT' and len(ob.data.uv_layers) >= 1)
+    # Opened from Object Mode the editor shows the cube's UVs and Object Mode stays (the RMB menu picks the component).
+    check(f"[M66-1] UV > UV Editor: a UV Editor window, the cube still in Object Mode with its UVs ({len(uv_windows())} window, "
+          f"{ob.mode}, {len(ob.data.uv_layers)} UV map)", len(uv_windows()) == 1 and ob.mode == 'OBJECT' and len(ob.data.uv_layers) >= 1)
     menu("Windows/Modeling Editors/UV Editor")
     hover()
     tap('F12')
@@ -4474,9 +4481,10 @@ def _m67_4_rendered():
     with bpy.context.temp_override(window=w, area=a, space_data=a.spaces.active):
         rv.draw_header(rec, bpy.context)
     got = [(x[0] if kind == "op" else t) for kind, t, x in rec.out]
-    check(f"[M67-4] its header starts Render · Keep Image · Remove Image · 'Slot N · k kept' ({got})",
-          got[:3] == ["allset.render", "allset.render_keep_image", "allset.render_remove_image"]
-          and got[3].startswith("Slot 1") and got[3].endswith("0 kept"))
+    check(f"[M67-4] its header starts Render · Keep Image · Remove Image · Remove All · 'Slot N · k kept' ({got})",
+          got[:4] == ["allset.render", "allset.render_keep_image", "allset.render_remove_image",
+                      "allset.render_remove_all_images"]
+          and got[4].startswith("Slot 1") and got[4].endswith("0 kept"))
     C["rv"] = (w, a)
     with bpy.context.temp_override(window=w, area=a, space_data=a.spaces.active):
         bpy.ops.allset.render_keep_image()

@@ -88,11 +88,33 @@ def is_shader(idname):
     return CATEGORY_OF.get(idname) == "BL_SHADER"
 
 
+# nodes only one render engine uses (Blender's Add menu leaves them out in the other engine)
+ENGINE_ONLY = {**{_N + n: 'CYCLES' for n in ("BsdfHair", "BsdfHairPrincipled", "BsdfRayPortal", "BsdfSheen",
+                                              "BsdfToon")},
+               **{_N + n: 'BLENDER_EEVEE' for n in ("EeveeSpecular", "ShaderToRGB", "LightEvaluation", "LightInfo",
+                                                     "ShadowRaycast", "LightAccumulation")}}
+
+
+def engine_label(idname, label, engine):
+    """``label``, and whether the item is drawn greyed: a node only another engine uses keeps its place, greyed
+    with that engine's name, and still makes the node."""
+    only = ENGINE_ONLY.get(idname)
+    if only is None or only == engine:
+        return label, False
+    from .. import i18n
+    from .ae_rows import ENGINE_NAMES
+    return f"{i18n.iface(label)} ({ENGINE_NAMES[only]})", True
+
+
 def draw_item(layout, idname, label):
+    label, greyed = engine_label(idname, label, bpy.context.scene.render.engine)
+    if greyed:
+        layout = layout.row()
+        layout.active = False
     if is_shader(idname):
-        layout.operator("allset.hs_shader", text=label).node_type = idname
+        layout.operator("allset.hs_shader", text=label, translate=not greyed).node_type = idname
     else:
-        op = layout.operator("allset.hs_node", text=label)
+        op = layout.operator("allset.hs_node", text=label, translate=not greyed)
         op.node_type = idname
         op.label = ""
 

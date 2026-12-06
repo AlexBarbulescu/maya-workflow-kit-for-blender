@@ -47,6 +47,8 @@ def s_setup():
     area, region = view3d()
     with bpy.context.temp_override(window=win(), area=area, region=region):
         bpy.ops.mesh.primitive_cube_add()
+        import sim
+        sim.uv_edit_mode()
         mod(".marking.modal").run_action(bpy.context, mod(".ui.menu_map").MAP["UV/UV Editor"])
 
 

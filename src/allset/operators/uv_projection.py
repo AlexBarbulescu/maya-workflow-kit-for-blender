@@ -19,11 +19,27 @@ from . import units
 from .uv_islands import _edit_meshes, _with_faces, restore_selection, selection_state
 
 
+_WHOLE_MESH = []      # non-empty while a command runs on whole meshes picked in object mode
+
+
+class whole_mesh:
+    """While on, projections take every face of the meshes (a command run on an object selection): the UV component
+    mode kept for the next edit mode does not narrow it, like Maya, where an object selection is the whole mesh."""
+
+    def __enter__(self):
+        _WHOLE_MESH.append(True)
+        return self
+
+    def __exit__(self, *exc):
+        _WHOLE_MESH.pop()
+        return False
+
+
 class UVPickedFaces:
     """Projections work on faces, like Maya. In the kit's UV component mode (UV Sync Selection off, the UV selection is
     what is picked) the faces are the picked UV faces: with only UVs / UV edges picked no face is projected. Meanwhile
     the mesh selection is those faces; afterwards it is put back. Elsewhere (UV Sync Selection, the 3D View outside UV
-    mode, UV Shell picking) nothing changes."""
+    mode, UV Shell picking, a run on whole meshes from object mode) nothing changes."""
 
     def __init__(self, context):
         self.context = context
@@ -31,7 +47,7 @@ class UVPickedFaces:
 
     def __enter__(self):
         context = self.context
-        if context.mode != 'EDIT_MESH':
+        if context.mode != 'EDIT_MESH' or _WHOLE_MESH:
             return self
         from . import uv_shell_select
         from .uv_components import mesh_selection_wanted

@@ -19,6 +19,8 @@ IS_TARGET = VERSION == TARGET
 IS_STRICT = VERSION in STRICT_VERSIONS
 # A Scene value typed into a button in mesh edit mode gets its own undo step from 5.3 on (5.2 skips that step)
 UI_UNDO_FOR_SCENE_IN_EDIT = VERSION >= (5, 3)
+# render engines that render a panoramic camera (Camera.panorama_type): EEVEE too from 5.3
+PANORAMA_ENGINES = frozenset({'CYCLES', 'BLENDER_EEVEE'} if VERSION >= (5, 3) else {'CYCLES'})
 
 
 # --- Help links ------------------------------------------------------------------------------------------------------

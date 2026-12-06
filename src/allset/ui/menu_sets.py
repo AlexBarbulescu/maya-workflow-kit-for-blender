@@ -17,7 +17,7 @@ add-ons' top-bar menus: ``menu_bar_addons``.
 import bpy
 
 from .. import compat, i18n  # noqa: F401  (compat also read through this module by tests)
-from . import draw_safe, editor_menu_data, menu_data, menu_icons, menu_map, option_click
+from . import draw_safe, editor_menu_data, menu_data, menu_icons, menu_map, menu_tree, option_click
 # the split-out parts, also read through this module by other UI and the tests
 from .menu_bar_addons import (ADDON_MENU_UNITS, ALLSET_MT_addon_menus, addon_menu_funcs,  # noqa: F401
                               addon_menus_width, draw_addon_menus)
@@ -220,7 +220,7 @@ def draw_menu_bar(layout, context, collapsed=False, menu_set=True, units=None):
 
 
 _menu_classes = []
-for _name, (_label, _set, _src, _items) in menu_data.MENUS.items():
+for _name, (_label, _set, _src, _items) in menu_tree.MENUS.items():
     _menu_classes.extend(_make_menu(menu_idname(_name), _label, _label, _items, top_label=_label))
 for _editor, _menus in editor_menu_data.EDITORS.items():
     for _i, (_title, _items) in enumerate(_menus):

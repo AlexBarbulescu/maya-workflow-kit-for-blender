@@ -172,11 +172,14 @@ def manip_frame(ob, rec, world=False):
     centre, nw, kz = frame
     if world:
         return centre, Matrix.Identity(3), (1.0, 1.0, 1.0)
-    mw3 = ob.matrix_world.to_3x3()
+    from ..operators import world_shape
+    shaped = world_shape.frame(ob.matrix_world) if getattr(rec.spec, "world_shape", False) else None
+    matrix = shaped[1] if shaped is not None else ob.matrix_world   # the node's own frame (world shape: no scale)
+    mw3 = matrix.to_3x3()
     inv = mw3.inverted_safe()
     n_obj = (inv @ nw)
     n_obj = n_obj.normalized() if n_obj.length > 1e-12 else Vector((0, 0, 1))
-    axes = extrude.mesh_axes(ob, rec.params)
+    axes = extrude.mesh_axes_of(matrix, rec.params)
     x_obj, y_obj = extrude.face_axes(n_obj, axes["direction"], axes["fallback"])
     xw, yw = mw3 @ x_obj, mw3 @ y_obj
     kx, ky = xw.length or 1.0, yw.length or 1.0

@@ -6,11 +6,12 @@ edges that cross it, so a box across a row of faces can't pick the edges along t
 Maya picks every edge the box touches: one that lies inside it or crosses its border.
 
 ``allset.select_through`` (first in the select tools' drag items) hands the drag to ``allset.edge_box`` when the
-mesh is in edge select mode and the tool is not the Lasso. ``allset.edge_box`` draws the marquee and, on release,
+mesh is in edge select mode and the drag is not a lasso. ``allset.edge_box`` draws the marquee and, on release,
 applies the touched edges with Maya's modifiers (plain replaces, Shift toggles, Ctrl removes, Ctrl+Shift adds): one
 undo step. An edge behind the surface counts only when the marquee selects through (the "Marquee Selects Hidden
 Components" preference, or X-ray): then like Blender's own drag it is tested where it shows; otherwise one of its
-points inside the box must be in front.
+points inside the box must be in front. A lasso on edges takes every edge it touches too (an end inside the outline
+or a crossing), drawn by ``allset.component_lasso`` (operators/face_marquee.py).
 """
 
 import bmesh
@@ -97,9 +98,37 @@ def _through(context):
     return shading.show_xray_wireframe if shading.type == 'WIREFRAME' else shading.show_xray
 
 
+def lasso_takes(context):
+    """The kit takes this lasso on edges itself (every edge it touches, like its marquee): edge select mode."""
+    return _view(context) is not None and tuple(context.tool_settings.mesh_select_mode) == (False, True, False)
+
+
+def lasso_touching(a, b, poly):
+    """Which screen segments a[i]-b[i] touch the closed lasso outline ``poly``: an end inside it or a crossing."""
+    from .face_marquee import in_lasso, sides_cross
+    a, b = np.asarray(a, dtype=np.float64).reshape(-1, 2), np.asarray(b, dtype=np.float64).reshape(-1, 2)
+    ends = in_lasso(a, poly) | in_lasso(b, poly)
+    return ends | sides_cross(a, b, poly, skip=ends)
+
+
+def lasso_params(a, b, poly):
+    """Segment parameters of points of the screen segment a-b inside the lasso ``poly`` (for the visibility test);
+    the whole segment when no sample lands inside (it only grazes the outline)."""
+    from .face_marquee import in_lasso
+    u = np.linspace(0.0, 1.0, 4 * SAMPLES + 1)
+    pts = np.asarray(a, np.float64)[None] + u[:, None] * (np.asarray(b, np.float64) - np.asarray(a, np.float64))[None]
+    inside = u[in_lasso(pts, poly)]
+    if not len(inside):
+        return np.linspace(0.0, 1.0, SAMPLES)
+    if len(inside) > SAMPLES:
+        inside = inside[np.linspace(0, len(inside) - 1, SAMPLES).round().astype(int)]
+    return inside
+
+
 def apply_rect(context, rect, mode):
-    """Apply the marquee ``rect`` (region px x0, y0, x1, y1) to the edges of the meshes in edit mode. Returns True when
-    a selection changed."""
+    """Apply the marquee ``rect`` (region px x0, y0, x1, y1; a lasso: its outline as an array) to the edges of the
+    meshes in edit mode. Returns True when a selection changed."""
+    lasso = isinstance(rect, np.ndarray)
     view = _view(context)
     if view is None:
         return False
@@ -113,11 +142,18 @@ def apply_rect(context, rect, mode):
             continue
         xy, front = project(c.co, persp, region.width, region.height)
         i0, i1 = c.edges[:, 0], c.edges[:, 1]
-        ok, u0, u1 = touching(xy[i0], xy[i1], rect)
+        if lasso:
+            ok = lasso_touching(xy[i0], xy[i1], rect)
+        else:
+            ok, u0, u1 = touching(xy[i0], xy[i1], rect)
         ok &= c.eok & front[i0] & front[i1]
         hits = np.zeros(len(c.edges), dtype=bool)
         for i in np.flatnonzero(ok):
-            hits[i] = through or _seen(region, rv3d, cs, persp, c.co[i0[i]], c.co[i1[i]], u0[i], u1[i])
+            if through:
+                hits[i] = True
+                continue
+            us = lasso_params(xy[i0[i]], xy[i1[i]], rect) if lasso else np.linspace(u0[i], u1[i], SAMPLES)
+            hits[i] = _seen(region, rv3d, cs, persp, c.co[i0[i]], c.co[i1[i]], us)
         if c.bm.is_valid:
             found.append((ob, c.bm, hits))
     # bm.edges runs in the cache's edge order; hidden edges keep their state
@@ -149,12 +185,13 @@ def apply_rect(context, rect, mode):
     return changed
 
 
-def _seen(region, rv3d, cs, persp, a, b, u0, u1):
-    """Some point of the world edge a-b whose screen part inside the box runs from u0 to u1 is in front."""
+def _seen(region, rv3d, cs, persp, a, b, us):
+    """Some point of the world edge a-b at the screen segment parameters ``us`` (its part inside the marquee or
+    lasso) is in front."""
     m = np.asarray(persp, dtype=np.float64)
     wa = float(m[3, :3] @ a + m[3, 3])
     wb = float(m[3, :3] @ b + m[3, 3])
-    for u in np.linspace(u0, u1, SAMPLES):
+    for u in us:
         t = u * wa / ((1.0 - u) * wb + u * wa)       # screen-straight u -> along the edge in 3D (perspective)
         # off the ends: an edge behind the surface often ends at a corner that shows, which proves nothing
         t = min(max(t, END_GAP), 1.0 - END_GAP)

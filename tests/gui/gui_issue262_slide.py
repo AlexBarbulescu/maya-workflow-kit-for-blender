@@ -9,7 +9,7 @@ import bpy
 from mathutils import Quaternion, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from sim import check, ev, run, setup, step, view3d, win, MODULE
+from sim import check, ev, modal_names, run, setup, step, view3d, win, MODULE, SLIDE_OPS
 
 C = {}
 
@@ -37,8 +37,7 @@ def on_an_edge(co):
 
 
 def slide_running():
-    return any(op.bl_idname in ('TRANSFORM_OT_vert_slide', 'TRANSFORM_OT_edge_slide', 'TRANSFORM_OT_shrink_fatten')
-               for op in win().modal_operators)
+    return any(name in SLIDE_OPS + ('TRANSFORM_OT_shrink_fatten',) for name in modal_names())
 
 
 def reset():

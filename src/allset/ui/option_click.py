@@ -82,9 +82,9 @@ def note_draw(context, top_label):
 
 def _items_of(path):
     """(items, prefix, top label) of the Maya menu at ``path`` ("Create" or "Create/Polygon Primitives")."""
-    from . import menu_data, menu_sets
+    from . import menu_sets, menu_tree
     top = path.split("/")[0]
-    entry = next((m for m in menu_data.MENUS.values() if m[0] == top), None)
+    entry = next((m for m in menu_tree.MENUS.values() if m[0] == top), None)
     if entry is None:
         return None
     items = entry[3]

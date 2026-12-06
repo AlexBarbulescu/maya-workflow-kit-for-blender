@@ -37,6 +37,7 @@ class Record:
         self.sel = None             # selection signature the operation left (not FACE)
         self.topology = None        # (divisions, together) of ``moved``
         self.moved = []             # [(vertex index, P0, T, L, O, X, Y, SX, SY, SZ)]
+        self.shape = None           # 3 x 3 into the world shape ``moved`` is in (world_shape.frame), or None
         self.cap_faces = []         # face indices
         self.states = []            # [(params, signature, selection signature, whole-mesh coordinate hash)]
         self.live = False           # a drag is previewing values

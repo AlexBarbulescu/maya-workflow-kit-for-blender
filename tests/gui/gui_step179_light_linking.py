@@ -1,6 +1,6 @@
 """Light linking in a real UI: a point light and two cubes, Lighting/Shading > Break Light Links from the menu map
-(Blender's light linking: the active light, the selected cube excluded), then Light Linking Editor opens a Properties
-window on the Object tab (Blender's Light Linking panel); shot of that window."""
+(Blender's light linking: the active light, the selected cube excluded), then Light Linking Editor > Light-Centric
+opens the Light Linking Editor window (#665); shot of that window."""
 
 import os
 import sys
@@ -59,7 +59,7 @@ def s_scene():
 @step
 def s_editor():
     with override():
-        res = bpy.ops.allset.menu_item(item="Lighting/Shading/Light Linking Editor")
+        res = bpy.ops.allset.menu_item(item="Lighting/Shading/Light Linking Editor/Light-Centric")
     C["res"] = res
 
 
@@ -70,16 +70,13 @@ def s_editor_wait():
 
 @step
 def s_editor_check():
-    wins = bpy.context.window_manager.windows
-    w = wins[-1] if len(wins) > C["windows"] else None
-    a = w.screen.areas[0] if w else None
-    ctx = a.spaces.active.context if a is not None and a.type == 'PROPERTIES' else None
+    mw = import_module(MODULE + ".ui.marked_window")
+    w = mw.find_window(bpy.context, "LIGHT_LINKING")
     C["tries"] = C.get("tries", 0) + 1
-    if ctx != 'OBJECT' and C["tries"] < 15:          # the tab is set from a timer once the window has drawn
+    if w is None and C["tries"] < 15:          # the window can open on a later tick
         sys.modules["sim"]._steps.insert(0, s_editor_check)
         return
-    check(f"Light Linking Editor opens a Properties window on the Object tab ({C['res']}, {a and a.ui_type}, {ctx})",
-          a is not None and a.ui_type == 'PROPERTIES' and ctx == 'OBJECT')
+    check(f"Light Linking Editor > Light-Centric opens the Light Linking Editor window ({C['res']})", w is not None)
     if SHOTS and w is not None:
         screenshot(os.path.join(SHOTS, "gui_step179_light_linking_editor.png"))
 

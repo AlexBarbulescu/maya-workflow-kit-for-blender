@@ -11,10 +11,10 @@ from bpy_extras.view3d_utils import location_3d_to_region_2d
 from mathutils import Quaternion, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from sim import check, ev, run, setup, step, view3d, win, MODULE  # noqa: E402
+from sim import check, ev, modal_names, run, setup, step, view3d, win, MODULE, SLIDE_OPS  # noqa: E402
 
 C = {}
-SLIDES = ('TRANSFORM_OT_vert_slide', 'TRANSFORM_OT_edge_slide')
+SLIDES = SLIDE_OPS
 
 
 def mod(name):
@@ -42,7 +42,7 @@ def on_an_edge(co):
 
 
 def running(names):
-    return any(op.bl_idname in names for op in win().modal_operators)
+    return any(name in names for name in modal_names())
 
 
 def moved_points():

@@ -390,6 +390,9 @@ class ALLSET_OT_manip_move(bpy.types.Operator):
     # the button whose release ends the drag (MIDDLEMOUSE: the middle drag along the active handle)
     button: bpy.props.EnumProperty(items=(('LEFTMOUSE', "Left", ""), ('MIDDLEMOUSE', "Middle", "")),
                                    default='LEFTMOUSE', options={'SKIP_SAVE'})
+    # Ctrl+Shift (Maya's edge transform constraint): the selection moves as in a plain drag, then every vertex is
+    # put on one of its own edges, all by the same fraction of their edges (operators/edge_constraint.py)
+    edge: bpy.props.BoolProperty(default=False, options={'SKIP_SAVE'})
 
     @classmethod
     def poll(cls, context):
@@ -433,11 +436,22 @@ class ALLSET_OT_manip_move(bpy.types.Operator):
         self._ctrl = bool(event.ctrl and not self.ctrl_kept)
         if (region is None or rv3d is None or not manip_scale.supported(context)
                 or snap_kinds(ts, self._ctrl) is None):
-            # a snap kind or option only Blender's move has: Blender's move from the start
+            # a snap kind or option only Blender's move has: Blender's move from the start (the edge slide: the
+            # caller's own slide)
+            if self.edge:
+                return {'CANCELLED'}
             return self._blender(context, ctrl_kept=event.ctrl and self.ctrl_kept)
         center, frame, _otype = manipulator.pivot_frame(context, 'TRANSLATE')
         if center is None:
+            if self.edge:
+                return {'CANCELLED'}
             return self._blender(context, ctrl_kept=event.ctrl and self.ctrl_kept)
+        self._edge = None
+        if self.edge:
+            if context.mode != 'EDIT_MESH':
+                return {'CANCELLED'}
+            from . import edge_constraint
+            self._edge = edge_constraint.prepare(context)    # the mesh as it is before the drag
         self._center = center.copy()
         self._frame = (frame.copy() if self.mode != 'CENTER' else Matrix.Identity(3)).to_3x3()
         # the frame transform.translate reads its value in: GLOBAL = the handle's orient_matrix (identity, or the
@@ -586,6 +600,9 @@ class ALLSET_OT_manip_move(bpy.types.Operator):
         manip_scale.restore(self._state)
         try:
             self._apply(context, delta)
+            if self._edge:
+                from . import edge_constraint
+                edge_constraint.apply(self._edge, shared=True)
         except RuntimeError as ex:
             print("allset: move preview failed", ex)
         if context.area is not None:
@@ -605,8 +622,19 @@ class ALLSET_OT_manip_move(bpy.types.Operator):
     def _hand_over(self, context):
         """Blender's transform carries the drag on from here."""
         self._end(context)
-        self._blender(context)
+        self._carry_on(context)
         return {'FINISHED'}
+
+    def _carry_on(self, context):
+        """Blender's move from the current mouse (the edge constraint: Blender's slide from where the drag began)."""
+        if not self._edge:
+            return self._blender(context)
+        manip_scale.restore(self._state)
+        from . import xform_constraint
+        try:
+            return xform_constraint.slide(context, 'EDGE')
+        except RuntimeError:
+            return {'CANCELLED'}
 
     def _modal(self, context, event):
         if event.type in MOVES or event.type.startswith('TIMER'):
@@ -619,7 +647,14 @@ class ALLSET_OT_manip_move(bpy.types.Operator):
             if self._delta.length < 1e-12:
                 return {'CANCELLED'}
             try:
-                self._apply(context, self._delta, final=True)
+                if self._edge:
+                    # the edge slide changes the points after the move: one undo step for both
+                    from . import edge_constraint
+                    self._apply(context, self._delta)
+                    edge_constraint.apply(self._edge, shared=True)
+                    bpy.ops.ed.undo_push(message="Move")
+                else:
+                    self._apply(context, self._delta, final=True)
             except RuntimeError as ex:
                 print("allset: move failed", ex)
                 return {'CANCELLED'}
@@ -670,7 +705,7 @@ class ALLSET_OT_manip_move(bpy.types.Operator):
             return {'RUNNING_MODAL'}
         # any other key or button: Blender's transform carries the drag on from here
         self._end(context)
-        self._blender(context)
+        self._carry_on(context)
         return {'FINISHED', 'PASS_THROUGH'}
 
 

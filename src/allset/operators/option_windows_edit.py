@@ -295,11 +295,15 @@ def _run_connect_tool(context, v):
     return bpy.ops.allset.connect_tool_enter('EXEC_DEFAULT', segments=v["segments"], slide=v["slide"])
 
 
+CIRC_ALIGNMENTS = ("Automatic", "Surface (per-vertex)", "Surface (average)")
+
+
 def _run_circularize(context, v):
     k = _k(context)
     return _components(context, "allset.circularize", 'VERT', normal_offset=v["normal_offset"] * k,
                        radial_offset=v["radial_offset"] * k, twist=math.radians(v["twist"]),
-                       evenly_distribute=v["evenly"], divisions=v["divisions"])
+                       evenly_distribute=v["evenly"], divisions=v["divisions"],
+                       alignment=str(CIRC_ALIGNMENTS.index(v["alignment"])))
 
 
 def _run_make_hole(context, v):
@@ -367,10 +371,11 @@ MESH_WINDOWS = [
         F("normal_offset", "Normal Offset:", "length", 0.0, lo=-100.0, hi=100.0),
         F("radial_offset", "Radial Offset:", "length", 0.0, lo=-100.0, hi=100.0),
         F("twist", "Twist:", "float", 0.0, lo=-360.0, hi=360.0),
+        F("alignment", "Alignment:", "enum", "Automatic", items=CIRC_ALIGNMENTS),
         F("evenly", "Evenly Distribute:", "bool", True),
         F("divisions", "Add Divisions:", "int", 0, lo=0, hi=50)], _run_circularize,
         paths=("Edit Mesh/Circularize",),
-        missing=("Relax Interior", "Alignment: Automatic / Surface", "Smoothing Angle", "Supporting Edges")),
+        missing=("Relax Interior", "Smoothing Angle", "Supporting Edges")),
     Window("make_hole", "Make Hole Tool", "Make Hole", None, [
         F("merge_mode", "Merge mode:", "enum", "None",
           items=("First", "Middle", "Second", "Project First", "Project Middle", "Project Second", "None"))],

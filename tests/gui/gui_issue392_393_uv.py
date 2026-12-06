@@ -115,6 +115,8 @@ def s_ribbon():
     ob.select_set(True)
     C["rib"] = ob.name
     with bpy.context.temp_override(window=win(), area=area, region=region):
+        import sim
+        sim.uv_edit_mode()
         C["open"] = mod(".marking.modal").run_action(bpy.context, mod(".ui.menu_map").MAP["UV/UV Editor"])
 
 

@@ -288,7 +288,8 @@ def patch_key_batch_3(kd):
         _add(kd, "Screen", op, make_event(key, **mods), props, shadows=("Clip Editor", "Clip Graph Editor", "Curve"))
 
     # UV Editor display toggles
-    _add(kd, "UV Editor", "wm.context_toggle", make_event("SEVEN"), {"data_path": "space_data.uv_editor.show_stretch"})
+    # 7 UV Distortion: in the Image keymap, so it works in Object Mode too (the colours are drawn there, like Maya)
+    _add(kd, "Image", "allset.uv_display", make_event("SEVEN"), {"mode": 'DISTORTION'})
     # Maya UV Editor keys (ui/uv_display.py, operators/uv_shells.py). IC's UV Editor 4 (island select
     # mode) and Ctrl+1 (vertex select mode) go: Maya's UV component keys are F9-F12 (Maya hotkeys).
     if kd.find("UV Editor", "uv.select_mode", type="FOUR"):

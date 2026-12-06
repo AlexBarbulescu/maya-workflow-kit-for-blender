@@ -218,11 +218,34 @@ def draw_image_sequence(layout, context, ob):
         row.prop(ob, prop, text=attr_label(context, label, prop))
 
 
+def draw_light_color(layout, context, ob):
+    """Maya's Color row, labelled Color like Maya's; with Use Temperature on, Blender multiplies this colour by the
+    temperature's colour."""
+    layout.prop(ob.data, "color", text=attr_label(context, "Color", "color"))
+
+
+def draw_light_group(layout, context, ob):
+    """The light object's Light Group (a Cycles render pass per group) with the button that adds the group to the
+    view layer, like Blender's Light Group panel; greyed with "(Cycles)" in other engines."""
+    view_layer = context.view_layer
+    row = layout.row(align=True)
+    cycles = context.scene.render.engine == 'CYCLES'
+    row.active = cycles
+    from .. import i18n
+    text = i18n.iface("Light Group") + ("" if cycles else " (Cycles)")
+    row.prop_search(ob, "lightgroup", view_layer, "lightgroups", text=text, translate=False,
+                    results_are_suggestions=True)
+    sub = row.row(align=True)
+    sub.enabled = bool(ob.lightgroup) and not any(lg.name == ob.lightgroup for lg in view_layer.lightgroups)
+    sub.operator("scene.view_layer_add_lightgroup", icon='ADD', text="").name = ob.lightgroup
+
+
 DRAWERS = {"transform_channels": draw_transform_channels, "world_pivot": draw_world_pivot,
            "visibility": draw_visibility, "shading": draw_shading, "smooth_mesh": draw_smooth_mesh,
            "joint_orient": draw_joint_orient, "joint_stiffness": draw_joint_stiffness,
            "type_manipulator": draw_type_manipulator, "image_name": draw_image_name,
-           "image_sequence": draw_image_sequence}
+           "image_sequence": draw_image_sequence, "light_color": draw_light_color,
+           "light_group": draw_light_group}
 
 
 def attr_label(context, label, ident):
@@ -236,9 +259,40 @@ def attr_label(context, label, ident):
     return "".join(p[0] for p in parts) if len(parts) > 1 else ident[:3]
 
 
+ENGINE_NAMES = {'CYCLES': "Cycles", 'BLENDER_EEVEE': "EEVEE", 'BLENDER_WORKBENCH': "Workbench"}
+
+
+def row_engines(engines):
+    """The engine ids of an ("engine", ...) row: a set, or the name of a ``compat`` set."""
+    if isinstance(engines, str):
+        from .. import compat
+        return getattr(compat, engines)
+    return engines
+
+
+def _draw_engine_row(layout, context, ob, target, row):
+    """A row only some render engines use: as it is in those, greyed (still editable) with their names in others."""
+    _k, engines, inner = row
+    engines = row_engines(engines)
+    if context.scene.render.engine in engines:
+        draw_row(layout, context, ob, target, inner)
+        return
+    from .. import i18n
+    _p, owner_name, path, label = inner
+    owner, attr = resolve(_owner(context, ob, target, owner_name), path)
+    if owner is None or not hasattr(owner, attr):
+        return
+    names = " / ".join(ENGINE_NAMES.get(e, e) for e in sorted(engines))
+    sub = layout.row()
+    sub.active = False
+    sub.prop(owner, attr, text=f"{i18n.iface(attr_label(context, label, attr))} ({names})", translate=False)
+
+
 def draw_row(layout, context, ob, target, row):
     kind = row[0]
-    if kind == "prop":
+    if kind == "engine":
+        _draw_engine_row(layout, context, ob, target, row)
+    elif kind == "prop":
         _k, owner_name, path, label = row
         owner, attr = resolve(_owner(context, ob, target, owner_name), path)
         if owner is not None and hasattr(owner, attr):

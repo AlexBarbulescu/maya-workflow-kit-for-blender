@@ -137,3 +137,17 @@ def test_other_node_click_adds_it_to_the_current_material():
     assert bpy.ops.allset.hs_node(node_type=N + "TexVoronoi") == {'FINISHED'}
     assert len(mat.node_tree.nodes) == count + 1
     assert mat.node_tree.nodes.active.bl_idname == N + "TexVoronoi"
+
+
+def test_nodes_of_one_engine_are_greyed_with_its_name():
+    """A node only one render engine uses keeps its place in the Blender section, greyed with that engine's name in
+    the other engine; a node both engines use is never greyed."""
+    bl = _bl()
+    listed = set(bl.CATEGORY_OF)
+    assert set(bl.ENGINE_ONLY) <= listed, sorted(set(bl.ENGINE_ONLY) - listed)
+    assert bl.engine_label(N + "BsdfToon", "Toon BSDF", 'CYCLES') == ("Toon BSDF", False)
+    assert bl.engine_label(N + "BsdfToon", "Toon BSDF", 'BLENDER_EEVEE') == ("Toon BSDF (Cycles)", True)
+    assert bl.engine_label(N + "ShaderToRGB", "Shader to RGB", 'CYCLES') == ("Shader to RGB (EEVEE)", True)
+    assert bl.engine_label(N + "ShaderToRGB", "Shader to RGB", 'BLENDER_EEVEE') == ("Shader to RGB", False)
+    for engine in ('CYCLES', 'BLENDER_EEVEE'):
+        assert bl.engine_label(N + "BsdfPrincipled", "Principled BSDF", engine) == ("Principled BSDF", False)

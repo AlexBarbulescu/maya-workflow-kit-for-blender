@@ -22,7 +22,7 @@ from bpy.props import EnumProperty, StringProperty
 from . import draw_safe, input_line, menu_sets, own_draw, status_icons
 from .. import i18n, safe_reg
 # the split-out parts, also read through this module by other UI and the tests
-from .status_line_buttons import (ALLSET_MT_symmetry, ALLSET_OT_ipr_toggle, ALLSET_OT_light_editor,  # noqa: F401
+from .status_line_buttons import (ALLSET_MT_symmetry, ALLSET_OT_ipr_toggle,  # noqa: F401
                                   ALLSET_OT_render_settings, ALLSET_OT_select_mask, ALLSET_OT_select_mode,
                                   ALLSET_OT_snap_toggle, OBJECT_MASKS, SNAPS, _KEEP_SNAP, _SNAP_ELEMENTS,
                                   _SNAP_UNDO_HANDLERS, _carried, _ipr_on, _masks_after_load, _masks_before_load,
@@ -271,7 +271,7 @@ def draw_status_line(layout, context, compact=False):
         _flat(row, ALLSET_OT_render_settings.bl_idname, "render_settings")
         _flat(row, "allset.hypershade", "hypershade")       # ui/hypershade_ops.py
         _grey(row, "render_setup", "Status Line/Render Setup")
-        _flat(row, ALLSET_OT_light_editor.bl_idname, "light_editor")
+        _flat(row, "allset.light_editor", "light_editor")       # ui/light_editor.py
         _grey(row, "pause", "Status Line/Pause Viewport 2.0")
         _group_end(layout, "RENDER")
 
@@ -465,7 +465,7 @@ def unpatch_topbar():
 
 
 classes = (ALLSET_OT_select_mask, ALLSET_OT_select_mode, ALLSET_OT_snap_toggle, ALLSET_MT_symmetry, ALLSET_MT_menu_more,
-           ALLSET_OT_render_settings, ALLSET_OT_light_editor, ALLSET_OT_ipr_toggle,
+           ALLSET_OT_render_settings, ALLSET_OT_ipr_toggle,
            ALLSET_OT_editor_toggle, ALLSET_OT_status_group)
 
 

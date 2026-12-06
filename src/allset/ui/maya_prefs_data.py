@@ -200,6 +200,10 @@ PAGES = (
             ("pref", "select_through", "Marquee selects hidden components"),
             ("missing", "Track selection order", "Blender keeps the active element only"),
         ]),
+        ("Polygon Selection", [
+            ("pref", "select_faces_with", "Select faces with"),
+            ("pref", "uv_select_faces_with", "UV Editor: select faces with"),
+        ]),
         ("Priority", [
             ("pref", "select_priority", "Selection priority"),
         ]),

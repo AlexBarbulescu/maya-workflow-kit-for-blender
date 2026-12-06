@@ -221,6 +221,7 @@ def run_whole_mesh(op_self, context, item, settings=None):
     """Run the component command of ``item`` on every component of the selected meshes and come back to object
     mode; ``settings`` = the command's own values (its option box's Adjust Last Operation)."""
     from ..operators import option_windows
+    from ..operators.uv_projection import whole_mesh
 
     rule = menu_map.OBJECT_MODE.get(item)
     s = menu_map.spec(item)
@@ -239,25 +240,26 @@ def run_whole_mesh(op_self, context, item, settings=None):
     saved = option_windows.saved(option_window.key) if option_window is not None and option_window.click_saved else None
     bpy.ops.object.mode_set(mode='EDIT')
     try:
-        bpy.ops.mesh.select_mode(type=rule[1])
-        bpy.ops.mesh.select_all(action='SELECT')
-        op = getattr(getattr(bpy.ops, mod), name)
-        if saved is not None:  # tnt: plain clicks use the saved window values, while redo uses its own settings
-            result = option_windows.run(option_window, context, saved)
-            if isinstance(result, str):
-                op_self.report({'WARNING'}, result)
-            elif result == {'CANCELLED'}:
-                return result
-        elif s[0] == "v3d" and not op.poll():
-            # Blender runs it only in a 3D View (Camera-based maps from the view): the largest one, as the
-            # menu item does in component mode (allset.menu_run)
-            window, area, region = _view3d(context)
-            if area is None:
-                raise RuntimeError(i18n.tip(NO_3D_VIEW))
-            with context.temp_override(window=window, screen=window.screen, area=area, region=region):
+        with whole_mesh():          # the kit's UV component mode does not narrow an object selection
+            bpy.ops.mesh.select_mode(type=rule[1])
+            bpy.ops.mesh.select_all(action='SELECT')
+            op = getattr(getattr(bpy.ops, mod), name)
+            if saved is not None:  # tnt: plain clicks use the saved window values, while redo uses its own settings
+                result = option_windows.run(option_window, context, saved)
+                if isinstance(result, str):
+                    op_self.report({'WARNING'}, result)
+                elif result == {'CANCELLED'}:
+                    return result
+            elif s[0] == "v3d" and not op.poll():
+                # Blender runs it only in a 3D View (Camera-based maps from the view): the largest one, as the
+                # menu item does in component mode (allset.menu_run)
+                window, area, region = _view3d(context)
+                if area is None:
+                    raise RuntimeError(i18n.tip(NO_3D_VIEW))
+                with context.temp_override(window=window, screen=window.screen, area=area, region=region):
+                    op('EXEC_DEFAULT', **props)
+            else:
                 op('EXEC_DEFAULT', **props)
-        else:
-            op('EXEC_DEFAULT', **props)
     except (RuntimeError, TypeError) as ex:
         op_self.report({'WARNING'}, str(ex).strip().splitlines()[-1])
         return {'CANCELLED'}

@@ -5,6 +5,91 @@ All notable changes to Maya Workflow Kit (earlier versions were called Allset fo
 
 ## [Unreleased]
 
+## [0.28.0] — 2026-12-05
+
+**UV Editor, lights and references, from your reports:** UV Distortion and a UV grid with axes and values, = / - for
+the UV manipulator, one-click Planar Mapping and projections from Object Mode; a Light Editor, a Light Linking
+Editor and light Attribute Editor tabs laid out like Maya's; Create Reference brings a rig in once and keeps it
+working; the Move tool slide, Alt+RMB dolly, the Snap Together Tool, the marquee and Lasso face rules, and a crash
+when Space went back from a maximized pane.
+
+### Fixed
+- **Space over the Time Slider; crash going back from a maximized pane** (#671): a Space tap over the Time Slider,
+  the Shelf, the Status Line, the Tool Box or the right dock changes no layout, like Maya, where they are not panels;
+  holding Space there still opens the hotbox. A Space tap that brought a maximized pane back switched the layout
+  while Blender was still handing the same event to the layout it had just freed, so Blender crashed now and then;
+  the tap now switches the layout right after that event.
+- **Alt+RMB dolly direction** (#672): a drag right or down zooms in, left or up zooms out, like Maya; before, a
+  vertical drag zoomed the other way, so a down-right diagonal cancelled itself out. The same holds for the
+  Alt+LMB+MMB chord, the Dolly tool, camera and orthographic views and the UV / Image Editor; Invert Zoom Direction
+  (Mouse) still reverses both.
+- **Move tool slide** (#670): Ctrl+Shift+drag on a Move handle, Ctrl+Shift+middle-drag and the Edge transform
+  constraint move the selection the way the handle would (its axis, its plane, the free move for the centre) and put
+  every vertex on one of its own edges by the same fraction. A loop dragged across its edges stays put; a drag along
+  an edge slides only its leading end. Esc puts it back, one undo step takes it back. The Keyboard = Blender
+  preference says that these Maya manipulator keys are off there.
+- **Switch with a startup file saved in the Maya layout** (#669): the Blender side shows Blender's workspaces and
+  Maya mode comes back with its Shelf and Status Line every time; before, the Shelf and Status Line rows became
+  empty Image Editors.
+- **Create Reference of a rig** (#667): a rig comes in once (before, 9 or 10 stacked copies), each collection and
+  object is overridden on its own so skins, parents, constraints and drivers point at the referenced copies, the
+  controls (IK handles, pole targets, locators) stay in the reference's group and drive the skeleton, joints keep
+  their size next to meshes from a file with other units, and it all stays after saving and reopening. A second
+  reference of the same file gets its own overrides.
+- **Graph Editor driven keys on Vulkan** (#668): driven-key curves, their keys and the selected keys' tangents are
+  drawn on every GPU backend, with handle points at the tangents' ends; before, the keys were missing on Vulkan.
+- **Motion path on a scaled or turned path** (#666): an object on a path scaled differently per axis keeps square
+  axes and its own scale; with Follow off it keeps its own rotation and only its position follows the path.
+- **Bevel World Space on mirrored objects** (#663): a mesh mirrored by negative scale and scaled per axis gets the
+  right bevel at once (before, the first bevel came out wrong or made nothing).
+- **UV projections from Object Mode** (#677): Cylindrical / Spherical run on an object selection project every face
+  of the selected meshes while the UV Editor is in a UV component mode; before, they projected nothing.
+- **UV Editing shelf Planar Mapping** (#676) runs UV > Planar, so one click projects.
+- **UV Editor Wireframe / Shaded icons** (#673) switch the shaded UV display like View > Wireframe / Shaded.
+- **UV Editor = / -** (#675): = / Shift+= / - over the UV Editor size the manipulator like in the viewport (the
+  numpad keys still zoom). UV > UV Editor from Object Mode stays in Object Mode and shows the selected meshes' UVs;
+  its RMB menu picks the component, like Maya.
+- **Light Radius in the Channel Box** (#664): point and spot lights show Light Radius after Shad Color, and Radius in
+  the Attribute Editor's renderer section; both are the light's Radius.
+- **Lengths on scaled objects:** Extrude, Duplicate Face, Extract, Circularize, Transform Component, Extrude along a
+  curve and Insert Edge Loop's Equal distance work in world lengths on an object scaled per axis, so the result is
+  the same as on the object with its scale applied (#678).
+- **Booleans with a mirrored object** (#679): Slice, Hole Punch and Cut Out with a negative-scale object cut the
+  right side.
+- **Lasso on dense meshes** (#680): a Whole face lasso over 90,000 faces takes about 0.16 s instead of 4.8 s.
+- **Primitives and Create UVs** (#658): capped Cone / Pyramid / Prism number their rings like the Cylinder, from the
+  bottom cap's innermost ring outwards; round cap rings are evenly spaced in UV; Round Cap Height Compensation keeps
+  the caps inside a low cylinder or pipe; every Create UVs choice of Cylinder, Prism, Helix, Pyramid, Cube, Cone,
+  Sphere and Plane gives its own layout.
+
+### Added
+- **UV Distortion and the UV grid** (#674): View > UV Distortion, its icon and 7 colour each face white, red or blue
+  by how much its UVs stretch it compared with the other faces of its shell, in Edit Mode and Object Mode. The UV
+  Editor grid runs from -10 to 10 with 0.1 lines, whole-tile lines, blue axes with red U and green V for the first
+  half unit, and values along the axes that thin out with the zoom.
+- **Light Editor:** Windows > Rendering Editors > Light Editor and the Status Line button open a table of the
+  scene's lights with Enable, Isolate, Color, Intensity and Exposure; Isolate turns the other lights off, every click
+  is one undo step.
+- **Light Linking Editor window** (#665): Light-Centric / Object-Centric open two lists side by side, Light Sources
+  and Illuminated Objects, each with an Edit menu and a search field; a click on a right row links or unlinks it.
+  The links are Blender's light linking, so EEVEE and Cycles render them. Select Lights Illuminating / Shadowing
+  Object select the lights whose linking reaches the selection.
+- **Light Attribute Editor** (#638): a Renderer section for both engines (temperature, exposure, normalize, radius,
+  ray visibility, EEVEE influence, Cycles bounces, light group), rows the current engine doesn't use greyed with its
+  name; Emit Diffuse / Emit Specular switch the light's diffuse / glossy rays; area Normalize after Decay; spot
+  Decay Rate, Cone Angle, Penumbra Angle and Dropoff in degrees like the Channel Box, spot Light Radius under
+  Raytrace Shadow Attributes.
+- **Rendering:** a Renderer menu in the Rendering menu set (Render View, Area Light, Skydome Light, Physical Sky,
+  Light Portal); a Common / renderer / AOVs tab row in Render Settings; Render View with the pass and channel choice
+  in its header and Remove All; Attribute Editor render rows that follow the render engine; Hypershade's Blender
+  nodes of one engine greyed with its name in the other.
+- **Snap Together Tool** (#659): the first click marks the point on the object to move, the second the target point
+  with a dashed guide; Enter snaps (one undo step). The option box holds Move and rotate / Move only and Snap to
+  polygon face.
+- **Select faces with Whole face / Center** (#661): a preference for the marquee and the Lasso in the 3D View and
+  the UV Editor; Center shows the face centres as dots. The Lasso takes every edge it touches, like the marquee.
+- **Circularize: Normal Orientation and Alignment** (#658).
+
 ## [0.27.2] — 2026-12-03
 
 **Pivots, snap keys, edge selection and the In-View Editor, from your reports:** D / Insert pivot editing snaps to

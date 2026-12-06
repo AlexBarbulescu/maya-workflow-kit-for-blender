@@ -38,6 +38,11 @@ class FakeLayout:
             assert attr in owner.bl_rna.properties, f"{owner!r} has no {attr}"
         self.log.append(("prop", owner, attr, text))
 
+    def prop_search(self, owner, attr, search_owner, search_attr, text=None, **kw):
+        assert attr in owner.bl_rna.properties, f"{owner!r} has no {attr}"
+        assert search_attr in search_owner.bl_rna.properties, f"{search_owner!r} has no {search_attr}"
+        self.log.append(("prop", owner, attr, text))
+
     def operator(self, idname, text=None, **kw):
         mod, name = idname.split(".")
         getattr(getattr(bpy.ops, mod), name).get_rna_type()  # raises if missing
@@ -265,6 +270,8 @@ def test_ae_rows_exist_in_blender():
     for kind, (sections, _t) in ae_layout.BY_KIND.items():
         for _d, sec in ae_layout.walk(sections):
             for row in sec.rows:
+                if row[0] == "engine":      # a row some render engines use: its own row inside
+                    row = row[2]
                 if row[0] == "prop":
                     rna = _rna_owner(row[1], kind).bl_rna
                     *head, attr = row[2].split(".")

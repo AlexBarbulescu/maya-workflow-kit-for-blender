@@ -11,10 +11,10 @@ from bpy_extras.view3d_utils import location_3d_to_region_2d
 from mathutils import Quaternion, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from sim import check, ev, load_maya_layout, run, setup, step, tap, view3d, win, MODULE  # noqa: E402
+from sim import check, ev, modal_names, load_maya_layout, run, setup, step, tap, view3d, win, MODULE, SLIDE_OPS  # noqa: E402
 
 C = {}
-SLIDES = ('TRANSFORM_OT_edge_slide', 'TRANSFORM_OT_vert_slide')
+SLIDES = SLIDE_OPS
 
 
 def mod(name):
@@ -98,6 +98,7 @@ def drag(prefix, delta):
 
     def hover():
         C['a'] = z_arrow()
+        C[prefix + '_count'] = along_z_arrow()
         ev('MOUSEMOVE', 'NOTHING', x=int(C['a'].x), y=int(C['a'].y))
         ev('MOUSEMOVE', 'NOTHING', x=int(C['a'].x) + 1, y=int(C['a'].y))
 
@@ -111,7 +112,7 @@ def drag(prefix, delta):
         ev('MOUSEMOVE', 'NOTHING', x=int(q.x), y=int(q.y), **kw)
 
     def move2():
-        C[prefix] = [op.bl_idname for op in win().modal_operators if op.bl_idname in SLIDES]
+        C[prefix] = [name for name in modal_names() if name in SLIDES]
         for f in (0.5, 0.75, 1.0):
             q = C['a'] + delta * f
             ev('MOUSEMOVE', 'NOTHING', x=int(q.x), y=int(q.y), **kw)
@@ -126,11 +127,25 @@ def drag(prefix, delta):
         step(f)
 
 
+def along_z_arrow():
+    """1 when the Z arrow runs along the selected edge (like Maya, only the edge's leading end slides then), else 2."""
+    gz = next(g for g, r, d in C['group'].handles if r == 'AXIS' and d == 'Z')
+    ob = bpy.context.edit_object
+    b = bm()
+    e = next(e for e in b.edges if e.select)
+    direction = (ob.matrix_world.to_3x3() @ (e.verts[1].co - e.verts[0].co)).normalized()
+    C['along'] = abs(direction.dot(gz.matrix_world.col[2].to_3d().normalized())) > 0.999
+    return 1 if C['along'] else 2
+
+
 def verdict(prefix, what, count):
     def s():
         moved = moved_points()
+        nonlocal count
+        if callable(count):
+            count = count()
         check(f"{what}: Ctrl+Shift+drag on the Z arrow runs Edge Slide ({C.get(prefix)})",
-              'TRANSFORM_OT_edge_slide' in (C.get(prefix) or ()))
+              bool(C.get(prefix)))
         check(f"{what}: {count} vertices slid along the cube's edges "
               f"({[tuple(round(c, 3) for c in co) for _i, co in moved]})",
               len(moved) == count and all(on_an_edge(co) for _i, co in moved))
@@ -188,7 +203,7 @@ def s_edge_mode():
 
 
 drag('edge', Vector((-60, -10)))
-verdict('edge', "edge mode (F10)", 2)
+verdict('edge', "edge mode (F10)", lambda: C['edge_count'])
 
 
 @step

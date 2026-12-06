@@ -129,7 +129,7 @@ _WINDOW_EDITORS = {
     # Maya 2026 Windows menu: Blender engines in Maya's places
     "LookdevX Graph Editor": "allset.hypershade",                        # Maya shading graph -> Shader Editor
     "Bifrost Graph Editor": _editor('GeometryNodeTree'),                   # Bifrost graph -> Geometry Nodes
-    "Rendering Editors/Light Editor": "allset.light_editor",             # an Outliner window of the lights
+    "Rendering Editors/Light Editor": "allset.light_editor",             # the kit Light Editor window
     "Rendering Editors/Render View": "render.view_show",
     "Rendering Editors/Render Settings": "allset.render_settings",
     "Rendering Editors/Shading Group Attributes": ("v3d", "allset.material_attributes", {}),
@@ -206,6 +206,12 @@ MAP = {
     "Create/Lights/Spot Light": _create('SPOT_LIGHT'),
     "Create/Lights/Area Light": _create('AREA_LIGHT'),
     "Create/Lights/Dome Light": "allset.dome_light",                # #201: the World environment
+    # The Renderer menu (ui/menu_tree.KIT_MENUS): the renderer's lights and view as Blender has them
+    "Renderer/Render View": "render.view_show",
+    "Renderer/Area Light": _create('AREA_LIGHT'),
+    "Renderer/Skydome Light": "allset.dome_light",
+    "Renderer/Physical Sky": "allset.physical_sky",                   # Sky Texture on the dome's World
+    "Renderer/Light Portal": "allset.light_portal",                   # area light marked as a Cycles portal
     "Create/Cameras/Camera": _create('CAMERA'),
     "Create/Cameras/Camera and Aim": _create('CAMERA_AIM'),
     "Create/Cameras/Camera, Aim and Up": _create('CAMERA_AIM_UP'),
@@ -680,10 +686,9 @@ def _props(tab):
     return ("allset.open_editor", {"ui_type": 'PROPERTIES', "tab": tab})
 
 
-# Maya's Light Linking editors: a Properties window showing only the light's Light Linking / Shadow Linking panels
-# (Object > Shading, opened by the property search), on the active light or else the first selected light
-_LIGHT_LINKS = ("allset.open_editor", {"ui_type": 'PROPERTIES', "tab": 'OBJECT', "search": "Light Linking",
-                                       "light": True})
+# Maya's Light Linking Editor: the kit window (ui/light_linking_editor.py) in Light / Object centric mode
+def _light_links(mode):
+    return ("allset.light_linking_window", {"mode": mode})
 
 
 def _url(url):
@@ -818,9 +823,13 @@ MAP.update({
     "Deform/Pose Space Deformation/Pose Editor": ("allset.pose_editor", {}),
     "Deform/Pose Space Deformation/Create Pose Interpolator": ("allset.pose_interpolator_create", {}),
     "Windows/Rendering Editors/Render Setup": _props('VIEW_LAYER'),   # Maya 2026
-    # Maya's Light Linking editors: Blender's Light Linking panel (Object Properties > Shading, active light)
-    "Windows/Relationship Editors/Light Linking/Light-Centric": _LIGHT_LINKS,
-    "Windows/Relationship Editors/Light Linking/Object-Centric": _LIGHT_LINKS,
+    # Rendering Flags = each object's render visibility: Object Properties > Visibility
+    "Windows/Rendering Editors/Rendering Flags": ("allset.open_editor", {"ui_type": 'PROPERTIES', "tab": 'OBJECT',
+                                                                        "search": "Visibility"}),
+    # Render Pass Sets = the view layer's passes: View Layer Properties > Passes
+    "Windows/Relationship Editors/Render Pass Sets": _props('VIEW_LAYER'),
+    "Windows/Relationship Editors/Light Linking/Light-Centric": _light_links('LIGHT'),
+    "Windows/Relationship Editors/Light Linking/Object-Centric": _light_links('OBJECT'),
     "Windows/Relationship Editors/Sets": _editor('OUTLINER'),
     "Windows/Content Browser": _editor('ASSETS'),
     # Mesh
@@ -1010,13 +1019,14 @@ MAP.update({
     # Rendering
     # Light / shadow linking = Blender's light linking operators: the active object is the light, the other
     # selected objects are linked (Include) or unlinked (Exclude)
-    "Lighting/Shading/Light Linking Editor": _LIGHT_LINKS,
     "Lighting/Shading/Make Light Links": ("object.light_linking_receivers_link", {"link_state": 'INCLUDE'}),
     "Lighting/Shading/Break Light Links": ("object.light_linking_receivers_link", {"link_state": 'EXCLUDE'}),
     "Lighting/Shading/Select Objects Illuminated by Light": "object.light_linking_receivers_select",
     "Lighting/Shading/Make Shadow Links": ("object.light_linking_blockers_link", {"link_state": 'INCLUDE'}),
     "Lighting/Shading/Break Shadow Links": ("object.light_linking_blockers_link", {"link_state": 'EXCLUDE'}),
     "Lighting/Shading/Select Objects Shadowed by Light": "object.light_linking_blockers_select",
+    "Lighting/Shading/Select Lights Illuminating Object": ("allset.select_linking_lights", {"kind": 'RECEIVER'}),
+    "Lighting/Shading/Select Lights Shadowing Object": ("allset.select_linking_lights", {"kind": 'BLOCKER'}),
     "Toon/Assign Outline": ("v3d", "object.grease_pencil_add", {"type": 'LINEART_OBJECT'}),
     "Create/Cameras/Stereo Camera": "allset.stereo_camera",
     # Cache (Alembic / GPU cache = Alembic files; Geometry Cache = Alembic too, with a notice)

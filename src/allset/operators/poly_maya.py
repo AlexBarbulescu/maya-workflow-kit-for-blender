@@ -125,6 +125,66 @@ def _index_order_normal(verts):
     return n
 
 
+def _faces_normal(verts):
+    """The summed area normal of every face touching ``verts`` (Normal Orientation Face Average)."""
+    from mathutils import Vector
+    return sum((_newell([v.co for v in g.verts]) for g in {g for v in verts for g in v.link_faces}), Vector())
+
+
+class _Surface:
+    """The mesh as it was before Circularize moved anything, for Alignment Surface: quads split on their shorter
+    diagonal, other faces fanned from their first corner."""
+
+    def __init__(self, bm):
+        from mathutils.bvhtree import BVHTree
+        self.co = {v: v.co.copy() for v in bm.verts}
+        bm.verts.index_update()
+        tris = []
+        for f in bm.faces:
+            vs = [v.index for v in f.verts]
+            if len(vs) == 4:
+                p = [self.co[v] for v in f.verts]
+                if (p[0] - p[2]).length <= (p[1] - p[3]).length:
+                    tris += [(vs[0], vs[1], vs[2]), (vs[0], vs[2], vs[3])]
+                else:
+                    tris += [(vs[1], vs[2], vs[3]), (vs[1], vs[3], vs[0])]
+            else:
+                tris += [(vs[0], vs[i], vs[i + 1]) for i in range(1, len(vs) - 1)]
+        self.tree = BVHTree.FromPolygons([v.co.copy() for v in bm.verts], tris, all_triangles=True)
+
+    def vertex_normal(self, v):
+        """The vertex's normal on the unmoved mesh: each face's unit normal weighted by the corner angle."""
+        from mathutils import Vector
+        n = Vector()
+        for f in v.link_faces:
+            fn = _newell([self.co[x] for x in f.verts])
+            if fn.length < 1e-12:
+                continue
+            k = list(f.verts).index(v)
+            a = self.co[f.verts[k - 1]] - self.co[v]
+            b = self.co[f.verts[(k + 1) % len(f.verts)]] - self.co[v]
+            if a.length > 1e-12 and b.length > 1e-12:
+                n += fn.normalized() * a.angle(b)
+        return n
+
+    def project(self, v, d):
+        """Move ``v`` along ``d`` (either way, the nearer hit) onto the unmoved mesh; with no hit onto its nearest
+        point."""
+        if d.length < 1e-12:
+            return
+        d = d.normalized()
+        best = None
+        for s in (d, -d):
+            loc, _n, _i, dist = self.tree.ray_cast(v.co, s)
+            if loc is not None and (best is None or dist < best[1]):
+                best = (loc, dist)
+        if best is None:
+            loc = self.tree.find_nearest(v.co)[0]
+            best = (loc, 0.0) if loc is not None else None
+        if best is not None:
+            v.co = best[0]
+
+
 def _face_regions(faces):
     """The selected faces in groups joined by edges."""
     left, out = set(faces), []
@@ -143,18 +203,18 @@ def _face_regions(faces):
     return out
 
 
-def circularize_region(faces, loop, radial_offset=0.0, twist=0.0, even=True, ref=None, relax=1.0):
+def circularize_region(faces, loop, radial_offset=0.0, twist=0.0, even=True, ref=None, relax=1.0, plane=None):
     """Maya Circularize of a block of faces with one border loop (ordered vertices): the circle's centre is the mean
     of all the faces' vertices, its plane's normal the summed area normal of every face touching them (oriented like
     ``ref``), its radius the mean distance of the border vertices in that plane (+ ``radial_offset``). Spread evenly,
     the loop's lowest-index vertex keeps its angle; ``twist`` (radians) turns the loop right-handed about the normal.
     The inner vertices go onto the plane, scale about the centre with the radius and relax twice against the border
-    before its even spacing (``_relax_inner``). Returns the normal or None."""
+    before its even spacing (``_relax_inner``). ``plane`` replaces the normal (Normal Orientation Edge Loop).
+    Returns the normal or None."""
     from mathutils import Vector
     verts = {v for f in faces for v in f.verts}
     c = sum((v.co for v in verts), Vector()) / len(verts)
-    around = {g for v in verts for g in v.link_faces}
-    normal = sum((_newell([v.co for v in g.verts]) for g in around), Vector())
+    normal = _faces_normal(verts) if plane is None else plane.copy()
     if normal.length < 1e-12:
         return None
     normal.normalize()
@@ -211,15 +271,20 @@ def _relax_inner(inner, passes=2, relax=1.0):
             v.co = mean[v] - pull[v] * keep + sum(near, Vector()) * (relax / len(v.link_edges))
 
 
-def circularize_loops(bm, mode, normal_offset=0.0, radial_offset=0.0, twist=0.0, even=True, divisions=0, relax=1.0):
+def circularize_loops(bm, mode, normal_offset=0.0, radial_offset=0.0, twist=0.0, even=True, divisions=0, relax=1.0,
+                      orientation=0, alignment=0):
     """The loops Maya circularizes for the current selection: faces -> their border loops, edges / vertices ->
-    closed loops of selected edges ('EDGE' / 'VERT'; on both the lowest-index vertex keeps its angle; a vertex
-    loop's plane is the summed area normal of every face touching it, an edge loop's comes from its vertices in
-    index order, ``_index_order_normal``); ``mode`` 'ALL' = every border loop of the
-    mesh. ``divisions`` first splits every
+    closed loops of selected edges ('EDGE' / 'VERT'; on both the lowest-index vertex keeps its angle); ``mode``
+    'ALL' = every border loop of the mesh. ``divisions`` first splits every
     loop edge (Maya Add Divisions: a 2-division octagon becomes 24 points, radius = their mean distance);
     ``normal_offset`` then moves the loop and the selected faces' inner vertices along the normal. A block of faces
-    with one border loop goes through ``circularize_region``. Returns the loop count."""
+    with one border loop goes through ``circularize_region``.
+    Normal Orientation ``orientation``: 1 Face Average = the summed area normal of every face touching the moved
+    vertices; 2 Edge Loop = the moved vertices in index order (``_index_order_normal``); 0 Automatic = Edge Loop on
+    an edge selection, Face Average on faces and vertices.
+    Alignment ``alignment``: 1 Surface (per-vertex) / 2 Surface (average) then put every moved vertex back onto the
+    mesh as it was, along its own vertex normal / along the circle's normal; Normal Offset has no effect then.
+    Returns the loop count."""
     from mathutils import Vector
 
     def loop_edges():
@@ -244,6 +309,11 @@ def circularize_loops(bm, mode, normal_offset=0.0, radial_offset=0.0, twist=0.0,
                 prev = nv
         edges = loop_edges()
     bm.verts.index_update()      # circularize_region starts from the lowest-index border vertex
+    surface = _Surface(bm) if alignment in (1, 2) else None
+    if surface is not None:
+        normal_offset = 0.0
+    edge_rule = orientation == 2 or (orientation == 0 and mode == 'EDGE')
+    moved = []                   # (vertices, circle normal) for Alignment
     loops = _ordered_loops(edges)
     faces = [f for f in bm.faces if f.select] if mode == 'FACE' else (list(bm.faces) if mode == 'ALL' else [])
     done = 0
@@ -261,11 +331,15 @@ def circularize_loops(bm, mode, normal_offset=0.0, radial_offset=0.0, twist=0.0,
                 rest += [lp for lp in mine if not any(lp is r for r in rest)]
                 continue
             ref = sum((f.normal for f in region), Vector())
-            normal = circularize_region(region, mine[0], radial_offset, twist, even, ref, relax)
+            region_verts = {v for f in region for v in f.verts}
+            plane = _index_order_normal(region_verts) if edge_rule else None
+            normal = circularize_region(region, mine[0], radial_offset, twist, even, ref, relax, plane)
             done += 1
-            if normal is not None and normal_offset:
-                for v in {v for f in region for v in f.verts}:
-                    v.co += normal * normal_offset
+            if normal is not None:
+                moved.append((region_verts, normal))
+                if normal_offset:
+                    for v in region_verts:
+                        v.co += normal * normal_offset
         loops = rest
     for loop in loops:
         ref = Vector()
@@ -274,15 +348,21 @@ def circularize_loops(bm, mode, normal_offset=0.0, radial_offset=0.0, twist=0.0,
                 if mode != 'FACE' or f.select:
                     ref += f.normal
         plane = None
-        if mode == 'VERT':          # Maya on a vertex loop: the summed area normal of every face touching it
-            plane = sum((_newell([v.co for v in g.verts]) for g in {g for v in loop for g in v.link_faces}), Vector())
-        elif mode == 'EDGE':
+        if edge_rule:
             plane = _index_order_normal(loop)
+        elif mode == 'VERT' or orientation == 1:
+            plane = _faces_normal(loop)
         normal = circularize_loop(loop, radial_offset, twist, even, ref, plane, keep_lowest=mode in ('EDGE', 'VERT'))
-        if normal is not None and normal_offset:
+        if normal is not None:
             inner = {v for f in faces for v in f.verts} if faces else set()
-            for v in set(loop) | inner:
-                v.co += normal * normal_offset
+            moved.append((set(loop) | inner, normal))
+            if normal_offset:
+                for v in set(loop) | inner:
+                    v.co += normal * normal_offset
+    if surface is not None:
+        for verts, normal in moved:
+            for v in verts:
+                surface.project(v, normal if alignment == 2 else surface.vertex_normal(v))
     return done + len(loops)
 
 
@@ -301,6 +381,9 @@ class ALLSET_OT_circularize(bpy.types.Operator):
     evenly_distribute: bpy.props.BoolProperty(name="Evenly Distribute", default=True, options={'SKIP_SAVE'})
     divisions: bpy.props.IntProperty(name="Add Divisions", default=0, min=0, soft_max=10, max=100,
                                      options={'SKIP_SAVE'})
+    alignment: bpy.props.EnumProperty(
+        name="Alignment", default='0', options={'SKIP_SAVE'},
+        items=[('0', "Automatic", ""), ('1', "Surface (per-vertex)", ""), ('2', "Surface (average)", "")])
 
     @classmethod
     def poll(cls, context):
@@ -322,7 +405,7 @@ class ALLSET_OT_circularize(bpy.types.Operator):
             params = dict(poly_nodes.CIRCULARIZE.defaults, mode='ALL' if all(e.select for e in bm.edges) else mode,
                           normal_offset=self.normal_offset / unit, radial_offset=self.radial_offset / unit,
                           twist=math.degrees(self.twist), evenly_distribute=self.evenly_distribute,
-                          divisions=self.divisions)
+                          divisions=self.divisions, alignment=int(self.alignment))
             total += len(poly_nodes.record(context, poly_nodes.CIRCULARIZE, params, [ob]))
         if not total:
             self.report({'WARNING'}, "Select a closed loop of edges or vertices, or faces")

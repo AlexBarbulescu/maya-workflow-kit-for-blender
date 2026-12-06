@@ -24,6 +24,7 @@ from .prim_poly import (  # noqa: F401
     CAP_DV, CAP_R, CAP_V, SIDE_U, SIDE_V, _apply, _baseline, _lerp, _orient, _rot_to, _shifted, cylinder_heights,
     poly_cone, poly_cube,
     poly_cylinder, poly_plane, poly_prism, poly_pyramid, poly_sphere, poly_torus)
+from . import prim_uvs
 from .prim_disc_platonic import _platonic_base, poly_disc, poly_platonic  # noqa: F401
 from .prim_nurbs import (  # noqa: F401
     arc_cvs, nurbs_circle, nurbs_cone, nurbs_cube, nurbs_cylinder, nurbs_plane, nurbs_sphere, nurbs_square,
@@ -44,7 +45,7 @@ def build(node_type, attrs):
     a = {**defaults(node_type), **attrs}
     a = {k: clamp(node_type, k, v) for k, v in a.items() if any(s[0] == k for s in NODES[node_type])}
     if node_type in POLY:
-        return POLY[node_type](a)
+        return prim_uvs.apply(node_type, a.get("createUVs"), POLY[node_type](a), a)
     return NURBS_BUILD[node_type](a)
 
 

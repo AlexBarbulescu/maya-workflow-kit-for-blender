@@ -11,13 +11,27 @@ COMMON_SET = "commonMenuSet"
 ALWAYS = "(always visible)"
 DEFAULT_SET = "modelingMenuSet"
 
+# Kit menus with no Maya data, in the place a Maya plug-in adds its menu to a menu set: {name: (label, set, source,
+# items)} like ``menu_data.MENUS``. Renderer = where a render plug-in's menu sits in the Rendering menu set; its items
+# are the renderer features Blender has (ui/menu_map.py), the others greyed with a notice (ui/notices.py).
+KIT_MENUS = {
+    "kitRendererMenu": ("Renderer", "renderingMenuSet", "kit", [
+        ("Render View",),
+        ("-", "Lights"),
+        ("Area Light",), ("Mesh Light",), ("Photometric Light",), ("Skydome Light",), ("Physical Sky",),
+        ("Light Portal",),
+    ]),
+}
+MENUS = {**menu_data.MENUS, **KIT_MENUS}
+
 # Menu set dropdown items.
 SET_ITEMS = tuple((sid, label, f"Maya {label} menu set")
                   for sid, label, _menus in menu_data.MENU_SETS if sid != COMMON_SET)
 # Plugin menus (MASH, Bifrost, Boss) are listed in the sets but have no data: skipped.
 _SET_MENUS = {sid: tuple(m for m in menus if m in menu_data.MENUS)
+              + tuple(n for n, m in KIT_MENUS.items() if m[1] == sid)
               for sid, _label, menus in menu_data.MENU_SETS}
-_ALWAYS_MENUS = tuple(n for n, m in menu_data.MENUS.items() if m[1] == ALWAYS)
+_ALWAYS_MENUS = tuple(n for n, m in MENUS.items() if m[1] == ALWAYS)
 # Main menu bar option boxes + the editor menu bars'
 OPTION_BOXES = menu_data.OPTION_BOXES | editor_menu_data.OPTION_BOXES | menu_map.EXTRA_OPTION_BOXES
 
@@ -34,7 +48,7 @@ def menus_for_set(set_id):
 def iter_items(items=None, prefix=""):
     """Yield (label path, item) for every entry below ``items`` (all menus if None)."""
     if items is None:
-        for label, _set, _src, its in menu_data.MENUS.values():
+        for label, _set, _src, its in MENUS.values():
             yield from iter_items(its, label)
         for editor, menus in editor_menu_data.EDITORS.items():
             for title, its in menus:

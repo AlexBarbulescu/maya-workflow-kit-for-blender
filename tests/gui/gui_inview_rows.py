@@ -2,7 +2,7 @@
 dragging Divisions 30 px adds 3; a click on Keep Faces Together's name selects the row without toggling it,
 a drag on it changes nothing, a click on its value toggles it. Add Divisions on an edge shows polySubdEdge1 with
 Divisions, which a drag far left stops at 0. Transform Component shows its manipulator but no box. Circularize
-shows its nine rows with Normal Orientation greyed out: a drag on it changes nothing. Merge to Center shows no box
+shows its nine rows with Supporting Edges greyed out: a drag on it changes nothing. Merge to Center shows no box
 until T. Smooth in object mode shows polySmoothFace1 at once. With T, a new cube's Width drags 0.1 per px and stops at the
 slider end 100."""
 
@@ -252,13 +252,13 @@ def s_circularize():
     C["params"] = dict(rec.params) if rec is not None else {}
 
 
-drag("normal_orientation", 200, "value")
+drag("supporting_edges", 200, "value")
 
 
 @step
 def s_grey():
     r = node()
-    check(f"a drag on the greyed Normal Orientation row changes nothing ({r and r.params['normal_orientation']})",
+    check(f"a drag on the greyed Supporting Edges row changes nothing ({r and r.params['supporting_edges']})",
           r is not None and r.params == C["params"])
     ob = fresh_cube('VERT', 0)
     bm = bmesh.from_edit_mesh(ob.data)

@@ -166,10 +166,12 @@ class ALLSET_OT_open_editor(bpy.types.Operator):
         if window is None:
             return {'CANCELLED'}
         if self.ui_type == 'UV':
-            # Maya UV > UV Editor shows the object's UVs at once: edit mode + UV Sync Selection, one editor
+            # Maya UV > UV Editor leaves the selection mode as it is, one editor: from object mode the selected
+            # meshes' UVs show there (ui/uv_object_mode.py, its RMB menu picks a component); from a mesh
+            # component mode UV Sync Selection goes on
             from . import uv_tools
             from ..ui import window_places
-            if not window_places.reopening(f"editor:{self.ui_type}"):
+            if context.mode == 'EDIT_MESH' and not window_places.reopening(f"editor:{self.ui_type}"):
                 # the second run (window at its remembered place) must not undo what the first run's caller
                 # set meanwhile, e.g. F12's UV mode (UV Sync Selection off)
                 uv_tools.prepare(context)

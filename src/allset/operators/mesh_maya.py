@@ -582,12 +582,16 @@ def _cutter(context, base, operands, tag):
     to_local = base.matrix_world.inverted()
     dg = context.evaluated_depsgraph_get()
     for ob in operands:
-        n = len(bm.verts)
+        n, nf = len(bm.verts), len(bm.faces)
         ev = ob.evaluated_get(dg)
         bm.from_mesh(ev.to_mesh())
         ev.to_mesh_clear()
         bm.verts.ensure_lookup_table()
-        bmesh.ops.transform(bm, matrix=to_local @ ob.matrix_world, verts=bm.verts[n:])
+        m = to_local @ ob.matrix_world
+        bmesh.ops.transform(bm, matrix=m, verts=bm.verts[n:])
+        if m.is_negative:                  # a mirrored operand: keep its faces pointing out
+            bm.faces.ensure_lookup_table()
+            bmesh.ops.reverse_faces(bm, faces=bm.faces[nf:])
     me = bpy.data.meshes.new("allset_cutter")
     bm.to_mesh(me)
     bm.free()

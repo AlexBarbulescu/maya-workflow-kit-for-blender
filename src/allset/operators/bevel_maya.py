@@ -359,6 +359,7 @@ def world_shape(bm, ob):
         yield False
         return
     bm.transform(m.to_4x4())
+    bm.normal_update()
     try:
         yield True
     finally:

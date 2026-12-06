@@ -72,7 +72,9 @@ class ALLSET_AddonPreferences(bpy.types.AddonPreferences):
         name="Keyboard",
         description="The keys Maya mode uses. The Maya / Blender switch shortcut (Ctrl+Alt+Shift+M) works with both",
         items=(('MAYA', "Maya", "The kit's Maya hotkeys, marking menus and hold keys"),
-               ('BLENDER', "Blender", "Your active Blender keymap, unchanged; the Maya layout, menus and tools stay")),
+               ('BLENDER', "Blender", "Your active Blender keymap, unchanged; the Maya layout, menus and tools stay. "
+                           "The Maya manipulator keys are off too: Ctrl+Shift+drag does not slide along edges and "
+                           "Ctrl+middle-drag does not move along normals")),
         default='MAYA', update=_update_keymap_set)
 
     @_quiet
@@ -149,6 +151,20 @@ class ALLSET_AddonPreferences(bpy.types.AddonPreferences):
         description="In the UV Editor, show the UV, edge, face or whole UV shell under the mouse in the "
                     "pre-selection colour before you click",
         default=True)
+    # Maya Preferences > Selection > Polygon Selection "Select faces with" (start value Whole face).
+    select_faces_with: bpy.props.EnumProperty(
+        name="Select faces with",
+        description="How a marquee or lasso picks faces in the 3D View: every face it touches, or the faces whose "
+                    "centre lies inside it (face centres then show as dots)",
+        items=(('CENTER', "Center", "Faces whose centre lies inside the marquee"),
+               ('WHOLE', "Whole face", "Every face the marquee touches")),
+        default='WHOLE')
+    uv_select_faces_with: bpy.props.EnumProperty(
+        name="Select UV faces with",
+        description="How a marquee or lasso picks faces in the UV Editor (Maya's UV Editor always takes whole faces)",
+        items=(('CENTER', "Center", "Faces whose UV centre lies inside the marquee"),
+               ('WHOLE', "Whole face", "Every face the marquee touches")),
+        default='WHOLE')
     # Maya preSelectHilite true.
     preselect_highlight: bpy.props.BoolProperty(
         name="Pre-selection Highlight",

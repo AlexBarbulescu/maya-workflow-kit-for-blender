@@ -18,6 +18,7 @@ from .. import results
 from . import joints
 
 JOINT_SIZE = "allset_joint_size"
+SOURCE_CM = "allset_source_cm"     # referenced skeleton: Blender units per centimetre in the file it comes from
 MAYA_RADIUS = 1.0          # Maya joint.radius default
 
 
@@ -141,9 +142,17 @@ def skeleton_scale(ob):
     """How much the joints of skeleton object ``ob`` grow with its transforms: by the scale of what the object sits
     under (a scaled parent, like a Maya group above the skeleton), not by the object's own scale. Like Maya, where a
     joint's own scale leaves its sphere alone and the joints below keep their size (Segment Scale Compensate): an
-    armature scaled to fit a character keeps Radius-sized joints."""
+    armature scaled to fit a character keeps Radius-sized joints. A referenced skeleton keeps its joints' size next to
+    its meshes when the referenced file has other units (``SOURCE_CM``)."""
     mw = ob.matrix_world
-    return max((mw @ ob.matrix_basis.inverted_safe()).to_scale())
+    s = max((mw @ ob.matrix_basis.inverted_safe()).to_scale())
+    src = ob.get(SOURCE_CM)
+    if src:
+        from . import units
+        here = units.cm_unit(bpy.context.scene)
+        if here:
+            s *= float(src) / here
+    return s
 
 
 classes = (ALLSET_OT_local_rotation_axes, ALLSET_OT_joint_size)

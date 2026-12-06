@@ -92,6 +92,8 @@ def s_setup():
             ob.select_set(False)
         bpy.ops.mesh.primitive_grid_add(x_subdivisions=N, y_subdivisions=N, size=2.0)
         C["grid"] = bpy.context.active_object.name
+        import sim
+        sim.uv_edit_mode()
         C["open"] = mod(".marking.modal").run_action(bpy.context, mod(".ui.menu_map").MAP["UV/UV Editor"])
 
 

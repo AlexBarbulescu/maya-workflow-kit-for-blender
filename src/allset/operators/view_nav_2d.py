@@ -17,16 +17,16 @@ from .view_nav import CHORD_BUTTONS, DOLLY_PX_PER_DOUBLING, chord_held, drag_jum
 
 
 def dolly_zoom_factor(dx, dy, ui_scale=1.0, invert=False):
-    """Zoom factor for a drag step of (dx, dy) px: the inverse of ``dolly_distance`` (right / up = in,
+    """Zoom factor for a drag step of (dx, dy) px (y up): the inverse of ``dolly_distance`` (right / down = in,
     reversed with ``invert``)."""
-    step = (dx + dy) / (DOLLY_PX_PER_DOUBLING * max(ui_scale, 0.1))
+    step = (dx - dy) / (DOLLY_PX_PER_DOUBLING * max(ui_scale, 0.1))
     return 2.0 ** (-step if invert else step)
 
 
 def dolly_2d_factor(dx, dy, ui_scale=1.0, invert=False):
     """Zoom factor of a UV / Image Editor drag step of (dx, dy) px (y up): right / down = in, left / up = out, so a
-    right-and-up drag cancels, like Maya's UV Editor; reversed with ``invert``."""
-    return dolly_zoom_factor(dx, -dy, ui_scale, invert)
+    right-and-up drag cancels, like Maya's UV Editor and 3D views; reversed with ``invert``."""
+    return dolly_zoom_factor(dx, dy, ui_scale, invert)
 
 
 def dolly_2d_step(context, dx, dy):

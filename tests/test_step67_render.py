@@ -99,7 +99,7 @@ def test_windows_menu_and_status_line_share_operators():
     assert not hasattr(status_line, "ALLSET_OT_hypershade"), "one Hypershade operator (ui/hypershade.py)"
     for op in (bpy.ops.allset.hypershade, bpy.ops.allset.light_editor):
         op.get_rna_type()
-    assert "Outliner" in notices.NOTICES["Windows/Rendering Editors/Light Editor"][0]
+    assert "Samples" in notices.NOTICES["Windows/Rendering Editors/Light Editor"][1]
 
 
 # --- names / aiStandardSurface ----------------------------------------------------------------------
@@ -264,7 +264,12 @@ def test_keep_image_render_slots():
     rec = Rec()
     rv.draw_header(rec, types.SimpleNamespace(space_data=types.SimpleNamespace(image=image)))
     assert [i for i, _p in rec.ops()] == ["allset.render", "allset.render_keep_image",
-                                      "allset.render_remove_image"]
+                                      "allset.render_remove_image", "allset.render_remove_all_images"]
+    # Remove All Images forgets every kept slot and shows the first
+    rv.keep(image)
+    slots.active_index = 4
+    rv.remove_all(image)
+    assert rv.kept(image) == set() and slots.active_index == 0
     rec = Rec()
     rv.draw_header(rec, types.SimpleNamespace(space_data=types.SimpleNamespace(image=None)))
     assert not rec.log

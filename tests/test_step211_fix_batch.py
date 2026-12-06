@@ -45,14 +45,13 @@ def test_light_linking_submenu_opens_the_light_linking_panel():
     md = m("ui.menu_data")
     win = next(it for it in md.MENUS["mainWindowMenu"][3] if it[0] == "Relationship Editors")
     assert ("Light Linking", [("Light-Centric",), ("Object-Centric",)]) in win[1]
-    props = ("allset.open_editor", {"ui_type": 'PROPERTIES', "tab": 'OBJECT', "search": "Light Linking",
-                                    "light": True})
-    for label in ("Light-Centric", "Object-Centric"):
+    for label, mode in (("Light-Centric", 'LIGHT'), ("Object-Centric", 'OBJECT')):
         act = mm.MAP[f"Windows/Relationship Editors/Light Linking/{label}"]
-        assert act == props, act
+        assert act == ("allset.light_linking_window", {"mode": mode}), act
+        # same place as Lighting/Shading > Light Linking Editor > <mode> (a submenu, like Maya's)
+        assert mm.spec(f"Lighting/Shading/Light Linking Editor/{label}") == ("op", *act), label
     assert "Windows/Relationship Editors/Light Linking" not in mm.MAP, "a submenu, not an item"
-    # same place as Lighting/Shading > Light Linking Editor
-    assert mm.MAP["Lighting/Shading/Light Linking Editor"] == props
+    assert "Lighting/Shading/Light Linking Editor" not in mm.MAP, "a submenu, not an item"
     paths = {p for p, *_rest in ms.iter_items()} if hasattr(ms, "iter_items") else set()
     if paths:
         assert "Windows/Relationship Editors/Light Linking/Object-Centric" in paths

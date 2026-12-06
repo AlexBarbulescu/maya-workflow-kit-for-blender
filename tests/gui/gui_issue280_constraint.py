@@ -11,7 +11,7 @@ from bpy_extras.view3d_utils import location_3d_to_region_2d, region_2d_to_locat
 from mathutils import Quaternion, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from sim import check, ev, run, setup, step, view3d, win, MODULE, scale  # noqa: E402
+from sim import check, ev, modal_names, run, setup, step, view3d, win, MODULE, scale, SLIDE_OPS  # noqa: E402
 
 C = {}
 
@@ -38,7 +38,7 @@ def on_an_edge(co):
 
 
 def slide_running():
-    return [op.bl_idname for op in win().modal_operators]
+    return modal_names()
 
 
 def reset():
@@ -143,7 +143,7 @@ def s_edge_result():
     co = vert()
     ops = C.get('edge_ops', [])
     check(f'Edge: the arrow drag runs a slide ({ops})',
-          any(o in ('TRANSFORM_OT_vert_slide', 'TRANSFORM_OT_edge_slide') for o in ops))
+          any(o in SLIDE_OPS for o in ops))
     check(f'Edge: the corner moved and stays on a cube edge ({tuple(round(c, 3) for c in co)})',
           (co - C['start_co']).length > 1e-3 and on_an_edge(co))
     reset()

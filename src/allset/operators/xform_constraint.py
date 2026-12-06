@@ -117,16 +117,39 @@ class ALLSET_OT_component_slide(bpy.types.Operator):
     def poll(cls, context):
         return context.mode == 'EDIT_MESH' and context.area is not None and context.area.type == 'VIEW_3D'
 
-    def invoke(self, context, _event):
+    def invoke(self, context, event):
         kind = mode(context) if self.mode == 'AUTO' else self.mode
         if kind == 'NONE':
             return {'PASS_THROUGH'}
+        if kind == 'EDGE' and self._edge_move(context, event):
+            return {'FINISHED'}
         try:
             axes = (tuple(self.constraint_axis), self.orient_type, [tuple(r) for r in self.orient_matrix])
             res = slide(context, kind, self.release_confirm, axes)
         except RuntimeError:
             return {'CANCELLED'}
         return {'FINISHED'} if res & {'RUNNING_MODAL', 'FINISHED'} else {'CANCELLED'}
+
+    def _edge_move(self, context, event):
+        """Maya's edge constraint on the Move tool: the drag moves the selection as the handle would (a middle drag:
+        along the active handle, the free move in the view plane without one) and every vertex follows on one of its
+        edges. False where the kit's Move drag can't run: the caller slides with Blender's slide. Preserve UVs on:
+        Blender's slide too, which carries the UVs along with the points."""
+        from . import manip
+        if context.scene.tool_settings.use_transform_correct_face_attributes:
+            return False
+        if event.type == 'MIDDLEMOUSE':
+            manip.slide_hint_clear()        # the slide label belongs to a drag on a handle
+            handle = manip.HANDLES.get('TRANSLATE') or {}
+            axes = handle.get("constraint_axis", (False, False, False))
+            otype = handle.get("orient_type", 'GLOBAL')
+            button = 'MIDDLEMOUSE'
+        else:
+            axes, otype, button = tuple(self.constraint_axis), self.orient_type, 'LEFTMOUSE'
+        try:
+            return manip.kit_move(context, axes, otype, button=button, ctrl_kept=True, edge=True)
+        except RuntimeError:
+            return False
 
     def execute(self, context):
         return {'CANCELLED'}

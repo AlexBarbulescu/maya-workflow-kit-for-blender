@@ -9,8 +9,7 @@ Maya:
 - S10/S11 2 / 3 Points to 2 / 3 Points: move + rotate so the points line up (first on first,
   the rest give the direction / plane).
 - S11 Align Objects (default options): world X only, mid, to the average.
-- S12 Snap Together Tool: click a surface point on the object to move, then a point on the
-  target: the object moves there and turns so the two normals face each other.
+- S12 Snap Together Tool: operators/snap_together.py.
 - S13 Make Live: a live surface the moves snap onto; "No Live Surface" in the Status Line.
 
 Points: in object mode the pivots (Blender origins) of the selected objects, the active
@@ -23,7 +22,6 @@ import math
 import bmesh
 import bpy
 from bpy.props import BoolProperty, BoolVectorProperty, EnumProperty, IntProperty, PointerProperty
-from bpy_extras import view3d_utils
 from mathutils import Matrix, Vector
 
 from .. import results
@@ -431,88 +429,8 @@ class ALLSET_OT_make_live(bpy.types.Operator):
         return {'FINISHED'}
 
 
-# --- Snap Together Tool (S12) ------------------------------------------------------------------
-
-def surface_hit(context, region, rv3d, coord):
-    origin = view3d_utils.region_2d_to_origin_3d(region, rv3d, coord)
-    direction = view3d_utils.region_2d_to_vector_3d(region, rv3d, coord)
-    depsgraph = context.evaluated_depsgraph_get()
-    ok, loc, normal, _i, ob, _m = context.scene.ray_cast(depsgraph, origin, direction)
-    if not ok:
-        return None
-    return ob.original if hasattr(ob, "original") else ob, loc, normal.normalized()
-
-
-def snap_together_matrix(src_point, src_normal, dst_point, dst_normal, orient=True):
-    """World matrix that puts ``src_point`` on ``dst_point`` with the normals facing each other."""
-    if not orient:
-        return Matrix.Translation(dst_point - src_point)
-    rot = src_normal.rotation_difference(-dst_normal).to_matrix().to_4x4()
-    return Matrix.Translation(dst_point) @ rot @ Matrix.Translation(-src_point)
-
-
-class ALLSET_OT_snap_together(bpy.types.Operator):
-    """Click a point on the object to move, then a point on the target: the object moves
-    there and turns so the surfaces face each other (Maya Modify > Snap Together Tool)"""
-    bl_idname = "allset.snap_together"
-    bl_label = "Snap Together Tool"
-    bl_options = {'UNDO'}
-
-    set_orientation: BoolProperty(name="Set Orientation", default=True)
-
-    @classmethod
-    def poll(cls, context):
-        return context.mode == 'OBJECT'
-
-    def _view(self, context, event):
-        for area in context.window.screen.areas:
-            if area.type != 'VIEW_3D':
-                continue
-            for region in area.regions:
-                if (region.type == 'WINDOW' and region.x <= event.mouse_x < region.x + region.width
-                        and region.y <= event.mouse_y < region.y + region.height):
-                    return area, region, region.data
-        return None, None, None
-
-    def invoke(self, context, event):
-        self._first = None
-        context.window_manager.modal_handler_add(self)
-        context.workspace.status_text_set("Snap Together Tool: click a point on the object to move "
-                                          "(Esc / right-click: cancel)")
-        return {'RUNNING_MODAL'}
-
-    def _end(self, context):
-        context.workspace.status_text_set(None)
-
-    def modal(self, context, event):
-        if event.type in {'ESC', 'RIGHTMOUSE'} and event.value == 'PRESS':
-            self._end(context)
-            return {'CANCELLED'}
-        if event.type == 'LEFTMOUSE' and event.value == 'PRESS':
-            area, region, rv3d = self._view(context, event)
-            if region is None or rv3d is None:
-                return {'PASS_THROUGH'}
-            coord = (event.mouse_x - region.x, event.mouse_y - region.y)
-            hit = surface_hit(context, region, rv3d, coord)
-            if hit is None:
-                return {'RUNNING_MODAL'}
-            if self._first is None:
-                self._first = hit
-                context.workspace.status_text_set(f"Snap Together Tool: now click the target point "
-                                                  f"(moving {hit[0].name})")
-                return {'RUNNING_MODAL'}
-            ob, p0, n0 = self._first
-            _ob1, p1, n1 = hit
-            m = snap_together_matrix(p0, n0, p1, n1, self.set_orientation)
-            ob.matrix_world = m @ ob.matrix_world
-            self._end(context)
-            return {'FINISHED'}
-        return {'PASS_THROUGH'} if event.type.startswith(('WHEEL', 'MIDDLEMOUSE', 'MOUSEMOVE', 'TRACKPAD')) \
-            or event.alt else {'RUNNING_MODAL'}
-
-
 classes = (ALLSET_OT_snap_points, ALLSET_OT_align_objects, ALLSET_OT_match_transform,
-           ALLSET_OT_make_live, ALLSET_OT_snap_together)
+           ALLSET_OT_make_live)
 
 
 def register_props():

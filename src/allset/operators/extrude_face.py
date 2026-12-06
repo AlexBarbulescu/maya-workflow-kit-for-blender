@@ -579,6 +579,24 @@ def mesh_axes_of(matrix, params=None):
     return {"direction": m @ (d if d.length_squared > 1e-12 else WORLD_X), "fallback": (m @ MAYA_Z, m @ MAYA_Y)}
 
 
+def extrude_world(bm, faces, matrix, unit=1.0, history_id=None, **params):
+    """``extrude`` of a mesh whose object has world matrix ``matrix``, like Maya on its world shape (lengths in world
+    units, operators/world_shape.py). Returns (caps, moved, shape, seen): ``moved`` in the world-shape space,
+    ``shape`` = its 3 x 3 (None: the object space), ``seen`` = the matrix the node used for the object."""
+    from . import world_shape
+    f = world_shape.frame(matrix) if matrix is not None else None
+    shape, seen = f if f is not None else (None, matrix)
+    if shape is not None:
+        world_shape.to_shape(bm, shape)
+    try:
+        caps, moved = extrude(bm, faces, unit=unit, history_id=history_id,
+                              matrix=seen.copy() if seen is not None else None, **params, **mesh_axes_of(seen, params))
+    finally:
+        if shape is not None:
+            world_shape.from_shape(bm, shape)
+    return caps, moved, shape, seen
+
+
 def mesh_axes(ob, params=None):
     """Local Direction (default Maya world X) and Maya world Z in ``ob``'s mesh space."""
     return mesh_axes_of(ob.matrix_world, params)

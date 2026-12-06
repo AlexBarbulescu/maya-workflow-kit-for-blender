@@ -282,6 +282,24 @@ def test_fluid_container_button_is_the_menu_item():
     assert action == "allset.fluid_quick_smoke", action
 
 
+def test_uv_projection_buttons_are_the_menu_items():
+    # #676: the UV Editing shelf's projections run their UV menu items, so one click projects like the menu
+    for label, item in (("Planar Mapping", "UV/Planar"), ("Cylindrical Mapping", "UV/Cylindrical"),
+                        ("Spherical Mapping", "UV/Spherical")):
+        action, _icon = shelf_map.lookup("UVEditing", label, "")
+        assert action == ("item", item), (label, action)
+    _fresh()
+    bpy.ops.mesh.primitive_cube_add()
+    cube = bpy.context.active_object
+    uv = cube.data.uv_layers.active
+    before = [tuple(d.uv) for d in uv.data]
+    buttons = next(b for name, _label, b in shelf_data.SHELVES if name == "UVEditing")
+    index = [b[0] for b in buttons].index("Planar Mapping")
+    assert bpy.ops.allset.shelf_button(shelf="UVEditing", index=index) == {'FINISHED'}
+    assert bpy.context.mode == 'OBJECT'
+    assert [tuple(d.uv) for d in cube.data.uv_layers.active.data] != before, "one run projects the UVs"
+
+
 def test_fluid_collide_and_ncloth_display():
     _fresh()
     bpy.ops.mesh.primitive_cube_add()

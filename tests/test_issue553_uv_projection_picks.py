@@ -85,3 +85,30 @@ def test_uv_sync_face_selection_still_projects_it():
     assert _run("uv_planar", {}) == {'FINISHED'}
     changed = {k for k in before if before[k] != S._uvs(obs)[k]}
     assert changed == {("c0", 2)}, changed
+
+
+def _object_uvs(obs):
+    return {(ob.name, p.index): [tuple(round(c, 6) for c in ob.data.uv_layers.active.data[li].uv)
+                                 for li in p.loop_indices] for ob in obs for p in ob.data.polygons}
+
+
+def test_object_mode_run_after_uv_mode_projects_whole_meshes():
+    """#677: the UV component mode kept for the next edit mode does not narrow a run on an object selection: every
+    face of the selected mesh is projected (the other mesh stays), like Maya."""
+    for item in ("UV/Planar", "UV/Cylindrical", "UV/Spherical", "UV/Automatic", "UV/Contour Stretch"):
+        obs = _uv_scene('UV')
+        _pick(obs[0], verts=(0,))
+        bpy.ops.object.mode_set(mode='OBJECT')
+        for o in bpy.context.view_layer.objects:
+            o.select_set(o == obs[0])
+        bpy.context.view_layer.objects.active = obs[0]
+        before = _object_uvs(obs)
+        a = bpy.context.window.screen.areas[0]
+        a.ui_type = 'VIEW_3D'
+        r = next(r for r in a.regions if r.type == 'WINDOW')
+        with bpy.context.temp_override(area=a, region=r, space_data=a.spaces.active):
+            assert bpy.ops.allset.menu_item(item=item) == {'FINISHED'}, item
+        assert bpy.context.mode == 'OBJECT', item
+        after = _object_uvs(obs)
+        changed = {k for k in before if before[k] != after[k]}
+        assert len(changed) >= 4 and all(k[0] == "c0" for k in changed), (item, sorted(changed))

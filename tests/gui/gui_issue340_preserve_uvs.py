@@ -20,7 +20,8 @@ from bpy_extras.view3d_utils import location_3d_to_region_2d, region_2d_to_locat
 from mathutils import Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from sim import MODULE, check, ev, run, setup, step, load_maya_layout, scale, win, screenshot  # noqa: E402
+from sim import (MODULE, check, ev, run, setup, step, load_maya_layout, scale, win, screenshot,  # noqa: E402
+                 modal_names, SLIDE_OPS)
 
 GUI_TIMEOUT = 300
 SHOTS = os.environ.get("ALLSET_GUI_SHOTS", "")
@@ -184,7 +185,7 @@ def drag(tag, button, start, delta, cancel=False):
         ev('MOUSEMOVE', 'NOTHING', x=int(q.x), y=int(q.y))
 
     def rest():
-        box["modal"] = [o.bl_idname for o in win().modal_operators]
+        box["modal"] = modal_names()
         for i in range(2, STEPS + 1):
             q = box["p"] + delta * (i / STEPS)
             ev('MOUSEMOVE', 'NOTHING', x=int(q.x), y=int(q.y))
@@ -357,7 +358,7 @@ def s_slide_off_check():
     b = C["slide_off"]
     vi = C["vi"]
     check(f"Edge constraint MMB drag slides ({b.get('modal')})",
-          any(n in (b.get("modal") or []) for n in ("TRANSFORM_OT_vert_slide", "TRANSFORM_OT_edge_slide")))
+          any(n in (b.get("modal") or []) for n in SLIDE_OPS))
     d = (b["after"][0][vi] - b["before"][0][vi]).length
     check(f"... the vertex slid ({d:.5f})", d > 1e-5)
     gap = uv_gap(b["before"], b["after"])

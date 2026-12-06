@@ -5,8 +5,9 @@ Maya behaviour:
 - Insert Edge Loop (polySplitRing): the press on an edge inserts the loop at that point at once, dragging slides it
   along the edge ring, the release keeps it. Relative distance = the same fraction of every ring edge; Equal
   distance = the same length from one side of the ring (the side of the clicked edge nearer to the click), clamped
-  to the shortest ring edge (where it reaches an edge's end the loop goes through that vertex); Multiple edge loops =
-  N loops at k/(N+1), wherever the click was.
+  to the shortest ring edge (where it reaches an edge's end the loop goes through that vertex), lengths in world
+  units (a scaled object gives what its applied scale gives); Multiple edge loops = N loops at k/(N+1), wherever the
+  click was.
 - Offset Edge Loop (polyDuplicateEdge): press-drag on an edge = a new loop on each side of its edge loop. Relative =
   offset × each side edge's own length, Equal = offset × the shortest side edge; inside the mesh a path end cuts the
   faces beyond it into two triangles that Delete edge merges into one quad. A click without a drag uses an offset
@@ -240,12 +241,20 @@ def insert_fractions(lengths, root_length, t, from_far, position='RELATIVE', cou
     return out
 
 
-def insert_loops(bm, edge, t, position='RELATIVE', count=2, smoothing=math.radians(30.0), flow=None):
+def _world_length(e, matrix):
+    if matrix is None:
+        return e.calc_length()
+    return (matrix @ (e.verts[1].co - e.verts[0].co)).length
+
+
+def insert_loops(bm, edge, t, position='RELATIVE', count=2, smoothing=math.radians(30.0), flow=None, matrix=None):
     """Insert Maya's edge loop(s) through ``edge``; ``t`` = the click on it from ``edge.verts[0]`` (Maya polySplitRing
-    weight). Returns the new edges (selected), or [] when nothing could be cut."""
+    weight). ``matrix`` = the object's 3 x 3 transform: like Maya, Equal distance measures world lengths (on a
+    scaled object). Returns the new edges (selected), or [] when nothing could be cut."""
     items, faces, closed = ring(edge, edge.verts[0])
-    lengths = [e.calc_length() for e, _s in items]
-    fractions = [sorted(f) for f in insert_fractions(lengths, edge.calc_length(), t, t > 0.5, position, count)]
+    lengths = [_world_length(e, matrix) for e, _s in items]
+    fractions = [sorted(f) for f in insert_fractions(lengths, _world_length(edge, matrix), t, t > 0.5, position,
+                                                     count)]
     points = _cut_points(bm, items, fractions)
     new = _connect(bm, points, len(faces), closed)
     _smooth(new, smoothing)
@@ -534,20 +543,22 @@ class ALLSET_OT_insert_edge_loop(bpy.types.Operator):
     def poll(cls, context):
         return context.mode == 'EDIT_MESH'
 
-    def _build(self, context, bm):
+    def _build(self, context, bm, ob=None):
         s = settings(context)
         bm.edges.ensure_lookup_table()
         if not 0 <= self.edge < len(bm.edges):
             return []
+        ob = ob if ob is not None else getattr(self, "_ob", None)
         return insert_loops(bm, bm.edges[self.edge], self.weight, s.iel_position, s.iel_loops,
-                            math.radians(s.iel_smoothing), s.iel_adjust_flow if s.iel_edge_flow else None)
+                            math.radians(s.iel_smoothing), s.iel_adjust_flow if s.iel_edge_flow else None,
+                            ob.matrix_world.to_3x3() if ob is not None else None)
 
     def execute(self, context):
         ob = bpy.data.objects.get(self.object) if self.object else context.edit_object
         if ob is None or ob.type != 'MESH' or ob.mode != 'EDIT':
             return {'CANCELLED'}
         bm = bmesh.from_edit_mesh(ob.data)
-        if not self._build(context, bm):
+        if not self._build(context, bm, ob):
             return {'CANCELLED'}
         bmesh.update_edit_mesh(ob.data)
         return {'FINISHED'}

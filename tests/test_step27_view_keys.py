@@ -32,6 +32,10 @@ def test_keys_bound():
     assert [(k.idname, round(k.properties.factor, 2)) for k in _items("3D View", 'NUMPAD_PLUS')] ==         [("allset.manip_size", 1.25)]
     assert [(k.idname, round(k.properties.factor, 2)) for k in _items("3D View", 'NUMPAD_MINUS')] ==         [("allset.manip_size", 0.8)]
     assert [k.idname for k in _items("3D View", 'NUMPAD_PLUS', shift=True)] == ["view3d.dolly"]
+    # the same = / - over the UV Editor (#675); its numpad keys keep Blender's zoom
+    for type_, shift, factor in (('EQUAL', False, 1.25), ('EQUAL', True, 1.25), ('MINUS', False, 0.8)):
+        assert [(k.idname, round(k.properties.factor, 2)) for k in _items("Image", type_, shift=shift)] ==             [("allset.manip_size", factor)], (type_, shift)
+    assert [k.idname for k in _items("Image", 'NUMPAD_PLUS')] == ["image.view_zoom_in"]
     assert [k.idname for k in _items("3D View", 'HOME')] == ["allset.view_home"]
     alt5 = _items("3D View", 'FIVE', alt=True)
     assert [k.properties.data_path for k in alt5] == ["space_data.overlay.show_wireframes"]

@@ -25,6 +25,12 @@ METRE_SCENES = ("Blender simulates one unit as one metre: FX works in metre scen
 
 # path: (substitute in Blender, one line). Paths with an action in menu_map.MAP run that substitute.
 NOTICES = {
+    # Renderer menu items Blender makes another way
+    "Renderer/Mesh Light": ("Emission shader", "In Blender any mesh gives light through an Emission shader in its "
+                            "material (Hypershade): both render engines light the scene with it."),
+    "Renderer/Photometric Light": ("IES Texture node (Cycles)", "In Blender's Cycles a light's node tree takes an IES "
+                                   "Texture node for a photometric (.ies) profile: select the light, open the "
+                                   "Shader Editor and add the node."),
     **{f"Mesh/Booleans/{item}": ("Boolean modifier (applied)", "Blender's Exact Boolean, applied at once; the second object is "
                                  "deleted, like Maya with construction history off.")
        for item in ("Slice", "Hole Punch", "Cut Out", "Split Edges")},
@@ -98,8 +104,8 @@ NOTICES = {
         "ns: name prefix", "Blender has no namespaces: Maya Workflow Kit keeps them as a \"ns:\" prefix in names."),
     # Rendering
     "Windows/Rendering Editors/Light Editor": (
-        "Outliner (lights)", "Blender has no Light Editor: an Outliner window lists the scene lights; its eye and "
-        "camera icons turn them off, Light Properties hold their values."),
+        "Light table", "The Light Editor lists the scene's lights with Enable, Isolate, Color, Intensity (Blender's "
+        "Power) and Exposure; Blender lights have no Samples of their own."),
     "Windows/Rendering Editors/Hypershade": (
         "Shader Editor + kit list", "Blender has no Hypershade: the Shader Editor is the graph, its Hypershade sidebar "
         "tab the browser (add nodes with Shift+A)."),
@@ -475,19 +481,10 @@ NOTICES.update({
     "Effects/Collide with Effect": (
         "Fluid effector", "Blender's fire and smoke are Mantaflow fluids: the selected meshes become Fluid "
         "effectors."),
-    "Lighting/Shading/Light Linking Editor": (
-        "Light Linking panel", "Blender keeps light links on the light: Object Properties > Shading > Light Linking "
-        "of the active light lists the objects it lights."),
     **{f"Lighting/Shading/{verb} {kind} Links": (
         "Light linking operators", f"Blender links the selected objects to the active light: {verb} = "
         f"{'Include' if verb == 'Make' else 'Exclude'}. Once one object is included, the light reaches only the "
         "included objects.") for verb in ("Make", "Break") for kind in ("Light", "Shadow")},
-    "Lighting/Shading/Select Lights Illuminating Object": (
-        "Light Linking panel", "Blender selects linked objects from the light, not lights from an object: check "
-        "each light's Light Linking panel (Object Properties > Shading)."),
-    "Lighting/Shading/Select Lights Shadowing Object": (
-        "Shadow Linking panel", "Blender selects linked objects from the light, not lights from an object: check "
-        "each light's Shadow Linking panel (Object Properties > Shading)."),
     "Lighting/Shading/Transfer Maps...": (
         "Cycles Bake, Selected to Active", "Blender transfers maps with Cycles Bake (Render properties > Bake, "
         "Selected to Active): select the source meshes, then the target."),

@@ -230,12 +230,14 @@ def _image_number_get(ob):
 
 
 def _offset_get(ob):
-    return ob.image_user.frame_offset if ob.type == 'EMPTY' else 0
+    iu = ob.image_user if ob.type == 'EMPTY' else None      # None on an empty that isn't an image (e.g. overridden)
+    return iu.frame_offset if iu is not None else 0
 
 
 def _offset_set(ob, value):
-    if ob.type == 'EMPTY':
-        ob.image_user.frame_offset = value
+    iu = ob.image_user if ob.type == 'EMPTY' else None
+    if iu is not None:
+        iu.frame_offset = value
 
 
 def register_props():

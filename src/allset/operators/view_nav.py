@@ -237,9 +237,10 @@ DOLLY_PX_PER_DOUBLING = 150.0     # px of drag (at UI scale 1) that halve / doub
 
 
 def dolly_distance(distance0, dx, dy, ui_scale=1.0, invert=False):
-    """View distance after a dolly drag of (dx, dy) px from ``distance0``: right (or up) = in,
-    left (or down) = in with ``invert`` (Blender's Invert Zoom Direction preference)."""
-    step = (dx + dy) / (DOLLY_PX_PER_DOUBLING * max(ui_scale, 0.1))
+    """View distance after a dolly drag of (dx, dy) px (y up) from ``distance0``: right or down = in, left or up =
+    out, so a right-and-up drag cancels, like Maya; reversed with ``invert`` (Blender's Invert Zoom Direction
+    preference)."""
+    step = (dx - dy) / (DOLLY_PX_PER_DOUBLING * max(ui_scale, 0.1))
     return distance0 * (2.0 ** (step if invert else -step))
 
 

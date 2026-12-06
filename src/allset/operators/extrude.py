@@ -43,6 +43,7 @@ from .extrude_spec import (COUNTER, DEFAULTS, DIRECTION, FACE, FIELDS, LABELS,  
                            MANIP_DEFAULTS, MANIP_FIELDS, MANIP_LABELS, MAYA_Z, MORE_DEFAULTS, MORE_LABELS, NODE, NOTICE,
                            PIVOT, SPECS, WORLD_X, BuildResult, Spec, add_spec)
 from .extrude_face import (_key, extrude, extrude_topology, face_axes, mesh_axes, mesh_axes_of, moved_vertices,  # noqa: F401
+                           extrude_world,
                            SMOOTHING_ANGLE, apply_smoothing, bbox_centre, pivot_params, place, renumber,
                            world_pivot)
 from .extrude_edge_vertex import EDGE, VERTEX, deselect_all, edge_frame, extrude_edges, extrude_vertices  # noqa: F401
@@ -199,10 +200,10 @@ class ALLSET_OT_extrude(_ExtrudeProps, bpy.types.Operator):
             rec.mesh_uid = ob.data.session_uid
             try:
                 faces = [f for f in bm.faces if f.select]
-                caps, moved = extrude(bm, faces, unit=unit, history_id=node_id, matrix=ob.matrix_world.copy(), **params,
-                                      **mesh_axes(ob, params))
+                caps, moved, rec.shape, seen = extrude_world(bm, faces, ob.matrix_world, unit=unit,
+                                                             history_id=node_id, **params)
                 if not given:
-                    params.update(pivot_params(moved, ob.matrix_world, unit))
+                    params.update(pivot_params(moved, seen, unit))
                 rec.start_values = {f: params[f] for f in PIVOT}
                 _store(rec, bm, caps, moved, params)
                 keep(context, ob, rec)

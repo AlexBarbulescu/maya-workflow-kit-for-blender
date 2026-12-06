@@ -17,6 +17,8 @@ Row forms:
   ("maya", material prop, label, input name)  a value stored through a Material property (get/set) that edits that
                                  input, with the input's map button
   ("missing", label, note)       Maya attribute Blender doesn't have: a greyed row with the note
+  ("engine", engines, row)       a row that only the render engines ``engines`` (a set of engine ids, or the name of
+                                 a ``compat`` set) use: greyed with their names in other engines
 
 ``TEMPLATE`` names the Maya Attribute Editor template a section list follows
 (tests/test_step11_outliner_ae.py); ``None`` = no Maya template.
@@ -78,6 +80,12 @@ TRANSFORM = [
 ]
 
 # --- mesh shape (Maya Attribute Editor mesh shape tab) ---------------------------------
+def _CYCLES_ONLY(attr, label):
+    # an object render setting only Cycles uses (EEVEE renders the camera and shadow rays only)
+    return ("engine", frozenset({'CYCLES'}), ("prop", "ob", attr, label))
+
+
+
 MESH = [
     S("Mesh Component Display", False,
       ("prop", "ob", "show_wire", "Wireframe on Shaded"),
@@ -90,10 +98,12 @@ MESH = [
     S("Render Stats", False,
       ("prop", "ob", "visible_camera", "Primary Visibility"),
       ("prop", "ob", "visible_shadow", "Casts Shadows"),
-      ("prop", "ob", "visible_diffuse", "Visible in Diffuse"),
-      ("prop", "ob", "visible_glossy", "Visible in Reflections"),
-      ("prop", "ob", "visible_transmission", "Visible in Refractions"),
-      ("prop", "ob", "visible_volume_scatter", "Visible in Volume"),
+      _CYCLES_ONLY("visible_diffuse", "Visible in Diffuse"),
+      _CYCLES_ONLY("visible_glossy", "Visible in Reflections"),
+      _CYCLES_ONLY("visible_transmission", "Visible in Refractions"),
+      _CYCLES_ONLY("visible_volume_scatter", "Visible in Volume"),
+      ("prop", "ob", "is_holdout", "Hold-Out"),
+      _CYCLES_ONLY("is_shadow_catcher", "Shadow Catcher"),
       ("prop", "ob", "hide_render", "Hide in Render")),
     S("Object Display", False,
       ("prop", "ob", "display_type", "Display Type")),
@@ -125,43 +135,71 @@ CAMERA = [
       ("prop", "data", "allset_locator_scale", "Locator Scale")),
     S("Orthographic Views", False,
       ("prop", "data", "type", "Projection"),
-      ("prop", "data", "ortho_scale", "Orthographic Width")),
+      ("prop", "data", "ortho_scale", "Orthographic Width"),
+      ("engine", "PANORAMA_ENGINES", ("prop", "data", "panorama_type", "Panoramic Type"))),
 ]
 
 # --- lights (Maya Attribute Editor point / directional light tabs) ----------------------
 def _light_main(power):
-    """Type, Color, then Blender's Power (a sun: Strength) where Maya has Intensity, Emit Diffuse / Specular."""
+    """Type, Color, then Blender's Power (a sun: Strength) where Maya has Intensity, Emit Diffuse / Specular. Maya's
+    Emit Diffuse / Emit Specular are on / off switches: the light object's Diffuse / Glossy ray visibility, which both
+    render engines follow."""
     return (("prop", "data", "type", "Type"),
-            ("prop", "data", "color", "Color"),
+            ("draw", "light_color"),
             ("prop", "data", "energy", power),
-            ("prop", "data", "diffuse_factor", "Emit Diffuse"),
-            ("prop", "data", "specular_factor", "Emit Specular"))
+            ("prop", "ob", "visible_diffuse", "Emit Diffuse"),
+            ("prop", "ob", "visible_glossy", "Emit Specular"))
 
 
 _LIGHT_MAIN = _light_main("Power")
 # Maya's Decay Rate: Blender lights fall off with the square of the distance
 _DECAY = ("missing", "Decay Rate", "Blender lights fall off with distance squared; in Cycles a Light Falloff node "
                                    "in the light's node tree (Shader Editor) changes it")
+_CYCLES = frozenset({'CYCLES'})
+_EEVEE = frozenset({'BLENDER_EEVEE'})
 
 
-def _render_engine(*rows):
-    """The render engine's own light attributes, in a section of their own like Maya's renderer section of a light
-    (Exposure, Normalize, Spread, Max Bounces): Blender's light settings that have no Maya attribute above."""
-    return S("Cycles", False,
+def _only(engines, owner, attr, label):
+    return ("engine", engines, ("prop", owner, attr, label))
+
+
+def _render_engine(*rows, normalize=True):
+    """The render engine's own light attributes, in a section of their own after the light's Maya sections, where
+    Maya's renderer adds its section of a light: colour temperature, Exposure, Normalize, the light's shape extras
+    ``rows``, the other ray visibility switches, EEVEE's Influence factors and the Cycles settings. Every row keeps
+    its place in both engines; one the current engine doesn't use is greyed with the engine's name. ``normalize``
+    False: the light's Maya section already has Normalize (area lights, like Maya's)."""
+    return S("Renderer", False,
+             ("prop", "data", "use_temperature", "Use Temperature"),
+             ("prop", "data", "temperature", "Temperature"),
              ("prop", "data", "exposure", "Exposure"),
-             ("prop", "data", "normalize", "Normalize"), *rows,
-             ("prop", "data", "cycles.max_bounces", "Max Bounces"),
-             ("prop", "data", "cycles.use_multiple_importance_sampling", "Multiple Importance"),
-             ("prop", "data", "cycles.is_caustics_light", "Shadow Caustics"))
+             *((("prop", "data", "normalize", "Normalize"),) if normalize else ()), *rows,
+             subs=[
+                 S("Ray Visibility", True,
+                   ("prop", "ob", "visible_camera", "Camera"),
+                   ("prop", "ob", "visible_transmission", "Transmission"),
+                   ("prop", "ob", "visible_volume_scatter", "Volume Scatter")),
+                 S("Influence", True,
+                   _only(_EEVEE, "data", "diffuse_factor", "Diffuse"),
+                   _only(_EEVEE, "data", "specular_factor", "Glossy"),
+                   _only(_EEVEE, "data", "transmission_factor", "Transmission"),
+                   _only(_EEVEE, "data", "volume_factor", "Volume Scatter")),
+                 S("Light Paths", True,
+                   _only(_CYCLES, "data", "cycles.max_bounces", "Max Bounces"),
+                   _only(_CYCLES, "data", "cycles.use_multiple_importance_sampling", "Multiple Importance"),
+                   _only(_CYCLES, "data", "cycles.is_caustics_light", "Shadow Caustics"),
+                   ("draw", "light_group")),
+             ])
 
 
 _SOFT_FALLOFF = ("prop", "data", "use_soft_falloff", "Soft Falloff")
+_RADIUS = ("prop", "data", "shadow_soft_size", "Radius")
 POINT_LIGHT = [
     S("Point Light Attributes", True, *_LIGHT_MAIN, _DECAY),
     S("Shadows", False, ("prop", "data", "use_shadow", "Use Shadows"), subs=[
         S("Raytrace Shadow Attributes", True, ("prop", "data", "shadow_soft_size", "Light Radius")),
     ]),
-    _render_engine(_SOFT_FALLOFF),
+    _render_engine(_RADIUS, _SOFT_FALLOFF),
 ]
 DIRECTIONAL_LIGHT = [
     S("Directional Light Attributes", True, *_light_main("Strength")),
@@ -172,19 +210,22 @@ DIRECTIONAL_LIGHT = [
 ]
 # Spot and area lights: Maya's layout is the point light's.
 SPOT_LIGHT = [
-    S("Spot Light Attributes", True, *_LIGHT_MAIN,
-      ("prop", "data", "spot_size", "Cone Angle"),
-      ("prop", "data", "spot_blend", "Penumbra"), _DECAY),
-    S("Shadows", False, ("prop", "data", "use_shadow", "Use Shadows"),
-      ("prop", "data", "shadow_soft_size", "Light Radius")),
-    _render_engine(_SOFT_FALLOFF),
+    S("Spot Light Attributes", True, *_LIGHT_MAIN, _DECAY,         # Maya's order: Decay, then the cone rows
+      ("prop", "data", "allset_cone_angle", "Cone Angle"),        # Maya's angles, the same as the Channel Box's
+      ("prop", "data", "allset_penumbra_angle", "Penumbra Angle"),
+      ("prop", "data", "allset_dropoff", "Dropoff")),
+    S("Shadows", False, ("prop", "data", "use_shadow", "Use Shadows"), subs=[
+        S("Raytrace Shadow Attributes", True, ("prop", "data", "shadow_soft_size", "Light Radius")),
+    ]),
+    _render_engine(_RADIUS, _SOFT_FALLOFF),
 ]
 AREA_LIGHT = [
     S("Area Light Attributes", True, *_LIGHT_MAIN,
       ("prop", "data", "shape", "Shape"),
-      ("prop", "data", "size", "Size"), _DECAY),
+      ("prop", "data", "size", "Size"), _DECAY, ("prop", "data", "normalize", "Normalize")),
     S("Shadows", False, ("prop", "data", "use_shadow", "Use Shadows")),
-    _render_engine(("prop", "data", "spread", "Spread"), ("prop", "data", "cycles.is_portal", "Portal")),
+    _render_engine(_only(_CYCLES, "data", "spread", "Spread"), _only(_CYCLES, "data", "cycles.is_portal", "Portal"),
+                   normalize=False),
 ]
 
 # --- material: Blender's Principled BSDF, its inputs by Blender's names in the order of Blender's material panel --

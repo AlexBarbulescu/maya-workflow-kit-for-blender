@@ -12,10 +12,10 @@ from mathutils import Quaternion, Vector
 from bpy_extras.view3d_utils import location_3d_to_region_2d
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from sim import check, ev, run, setup, step, tap, view3d, win, MODULE  # noqa: E402
+from sim import check, ev, modal_names, run, setup, step, tap, view3d, win, MODULE, SLIDE_OPS  # noqa: E402
 
 C = {}
-SLIDES = ('TRANSFORM_OT_edge_slide', 'TRANSFORM_OT_vert_slide')
+SLIDES = SLIDE_OPS
 MOVES = ('TRANSFORM_OT_translate', 'ALLSET_OT_live_translate', 'ALLSET_OT_manip_move')  # #601: the kit's handle drag
 
 
@@ -44,7 +44,7 @@ def on_an_edge(co):
 
 
 def running(names):
-    return [op.bl_idname for op in win().modal_operators if op.bl_idname in names]
+    return [name for name in modal_names() if name in names]
 
 
 def moved_points():
@@ -168,7 +168,7 @@ def case(prefix, what, start, delta, slide, **kw):
         moved = moved_points()
         ran = C.get(prefix) or ()
         if slide:
-            check(f"{what}: runs the edge slide ({ran})", 'TRANSFORM_OT_edge_slide' in ran)
+            check(f"{what}: runs the edge slide ({ran})", bool(ran))
             check(f"{what}: the 4 loop vertices slid along the side edges "
                   f"({[tuple(round(c, 3) for c in co) for _i, co in moved]})",
                   len(moved) == 4 and all(on_an_edge(co) for _i, co in moved))

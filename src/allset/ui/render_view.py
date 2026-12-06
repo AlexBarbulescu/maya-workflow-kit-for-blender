@@ -7,7 +7,9 @@ Result has render slots (J / Alt+J switch between them), and a render goes into 
 
 - Keep Image = record the shown slot as kept (``allset_kept`` on the Render Result image) and make the first
   slot that isn't kept active (a new slot when all are), so the next render doesn't replace the kept one;
-- Remove Image = clear the shown slot and forget it.
+- Remove Image = clear the shown slot and forget it;
+- Remove All Images = clear every slot, forget them all and show the first;
+- the channel choice (Maya's R / G / B / A / Luminance buttons) = the Image Editor's Display Channels.
 
 The buttons are drawn at the start of the Image Editor header when it shows Render Result (``ui/shelf.py`` already
 wraps ``IMAGE_HT_header.draw`` and calls ``draw_header`` first). ``ALLSET_MT_render_using`` = Render > Render Using
@@ -54,6 +56,16 @@ def remove(image, image_user=None):
     return index
 
 
+def remove_all(image, image_user=None):
+    """Clear every slot (when the editor's image user is known), forget the kept ones and show the first."""
+    slots = image.render_slots
+    if image_user is not None:
+        for slot in slots:
+            slot.clear(image_user)
+    image[KEPT_PROP] = []
+    slots.active_index = 0
+
+
 class ALLSET_OT_render_keep_image(bpy.types.Operator):
     """Keep this image: the next render goes into a new render slot (Maya Render View Keep Image).
 Blender: Render Slots, J / Alt+J to compare"""
@@ -85,6 +97,23 @@ class ALLSET_OT_render_remove_image(bpy.types.Operator):
         space = context.space_data
         user = space.image_user if space is not None and space.type == 'IMAGE_EDITOR' else None
         remove(render_result(), user)
+        _redraw(context)
+        return {'FINISHED'}
+
+
+class ALLSET_OT_render_remove_all_images(bpy.types.Operator):
+    """Remove every image (clear all render slots) (Maya Render View Remove All Images)"""
+    bl_idname = "allset.render_remove_all_images"
+    bl_label = "Remove All Images"
+
+    @classmethod
+    def poll(cls, context):
+        return render_result() is not None
+
+    def execute(self, context):
+        space = context.space_data
+        user = space.image_user if space is not None and space.type == 'IMAGE_EDITOR' else None
+        remove_all(render_result(), user)
         _redraw(context)
         return {'FINISHED'}
 
@@ -137,13 +166,21 @@ def draw_header(layout, context):
     row.operator("allset.render", text="Render", icon='RENDER_STILL')
     row.operator("allset.render_keep_image", text="Keep Image", icon='PINNED')
     row.operator("allset.render_remove_image", text="Remove Image", icon='X')
+    row.operator("allset.render_remove_all_images", text="Remove All", icon='TRASH')
     slots = image.render_slots
     done = kept(image)
     row.label(text=f"{slots.active.name}{' (kept)' if slots.active_index in done else ''} · {len(done)} kept")
+    # the render's layer and pass (Maya's AOV choice in its render view toolbar), here too so a small render
+    # window still shows it; Blender draws the same choice again at the end of its own header
+    image_user = getattr(space, "image_user", None)
+    if image_user is not None:
+        layout.row(align=True).template_image_layers(image, image_user)
+    layout.prop(space, "display_channels", text="")       # Maya's channel buttons (R / G / B / A / Luminance)
     layout.separator()
 
 
-classes = (ALLSET_OT_render_keep_image, ALLSET_OT_render_remove_image, ALLSET_MT_render_using,
+classes = (ALLSET_OT_render_keep_image, ALLSET_OT_render_remove_image, ALLSET_OT_render_remove_all_images,
+           ALLSET_MT_render_using,
            ALLSET_MT_test_resolution)
 
 

@@ -74,6 +74,13 @@ def test_every_key_is_a_kit_string():
             assert not en.endswith("...") or tr.endswith("..."), (locale, en, tr)
 
 
+def test_no_garbled_text():
+    """Every text is readable: no UTF-8 bytes read as Latin-1 (C1 control characters, 'ã' / 'ç' + C1 pairs)."""
+    for locale, strings in i18n.LANGUAGES.items():
+        for en, tr in strings.items():
+            assert not any(0x80 <= ord(c) <= 0x9f for c in tr), (locale, en[:60])
+
+
 def test_every_template_string_has_a_text_in_every_language():
     """Each shipped language has a text for every string of the English template (labels, tooltips, notices)."""
     import json

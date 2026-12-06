@@ -1908,6 +1908,17 @@
    "View All Interactive Tutorials...": "View All Interactive Tutorials...",
    "YouTube Learning Channel": "YouTube Learning Channel"
   },
+  "Main menu/Renderer": {
+   "Area Light": "Area Light",
+   "Light Portal": "Light Portal",
+   "Lights": "Lights",
+   "Mesh Light": "Mesh Light",
+   "Photometric Light": "Photometric Light",
+   "Physical Sky": "Physical Sky",
+   "Render View": "Render View",
+   "Renderer": "Renderer",
+   "Skydome Light": "Skydome Light"
+  },
   "Main menu/Menu sets": {
    "Animation": "Animation",
    "Common": "Common",
@@ -5226,7 +5237,6 @@
    "Blender has no HumanIK control rigs, character mapping or redirection: bone collections group the controls. Character sets: Control > Create Character Set.": "Blender has no HumanIK control rigs, character mapping or redirection: bone collections group the controls. Character sets: Control > Create Character Set.",
    "Blender has no HumanIK: this menu leads to the bundled Rigify add-on (meta-rig, Generate Rig, rig settings and controls).": "Blender has no HumanIK: this menu leads to the bundled Rigify add-on (meta-rig, Generate Rig, rig settings and controls).",
    "Blender has no Hypershade: the Shader Editor is the graph, its Hypershade sidebar tab the browser (add nodes with Shift+A).": "Blender has no Hypershade: the Shader Editor is the graph, its Hypershade sidebar tab the browser (add nodes with Shift+A).",
-   "Blender has no Light Editor: an Outliner window lists the scene lights; its eye and camera icons turn them off, Light Properties hold their values.": "Blender has no Light Editor: an Outliner window lists the scene lights; its eye and camera icons turn them off, Light Properties hold their values.",
    "Blender has no NURBS cone: a NURBS cylinder with its top row of points closed.": "Blender has no NURBS cone: a NURBS cylinder with its top row of points closed.",
    "Blender has no NURBS cube: six NURBS surface patches under an empty, like Maya's group.": "Blender has no NURBS cube: six NURBS surface patches under an empty, like Maya's group.",
    "Blender has no NURBS square: four straight NURBS curves under an empty, like Maya's group.": "Blender has no NURBS square: four straight NURBS curves under an empty, like Maya's group.",
@@ -5396,6 +5406,7 @@
    "Edit Mode": "Edit Mode",
    "Edit mode": "Edit mode",
    "Edit mode tools": "Edit mode tools",
+   "Emission shader": "Emission shader",
    "Emit from Object": "Emit from Object",
    "Empty + Decimate modifier": "Empty + Decimate modifier",
    "Enable All Caches on Selected": "Enable All Caches on Selected",
@@ -5417,9 +5428,12 @@
    "Hide Selected (Edit Mode)": "Hide Selected (Edit Mode)",
    "Hook modifier": "Hook modifier",
    "Hook with falloff": "Hook with falloff",
+   "IES Texture node (Cycles)": "IES Texture node (Cycles)",
    "Ik Blend + joint keys": "Ik Blend + joint keys",
    "Image > Save As": "Image > Save As",
    "Image display": "Image display",
+   "In Blender any mesh gives light through an Emission shader in its material (Hypershade): both render engines light the scene with it.": "In Blender any mesh gives light through an Emission shader in its material (Hypershade): both render engines light the scene with it.",
+   "In Blender's Cycles a light's node tree takes an IES Texture node for a photometric (.ies) profile: select the light, open the Shader Editor and add the node.": "In Blender's Cycles a light's node tree takes an IES Texture node for a photometric (.ies) profile: select the light, open the Shader Editor and add the node.",
    "Indices overlay": "Indices overlay",
    "Interactive Bind Skin": "Interactive Bind Skin",
    "Interactive Bind Skin Tool": "Interactive Bind Skin Tool",
@@ -5427,6 +5441,7 @@
    "Knife Project": "Knife Project",
    "Knife Project cuts the mesh along a projected outline. It does not create a curve on the surface.": "Knife Project cuts the mesh along a projected outline. It does not create a curve on the surface.",
    "Layer brush": "Layer brush",
+   "Light table": "Light table",
    "Line Art / Freestyle": "Line Art / Freestyle",
    "Link + Library Override": "Link + Library Override",
    "Linked data": "Linked data",
@@ -5458,7 +5473,6 @@
    "Object Properties > Visibility > Holdout": "Object Properties > Visibility > Holdout",
    "Object menu": "Object menu",
    "Object types filter": "Object types filter",
-   "Outliner (lights)": "Outliner (lights)",
    "Outliner / Purge": "Outliner / Purge",
    "Outliner / Select > Hierarchy": "Outliner / Select > Hierarchy",
    "Particle system": "Particle system",
@@ -5514,6 +5528,7 @@
    "Stereoscopy (Views)": "Stereoscopy (Views)",
    "Stored rotation": "Stored rotation",
    "Subdivision Surface modifier": "Subdivision Surface modifier",
+   "The Light Editor lists the scene's lights with Enable, Isolate, Color, Intensity (Blender's Power) and Exposure; Blender lights have no Samples of their own.": "The Light Editor lists the scene's lights with Enable, Isolate, Color, Intensity (Blender's Power) and Exposure; Blender lights have no Samples of their own.",
    "The Range Slider is part of the Timeline header in Blender: it hides with the Timeline.": "The Range Slider is part of the Timeline header in Blender: it hides with the Timeline.",
    "Timeline Playback popover": "Timeline Playback popover",
    "Timeline area": "Timeline area",
@@ -6289,6 +6304,13 @@
    "Local Rotate Y": "Local Rotate Y",
    "Local Rotate Z": "Local Rotate Z"
   },
+  "Labels/operators/face_marquee": {
+   "3D View": "3D View",
+   "Box Select": "Box Select",
+   "Edges": "Edges",
+   "Lasso Select": "Lasso Select",
+   "UV Editor": "UV Editor"
+  },
   "Labels/operators/file_io": {
    "Animation": "Animation",
    "Convert to / from a Maya scene: centimetres and Y up": "Convert to / from a Maya scene: centimetres and Y up",
@@ -6772,6 +6794,10 @@
   "Labels/operators/lattice_pick": {
    "Box Select": "Box Select"
   },
+  "Labels/operators/light_link_select": {
+   "Links": "Links",
+   "Select Lights": "Select Lights"
+  },
   "Labels/operators/live": {
    "Add Selected": "Add Selected",
    "Live Surfaces": "Live Surfaces",
@@ -7236,7 +7262,8 @@
    "Visibility": "Visibility"
   },
   "Labels/operators/option_windows_modify": {
-   "Keep original": "Keep original"
+   "Keep original": "Keep original",
+   "Snap to polygon face": "Snap to polygon face"
   },
   "Labels/operators/option_windows_prims": {
    "Round cap": "Round cap"
@@ -7559,7 +7586,9 @@
   },
   "Labels/operators/poly_maya": {
    "Add Divisions": "Add Divisions",
+   "Alignment": "Alignment",
    "Always merge for two vertices": "Always merge for two vertices",
+   "Automatic": "Automatic",
    "Circularize": "Circularize",
    "Evenly Distribute": "Evenly Distribute",
    "Make Hole": "Make Hole",
@@ -7567,6 +7596,8 @@
    "Merge mode": "Merge mode",
    "Normal Offset": "Normal Offset",
    "Radial Offset": "Radial Offset",
+   "Surface (average)": "Surface (average)",
+   "Surface (per-vertex)": "Surface (per-vertex)",
    "Threshold": "Threshold",
    "Twist": "Twist"
   },
@@ -7730,6 +7761,10 @@
    "Render": "Render",
    "Write Image": "Write Image"
   },
+  "Labels/operators/renderer_lights": {
+   "Light Portal": "Light Portal",
+   "Physical Sky": "Physical Sky"
+  },
   "Labels/operators/repeat_maya": {
    "No recent commands": "No recent commands",
    "Recent Commands": "Recent Commands",
@@ -7821,11 +7856,15 @@
   "Labels/operators/shape_attrs": {
    "Center Of Interest": "Center Of Interest",
    "Center Of Interest in scene units, like Maya (kept by the kit)": "Center Of Interest in scene units, like Maya (kept by the kit)",
+   "Cone Angle": "Cone Angle",
+   "Cone Angle in degrees, like Maya: Blender's spot Size without the penumbra": "Cone Angle in degrees, like Maya: Blender's spot Size without the penumbra",
    "Depth map shadow bias, like Maya (kept by the kit)": "Depth map shadow bias, like Maya (kept by the kit)",
    "Dmap Bias": "Dmap Bias",
    "Dropoff": "Dropoff",
    "Lens Squeeze Ratio": "Lens Squeeze Ratio",
    "Lens Squeeze Ratio of the camera, like Maya (kept by the kit; Blender's camera doesn't use it)": "Lens Squeeze Ratio of the camera, like Maya (kept by the kit; Blender's camera doesn't use it)",
+   "Penumbra Angle": "Penumbra Angle",
+   "Penumbra Angle in degrees, like Maya: Blender's spot Blend (a positive angle widens the cone, a negative one softens it inward)": "Penumbra Angle in degrees, like Maya: Blender's spot Blend (a positive angle widens the cone, a negative one softens it inward)",
    "Shad Color": "Shad Color",
    "Shadow color, like Maya (kept by the kit; Blender's shadows are black)": "Shadow color, like Maya (kept by the kit; Blender's shadows are black)",
    "Shutter Angle": "Shutter Angle",
@@ -7992,9 +8031,7 @@
    "Scale": "Scale",
    "Scale so the bounding box gets the size of the last selected object's": "Scale so the bounding box gets the size of the last selected object's",
    "Scaling": "Scaling",
-   "Set Orientation": "Set Orientation",
    "Snap Points": "Snap Points",
-   "Snap Together Tool": "Snap Together Tool",
    "Status Line magnet: while something is live, turn Make Live off": "Status Line magnet: while something is live, turn Make Live off",
    "Step Snap": "Step Snap",
    "Toggle": "Toggle",
@@ -8003,6 +8040,17 @@
    "World X": "World X",
    "World Y": "World Y",
    "World Z": "World Z"
+  },
+  "Labels/operators/snap_together": {
+   "Mode": "Mode",
+   "Move and rotate object(s)": "Move and rotate object(s)",
+   "Move object(s) only": "Move object(s) only",
+   "Snap Together Tool": "Snap Together Tool",
+   "Snap Together Tool: click a point on the object to move": "Snap Together Tool: click a point on the object to move",
+   "Snap Together Tool: click a point on the object to snap to": "Snap Together Tool: click a point on the object to snap to",
+   "Snap Together Tool: press Enter to snap, or click to pick either point again": "Snap Together Tool: press Enter to snap, or click to pick either point again",
+   "Snap to polygon face": "Snap to polygon face",
+   "Use the centre and normal of the clicked face": "Use the centre and normal of the clicked face"
   },
   "Labels/operators/soft_select": {
    "Maya soft selection (one setting for object and component mode; B)": "Maya soft selection (one setting for object and component mode; B)",
@@ -8717,6 +8765,7 @@
    "Blender's selectable arrow at the right of the Maya Outliner rows": "Blender's selectable arrow at the right of the Maya Outliner rows",
    "Camera / Projection Buttons": "Camera / Projection Buttons",
    "Camera Names": "Camera Names",
+   "Center": "Center",
    "Center Zone Only": "Center Zone Only",
    "Clamped": "Clamped",
    "Clicking or dragging in the Graph Editor can pick curves": "Clicking or dragging in the Graph Editor can pick curves",
@@ -8768,6 +8817,8 @@
    "Hotbox Style": "Hotbox Style",
    "Hotbox shows the menus of every menu set, not only the current one (on by default, like Maya)": "Hotbox shows the menus of every menu set, not only the current one (on by default, like Maya)",
    "How Maya marking menus are shown": "How Maya marking menus are shown",
+   "How a marquee or lasso picks faces in the 3D View: every face it touches, or the faces whose centre lies inside it (face centres then show as dots)": "How a marquee or lasso picks faces in the 3D View: every face it touches, or the faces whose centre lies inside it (face centres then show as dots)",
+   "How a marquee or lasso picks faces in the UV Editor (Maya's UV Editor always takes whole faces)": "How a marquee or lasso picks faces in the UV Editor (Maya's UV Editor always takes whole faces)",
    "How many Blue Pencil frames after the current one are ghosted": "How many Blue Pencil frames after the current one are ghosted",
    "How many Blue Pencil frames before the current one are ghosted": "How many Blue Pencil frames before the current one are ghosted",
    "How many autosaves of each scene are kept when Limit Autosaves is on": "How many autosaves of each scene are kept when Limit Autosaves is on",
@@ -8886,6 +8937,8 @@
    "Scene Concepts": "Scene Concepts",
    "Scene Timecode": "Scene Timecode",
    "Scene unit scale 0.01 with centimetres and Maya camera clipping (0.1 - 10000) for this file and new files. Physics, light falloff and importers assume 1 BU = 1 m. Turning it off restores the previous values": "Scene unit scale 0.01 with centimetres and Maya camera clipping (0.1 - 10000) for this file and new files. Physics, light falloff and importers assume 1 BU = 1 m. Turning it off restores the previous values",
+   "Select UV faces with": "Select UV faces with",
+   "Select faces with": "Select faces with",
    "Selected objects show their wireframe over shading, like Maya (lead light green, others white); in wireframe shading unselected objects are Maya's dark blue": "Selected objects show their wireframe over shading, like Maya (lead light green, others white); in wireframe shading unselected objects are Maya's dark blue",
    "Selecting channels in the Channel Box selects their curves, and S keys only the selected channels": "Selecting channels in the Channel Box selects their curves, and S keys only the selected channels",
    "Selecting keys in the Graph Editor moves the current time to the earliest selected key": "Selecting keys in the Graph Editor moves the current time to the earliest selected key",
@@ -8967,6 +9020,7 @@
    "When the selection changes, the Graph Editor refits its value axis to the curves it shows (Maya View > Auto Frame)": "When the selection changes, the Graph Editor refits its value axis to the curves it shows (Maya View > Auto Frame)",
    "Where autosaves go": "Where autosaves go",
    "While some curves have selected keys or tangents, Graph Editor clicks and marquees pick the keys of those curves first": "While some curves have selected keys or tangents, Graph Editor clicks and marquees pick the keys of those curves first",
+   "Whole face": "Whole face",
    "With the Scale Keys tool (r) the Graph Editor draws a box around the selected keys: drag a side to scale them in time or value, a corner for both": "With the Scale Keys tool (r) the Graph Editor draws a box around the selected keys: drag a side to scale them in time or value, a corner for both",
    "Write each curve's Maya name (pCube1.translateX) beside its last key in the Graph Editor": "Write each curve's Maya name (pCube1.translateX) beside its last key in the Graph Editor",
    "Write every command run from a menu, shelf or marking menu into the Script Editor history (as the Python call the kit runs)": "Write every command run from a menu, shelf or marking menu into the Script Editor history (as the Python call the kit runs)",
@@ -9060,6 +9114,7 @@
    "Extra Attributes": "Extra Attributes",
    "Harden (Flat)": "Harden (Flat)",
    "Joint Orient": "Joint Orient",
+   "Light Group": "Light Group",
    "Render Levels": "Render Levels",
    "Reset All": "Reset All",
    "Reset Character": "Reset Character",
@@ -9833,6 +9888,32 @@
   "Labels/ui/layout_fit": {
    "Fit Maya Layout Columns": "Fit Maya Layout Columns"
   },
+  "Labels/ui/light_editor": {
+   "Enable Light": "Enable Light",
+   "Isolate Light": "Isolate Light",
+   "Light Editor": "Light Editor",
+   "No lights in the scene": "No lights in the scene",
+   "Select Light": "Select Light",
+   "Tool": "Tool"
+  },
+  "Labels/ui/light_linking_editor": {
+   "Edit": "Edit",
+   "Highlight": "Highlight",
+   "Illuminated Objects": "Illuminated Objects",
+   "Left": "Left",
+   "Light Linking Editor": "Light Linking Editor",
+   "Light Sources": "Light Sources",
+   "Light centric light linking": "Light centric light linking",
+   "Light-Centric": "Light-Centric",
+   "Link / Unlink": "Link / Unlink",
+   "Mode": "Mode",
+   "Object centric light linking": "Object centric light linking",
+   "Object-Centric": "Object-Centric",
+   "Right": "Right",
+   "Search": "Search",
+   "Select Highlighted": "Select Highlighted",
+   "Tool": "Tool"
+  },
   "Labels/ui/manipulator": {
    "Maya Manipulator": "Maya Manipulator"
   },
@@ -10254,10 +10335,13 @@
    "Tool": "Tool"
   },
   "Labels/ui/render_settings_panel": {
-   "Common": "Common"
+   "Common": "Common",
+   "Render Settings Tabs": "Render Settings Tabs"
   },
   "Labels/ui/render_view": {
    "Keep Image": "Keep Image",
+   "Remove All": "Remove All",
+   "Remove All Images": "Remove All Images",
    "Remove Image": "Remove Image",
    "Render": "Render",
    "Render Using": "Render Using",
@@ -10615,7 +10699,6 @@
   "Labels/ui/status_line_buttons": {
    "Component": "Component",
    "IPR Render": "IPR Render",
-   "Light Editor": "Light Editor",
    "Object": "Object",
    "Render Settings": "Render Settings",
    "Selection Mask": "Selection Mask",
@@ -10783,6 +10866,10 @@
    "Shell Borders": "Shell Borders",
    "Texture Borders": "Texture Borders",
    "UV Editor Display": "UV Editor Display"
+  },
+  "Labels/ui/uv_distortion": {
+   "Maya UV Editor UV Distortion (7): faces white where their UVs stretch the surface as much as the rest of their UV shell does, red where they have too little UV space (stretched), blue where they have too much": "Maya UV Editor UV Distortion (7): faces white where their UVs stretch the surface as much as the rest of their UV shell does, red where they have too little UV space (stretched), blue where they have too much",
+   "UV Distortion": "UV Distortion"
   },
   "Labels/ui/uv_image_dim": {
    "Dim": "Dim",
@@ -11514,12 +11601,13 @@
    "Add Divisions": "Add Divisions",
    "Adjust Edge Flow": "Adjust Edge Flow",
    "Adjustment": "Adjustment",
-   "Alignment: Automatic / Surface": "Alignment: Automatic / Surface",
+   "Alignment": "Alignment",
    "All": "All",
    "All keyable": "All keyable",
    "All non-deformer history": "All non-deformer history",
    "Assign unique name to children nodes": "Assign unique name to children nodes",
    "Auto complete (always on)": "Auto complete (always on)",
+   "Automatic": "Automatic",
    "Below": "Below",
    "Both": "Both",
    "Channels": "Channels",
@@ -11633,6 +11721,8 @@
    "Start/End": "Start/End",
    "Start/End vertex offset (0)": "Start/End vertex offset (0)",
    "Supporting Edges": "Supporting Edges",
+   "Surface (average)": "Surface (average)",
+   "Surface (per-vertex)": "Surface (per-vertex)",
    "Time Slider": "Time Slider",
    "Time offset": "Time offset",
    "Time pivot": "Time pivot",
@@ -11854,11 +11944,15 @@
    "Convert": "Convert",
    "Convert Geometry to Bounding Box Options": "Convert Geometry to Bounding Box Options",
    "Keep original": "Keep original",
+   "Move and rotate object(s)": "Move and rotate object(s)",
+   "Move object(s) only": "Move object(s) only",
    "Name": "Name",
    "Name suffix": "Name suffix",
    "One bounding box": "One bounding box",
    "One bounding box per shape": "One bounding box per shape",
-   "Represent hierarchy as": "Represent hierarchy as"
+   "Represent hierarchy as": "Represent hierarchy as",
+   "Snap Together Tool": "Snap Together Tool",
+   "Snap to polygon face": "Snap to polygon face"
   },
   "Option windows/option_windows_prims": {
    "1 Linear": "1 Linear",
@@ -12884,6 +12978,10 @@
   "Tooltips/operators/extrude_curve": {
    "Change the last extrusion along a curve (Maya: edit the polyExtrudeFace node). Blender keeps no edit-mode\nhistory, so only the last one can be changed": "Change the last extrusion along a curve (Maya: edit the polyExtrudeFace node). Blender keeps no edit-mode\nhistory, so only the last one can be changed"
   },
+  "Tooltips/operators/face_marquee": {
+   "Lasso on faces (Maya's Whole face / Center rule) or edges (every edge it touches)": "Lasso on faces (Maya's Whole face / Center rule) or edges (every edge it touches)",
+   "Marquee on faces: Maya's Whole face / Center rule (Shift toggles, Ctrl removes, Ctrl+Shift adds)": "Marquee on faces: Maya's Whole face / Center rule (Shift toggles, Ctrl removes, Ctrl+Shift adds)"
+  },
   "Tooltips/operators/file_io": {
    "Export the selected objects in the chosen format (Maya File > Export Selection)": "Export the selected objects in the chosen format (Maya File > Export Selection)",
    "Export the whole scene in the chosen format (Maya File > Export All)": "Export the whole scene in the chosen format (Maya File > Export All)",
@@ -13109,6 +13207,9 @@
   },
   "Tooltips/operators/lattice_pick": {
    "Marquee on lattice points where they are drawn (Shift toggles, Ctrl removes, Ctrl+Shift adds)": "Marquee on lattice points where they are drawn (Shift toggles, Ctrl removes, Ctrl+Shift adds)"
+  },
+  "Tooltips/operators/light_link_select": {
+   "Select the lights that light the selected objects (or whose shadows they cast)": "Select the lights that light the selected objects (or whose shadows they cast)"
   },
   "Tooltips/operators/live": {
    "Live surface history; middle-click to toggle the most recent live list": "Live surface history; middle-click to toggle the most recent live list",
@@ -13399,6 +13500,10 @@
   "Tooltips/operators/render_persp": {
    "Render with Blender's render; a scene without a camera renders through persp, placed where the view looks\nfrom (like Maya)": "Render with Blender's render; a scene without a camera renders through persp, placed where the view looks\nfrom (like Maya)"
   },
+  "Tooltips/operators/renderer_lights": {
+   "Light Portal: an area light marked as a Cycles portal; place it in a window or opening to guide the World's\nlight into an interior": "Light Portal: an area light marked as a Cycles portal; place it in a window or opening to guide the World's\nlight into an interior",
+   "Physical Sky: Blender's Sky Texture around the scene on the World (both render engines). Rotate Z of the\ndomeLight locator turns the sun; its Intensity attribute is the brightness": "Physical Sky: Blender's Sky Texture around the scene on the World (both render engines). Rotate Z of the\ndomeLight locator turns the sun; its Intensity attribute is the brightness"
+  },
   "Tooltips/operators/repeat_maya": {
    "Maya Recent Commands: click one to run it again (newest first)": "Maya Recent Commands: click one to run it again (newest first)",
    "Repeat the last command: menu, shelf and marking-menu items too (Maya G)": "Repeat the last command: menu, shelf and marking-menu items too (Maya G)",
@@ -13500,13 +13605,15 @@
    "Smart Extrude: grow, carve and stitch intersecting faces in the same mesh": "Smart Extrude: grow, carve and stitch intersecting faces in the same mesh"
   },
   "Tooltips/operators/snap_align": {
-   "Click a point on the object to move, then a point on the target: the object moves\nthere and turns so the surfaces face each other (Maya Modify > Snap Together Tool)": "Click a point on the object to move, then a point on the target: the object moves\nthere and turns so the surfaces face each other (Maya Modify > Snap Together Tool)",
    "Line the selected objects up along world X at the middle of their bounding boxes\n(Maya Modify > Snap Align Objects > Align Objects, default options)": "Line the selected objects up along world X at the middle of their bounding boxes\n(Maya Modify > Snap Align Objects > Align Objects, default options)",
    "Make the selected surface live: moves snap onto it. With nothing selected the live\nsurface is cleared (Maya Modify > Make Live)": "Make the selected surface live: moves snap onto it. With nothing selected the live\nsurface is cleared (Maya Modify > Make Live)",
    "Match the transforms of the selected objects, joints and controls to the last selected one\n(Maya Modify > Match Transformations)": "Match the transforms of the selected objects, joints and controls to the last selected one\n(Maya Modify > Match Transformations)",
    "Maya Step Snap of the Move / Rotate / Scale tool: off, relative to the start, or to\nabsolute steps (Discrete Move / Rotate / Snap Scale)": "Maya Step Snap of the Move / Rotate / Scale tool: off, relative to the start, or to\nabsolute steps (Discrete Move / Rotate / Snap Scale)",
    "Move (and turn) the first selected object so its points land on the last selected\nobject's points (Maya Modify > Snap Align Objects > Point to Point / 2 / 3 Points)": "Move (and turn) the first selected object so its points land on the last selected\nobject's points (Maya Modify > Snap Align Objects > Point to Point / 2 / 3 Points)",
    "Step Snap of the UV Editor's Move / Rotate / Scale tool: move, turn or scale UVs in fixed increments": "Step Snap of the UV Editor's Move / Rotate / Scale tool: move, turn or scale UVs in fixed increments"
+  },
+  "Tooltips/operators/snap_together": {
+   "Click a point on the object to move, then a point on the target, then press Enter: the object moves\nthere and turns so the surfaces face each other (Maya Modify > Snap Together Tool)": "Click a point on the object to move, then a point on the target, then press Enter: the object moves\nthere and turns so the surfaces face each other (Maya Modify > Snap Together Tool)"
   },
   "Tooltips/operators/soften_harden_edges": {
    "Soften edges whose faces meet at less than the angle, harden the rest: the selected edges in\ncomponent mode, every edge of the selected meshes in object mode (Maya Mesh Display > Soften/Harden)": "Soften edges whose faces meet at less than the angle, harden the rest: the selected edges in\ncomponent mode, every edge of the selected meshes in object mode (Maya Mesh Display > Soften/Harden)"
@@ -14013,6 +14120,18 @@
   "Tooltips/ui/layout_fit": {
    "Resize the Tool Box column / shelf row: the cursor sits on the area edge (where screen.area_move polls)\nfor a few timer ticks, then goes back": "Resize the Tool Box column / shelf row: the cursor sits on the area edge (where screen.area_move polls)\nfor a few timer ticks, then goes back"
   },
+  "Tooltips/ui/light_editor": {
+   "Light only with the isolated lights; turn the last Isolate off to bring every light back": "Light only with the isolated lights; turn the last Isolate off to bring every light back",
+   "Open the Light Editor: the scene's lights in a table (Enable, Isolate, Color, Intensity, Exposure)": "Open the Light Editor: the scene's lights in a table (Enable, Isolate, Color, Intensity, Exposure)",
+   "Select this light (Ctrl+click: add it to the selection or take it out)": "Select this light (Ctrl+click: add it to the selection or take it out)",
+   "Turn this light on or off in the viewport and the render": "Turn this light on or off in the viewport and the render"
+  },
+  "Tooltips/ui/light_linking_editor": {
+   "Highlight this row: its links show in the other list (Ctrl+click: add or remove, Shift+click: add)": "Highlight this row: its links show in the other list (Ctrl+click: add or remove, Shift+click: add)",
+   "Link this row to the highlighted rows of the other list, or unlink it when it is highlighted": "Link this row to the highlighted rows of the other list, or unlink it when it is highlighted",
+   "Open the Light Linking Editor: lights and the objects they light side by side, click to link or unlink": "Open the Light Linking Editor: lights and the objects they light side by side, click to link or unlink",
+   "Select the highlighted rows of this list in the scene": "Select the highlighted rows of this list in the scene"
+  },
   "Tooltips/ui/manipulator": {
    "A Rotate axis ring: only its front half is drawn and picked (picked on screen, ahead of the trackball).": "A Rotate axis ring: only its front half is drawn and picked (picked on screen, ahead of the trackball).",
    "One Maya manipulator handle: custom shapes, picked with a fatter invisible shape.": "One Maya manipulator handle: custom shapes, picked with a fatter invisible shape."
@@ -14156,6 +14275,7 @@
   "Tooltips/ui/render_view": {
    "Blender's Resolution % of the Output properties (Maya Render > Test Resolution): it sets the size of every\nrender": "Blender's Resolution % of the Output properties (Maya Render > Test Resolution): it sets the size of every\nrender",
    "Keep this image: the next render goes into a new render slot (Maya Render View Keep Image).\nBlender: Render Slots, J / Alt+J to compare": "Keep this image: the next render goes into a new render slot (Maya Render View Keep Image).\nBlender: Render Slots, J / Alt+J to compare",
+   "Remove every image (clear all render slots) (Maya Render View Remove All Images)": "Remove every image (clear all render slots) (Maya Render View Remove All Images)",
    "Remove the shown image (clear this render slot) (Maya Render View Remove Image)": "Remove the shown image (clear this render slot) (Maya Render View Remove Image)",
    "Render engine of the scene (Maya Render > Render Using)": "Render engine of the scene (Maya Render > Render Using)"
   },
@@ -14272,7 +14392,6 @@
    "Maya selection mode: Object (object mode) or Component (edit mode)": "Maya selection mode: Object (object mode) or Component (edit mode)",
    "Maya symmetry modes (Status Line ▾ list)": "Maya symmetry modes (Status Line ▾ list)",
    "Open Blender's render settings (Properties > Render) in a new window, like Maya's Render Settings window": "Open Blender's render settings (Properties > Render) in a new window, like Maya's Render Settings window",
-   "Open an Outliner window that lists only the scene's lights (Blender has no Light Editor)": "Open an Outliner window that lists only the scene's lights (Blender has no Light Editor)",
    "Toggle a Maya snap mode": "Toggle a Maya snap mode",
    "Toggle whether this kind of object can be selected (all 3D Views)": "Toggle whether this kind of object can be selected (all 3D Views)"
   },
@@ -14331,7 +14450,7 @@
    "Maya Tools > Move UV Shell: a click on a UV picks its whole shell, a drag moves it\n(Blender: UV shell selection + the Move tool; another UV tool goes back to UV selection)": "Maya Tools > Move UV Shell: a click on a UV picks its whole shell, a drag moves it\n(Blender: UV shell selection + the Move tool; another UV tool goes back to UV selection)",
    "Maya UV Editor Frame All (A) / Frame Selection (F): frame the shown UVs (object mode: the selected meshes')": "Maya UV Editor Frame All (A) / Frame Selection (F): frame the shown UVs (object mode: the selected meshes')",
    "Maya UV Editor View > Isolate Select > Add Selected / Remove Selected / Remove All": "Maya UV Editor View > Isolate Select > Add Selected / Remove Selected / Remove All",
-   "Maya UV Editor display keys: 4 Wireframe, 5 Shaded, 6 texture image, 8 shell borders, 9 texture borders": "Maya UV Editor display keys: 4 Wireframe, 5 Shaded, 6 texture image, 8 shell borders, 9 texture borders"
+   "Maya UV Editor display keys: 4 Wireframe, 5 Shaded, 6 texture image, 7 UV distortion, 8 shell borders,\n9 texture borders": "Maya UV Editor display keys: 4 Wireframe, 5 Shaded, 6 texture image, 7 UV distortion, 8 shell borders,\n9 texture borders"
   },
   "Tooltips/ui/uv_image_dim": {
    "Dim the image in the UV Editor (press and hold the menu item for the Image Dim Options)": "Dim the image in the UV Editor (press and hold the menu item for the Image Dim Options)"

@@ -5,7 +5,8 @@ While UV shells are picked whole (the kit's UV Shell selection mask, or Blender'
 off) the shell under the mouse is filled in the pre-selection red before the click, so you see which shell a click
 will take. A "UV Editor" MOUSEMOVE item (``allset.uv_shell_hover``, always PASS_THROUGH) remembers the mouse per
 editor; an Image Editor WINDOW POST_PIXEL handler draws the shell. Shell labels and triangles are cached per object
-and dropped on every mesh / object depsgraph update. Add-on preference ``uv_shell_preview`` turns it off.
+and dropped on every mesh / object depsgraph update. Add-on preference ``uv_shell_preview`` turns it off, and so
+does Preselection Highlight (``preselect_highlight``), which in Maya covers the UV Editor too.
 
 Single components get the same highlight: with UVs / UV edges / UV faces picked (UV Sync off: the UV select mode;
 UV Sync on: the mesh select mode) the UV, edge or face a click would take is drawn in the pre-selection red: the
@@ -40,7 +41,8 @@ def enabled(context):
         prefs = preferences.get(context)
     except AttributeError:
         return False
-    return bool(prefs.maya_mode and prefs.uv_shell_preview)
+    # Maya's one Preselection Highlight setting covers the UV Editor too (#661)
+    return bool(prefs.maya_mode and prefs.uv_shell_preview and prefs.preselect_highlight)
 
 
 def shell_mode(context):

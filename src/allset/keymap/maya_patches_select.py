@@ -146,8 +146,8 @@ def patch_select_through(kd):
     for km in SELECT_DRAG_KEYMAPS:
         for shift, ctrl in ((False, False), (True, False), (False, True), (True, True)):
             _add(kd, km, "allset.select_through",
-                 make_event("LEFTMOUSE", "CLICK_DRAG", shift=shift, ctrl=ctrl), first=True,
-                 shadows=(km,))   # in front of the select item on purpose (PASS_THROUGH)
+                 make_event("LEFTMOUSE", "CLICK_DRAG", shift=shift, ctrl=ctrl), {"lasso": True} if "Lasso" in km
+                 else None, first=True, shadows=(km,))   # in front of the select item on purpose (PASS_THROUGH)
 
 
 # Issue #205: Maya has no per-tool drag fallback — a drag off the Move / Rotate / Scale manipulator (or with any tool
@@ -187,6 +187,7 @@ def patch_uv_shell_select(kd):
     for km in UV_SHELL_DRAG_KEYMAPS:
         for shift, ctrl in mods:
             _add(kd, km, "allset.uv_shell_box", make_event("LEFTMOUSE", "CLICK_DRAG", shift=shift, ctrl=ctrl),
+                 {"lasso": True} if "Lasso" in km else None,
                  first=True, shadows=(km,))   # always PASS_THROUGH: Blender's box runs, the kit grows it after
 
 

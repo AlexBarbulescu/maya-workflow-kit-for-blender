@@ -18,6 +18,11 @@ For each selected vertex (``p`` = where it was, ``d`` = how far the plain rotate
 
 Faces, edge loops and single vertices therefore slide the way Maya slides them, and the same rules cover rings,
 partial loops and mixed selections.
+
+The Move tool (``shared``) slides the whole selection by one fraction of the edges instead: the lowest-numbered
+vertex that slides at all gives the fraction (how far it went over its edge's length), and every other vertex that
+slides goes that fraction of its own edge. A loop with edges of different lengths keeps its shape along them, like
+Maya.
 """
 import math
 
@@ -94,6 +99,15 @@ def candidate_edges(v, nbs, faces_of, faces, selected, face_rule):
 
 def slide_point(p, d, normal, cands, pos, bvh):
     """Where the vertex at ``p`` moved by ``d`` ends up (``cands`` = neighbour indices, ``pos`` = original points)."""
+    u, amount = slide_edge(p, d, normal, cands, pos, bvh)
+    if u is None:
+        return p.copy()
+    e = pos[u] - p
+    return p + e.normalized() * amount
+
+
+def slide_edge(p, d, normal, cands, pos, bvh):
+    """(neighbour the vertex at ``p`` slides toward, how far), or (None, 0.0) when it stays."""
     o = p + d
     q = None
     if normal.length > _EPS:
@@ -119,9 +133,8 @@ def slide_point(p, d, normal, cands, pos, bvh):
         if best_u is None or s > best_s:
             best_u, best_s = u, s
     if best_u is None or best_s <= _EPS or q.length < _EPS or best_s / q.length < _COS_MAX:
-        return p.copy()
-    e = pos[best_u] - p
-    return p + e.normalized() * min(best_s, e.length)
+        return None, 0.0
+    return best_u, min(best_s, (pos[best_u] - p).length)
 
 
 class Prepared:
@@ -148,23 +161,40 @@ class Prepared:
         self.cands = {v: candidate_edges(v, self.nbs[v], self.faces_of, self.faces, selected, face_rule)
                       for v in self.sel}
 
-    def apply(self):
-        """Put every selected vertex of the (rotated / scaled) mesh back on its edge."""
+    def slides(self):
+        """{vertex: (neighbour, how far)} for the (rotated / scaled / moved) mesh as it is now; None when the mesh
+        can't be read."""
         if self.bvh is None or not self.sel:
-            return
+            return None
         bm = bmesh.from_edit_mesh(self.ob.data)
         bm.verts.ensure_lookup_table()
         if len(bm.verts) != len(self.pos):
-            return
+            return None
         mw = self.ob.matrix_world
-        new = {}
+        out = {}
         for v in self.sel:
             p = self.pos[v]
-            new[v] = slide_point(p, mw @ bm.verts[v].co - p, self.normals[v], self.cands[v], self.pos, self.bvh)
-        for v, w in new.items():
-            bm.verts[v].co = self.inv @ w
+            out[v] = slide_edge(p, mw @ bm.verts[v].co - p, self.normals[v], self.cands[v], self.pos, self.bvh)
+        return out
+
+    def place(self, slides, fraction=None):
+        """Put every selected vertex on its edge: as far as ``slides`` says, or ``fraction`` of its edge."""
+        bm = bmesh.from_edit_mesh(self.ob.data)
+        bm.verts.ensure_lookup_table()
+        for v, (u, amount) in slides.items():
+            p = self.pos[v]
+            if u is not None:
+                e = self.pos[u] - p
+                p = p + e.normalized() * (amount if fraction is None else e.length * fraction)
+            bm.verts[v].co = self.inv @ p
         bm.normal_update()
         bmesh.update_edit_mesh(self.ob.data, loop_triangles=True, destructive=False)
+
+    def apply(self):
+        """Put every selected vertex of the (rotated / scaled) mesh back on its edge."""
+        slides = self.slides()
+        if slides is not None:
+            self.place(slides)
 
 
 def face_rule(context):
@@ -178,6 +208,23 @@ def prepare(context):
     return [Prepared(ob, rule) for ob in context.objects_in_mode_unique_data or () if ob.type == 'MESH']
 
 
-def apply(prepared):
-    for p in prepared:
-        p.apply()
+def apply(prepared, shared=False):
+    """Every prepared mesh back on its edges; ``shared`` (the Move tool): one fraction for the whole selection."""
+    if not shared:
+        for p in prepared:
+            p.apply()
+        return
+    found = [(p, p.slides()) for p in prepared]
+    fraction = None
+    for p, slides in found:
+        if not slides:
+            continue
+        lead = min((v for v, (u, _a) in slides.items() if u is not None), default=None)
+        if lead is not None:
+            u, amount = slides[lead]
+            length = (p.pos[u] - p.pos[lead]).length
+            fraction = amount / length if length > _EPS else 0.0
+            break
+    for p, slides in found:
+        if slides is not None:
+            p.place(slides, 0.0 if fraction is None else fraction)

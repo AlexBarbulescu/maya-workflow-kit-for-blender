@@ -6,8 +6,8 @@ drawn in the graph with the driver's value along the horizontal axis (the time a
 Its keys are picked and edited like keys of a time curve.
 The kit's driven key is a Blender driver whose F-curve holds those keys (``operators/driven_key.py``); Blender's
 Graph Editor draws and edits drivers only in its Drivers mode, so the kit draws the listed driven-key curves itself
-(WINDOW POST_VIEW, the channel's Maya colour, their keys, selected keys in the selected-key colour with their
-tangents), the same way as ``graph_layers`` draws other animation layers, and edits their keys
+(WINDOW POST_PIXEL, the channel's Maya colour, their keys at the kit's key size, selected keys in the selected-key
+colour with their tangents ending in handle points, drawn as triangles and polylines so every GPU backend shows them), the same way as ``graph_layers`` draws other animation layers, and edits their keys
 (``operators/graph_driven_keys.py``: click, marquee, drag, Delete, Copy / Paste; the key tools, tangents, infinity
 and framing take the selected driven keys along). Which curves: those of the listed channels
 (``graph_list.listed_nodes``); once rows are picked in the outliner only the picked rows' curves (a picked node row = all its curves), like the keyed curves. A summed
@@ -217,7 +217,44 @@ def lines(context, region, space):
     return out
 
 
+def _px(region, pts):
+    import numpy as np
+    from .graph_keys_draw import to_region
+    return to_region(region, np.asarray(pts, dtype=np.float64).reshape(-1, 2)) if len(pts) else np.zeros((0, 2))
+
+
+def draw_items(context, region, space):
+    """What ``draw`` draws, in region pixels and drawing order: ('LINE_STRIP' / 'LINES', points, rgba, width) and
+    ('DISCS', centres, rgba, (inner, outer) radius). Keys are discs at the kit's Key Size (Blender's key size when
+    it is off), unselected in the theme's key colour, selected in its selected-key colour; a selected key's tangents
+    are grey lines ending in a handle point, like the keyed curves' tangents."""
+    from .graph_handles import LINE_RGBA
+    from .graph_keys_draw import blender_handle_radii, handle_radii, key_size, radii
+    items = lines(context, region, space)
+    if not items:
+        return []
+    theme = context.preferences.themes[0].graph_editor
+    curves = context.preferences.themes[0].common.curves
+    size = key_size(context) or KEY_PX
+    _r_in, r_out = radii(context, size)
+    h_in, h_out = handle_radii(context, size)[:2] if key_size(context) else blender_handle_radii(context)
+    ui = _ui(context)
+    out = [('LINE_STRIP', _px(region, pts), rgba, 1.5 * ui) for rgba, pts, _k, _s, _t in items]
+    for _rgba, _pts, _keys, _sel, tan in items:
+        if tan:
+            seg = _px(region, tan)
+            out.append(('LINES', seg, LINE_RGBA, ui))
+            out.append(('DISCS', seg[1::2], (*tuple(curves.handle_vertex)[:3], 1.0), (h_in, h_out)))
+    for _rgba, _pts, keys, sel, _tan in items:
+        for pts, colour in ((keys, theme.vertex), (sel, theme.vertex_select)):
+            if pts:
+                out.append(('DISCS', _px(region, pts), (*tuple(colour)[:3], 1.0), (0.0, r_out)))
+    return out
+
+
 def draw():
+    """Driven-key curves, tangents and keys (WINDOW POST_PIXEL). Triangles and polylines, which every GPU backend
+    draws at the asked size (sized points and wide plain lines are OpenGL only)."""
     context = bpy.context
     region = context.region
     space = context.space_data
@@ -227,37 +264,31 @@ def draw():
     try:
         if not editor_chrome.is_graph(space) or not editor_chrome.enabled(context):
             return
-        items = lines(context, region, space)
+        items = draw_items(context, region, space)
     except (AttributeError, ReferenceError, TypeError):
         return
     if not items:
         return
-    theme = context.preferences.themes[0].graph_editor
-    key_rgba = (*tuple(theme.vertex)[:3], 1.0)
-    sel_rgba = (*tuple(theme.vertex_select)[:3], 1.0)
-    from .graph_handles import LINE_RGBA
-    shader = gpu.shader.from_builtin('UNIFORM_COLOR')
+    from .graph_keys_draw import rim_vertices, rim_indices, CORNERS
+    line = gpu.shader.from_builtin('POLYLINE_UNIFORM_COLOR')
+    flat = gpu.shader.from_builtin('UNIFORM_COLOR')
     gpu.state.blend_set('ALPHA')
-    gpu.state.line_width_set(1.5)
-    for rgba, pts, _keys, _sel, _tan in items:
-        batch = batch_for_shader(shader, 'LINE_STRIP', {"pos": pts})
-        shader.uniform_float("color", rgba)
-        batch.draw(shader)
-    gpu.state.line_width_set(1.0)
-    for _rgba, _pts, _keys, _sel, tan in items:
-        if tan:
-            batch = batch_for_shader(shader, 'LINES', {"pos": tan})
-            shader.uniform_float("color", LINE_RGBA)
-            batch.draw(shader)
-    from .graph_keys_draw import key_size
-    gpu.state.point_size_set((key_size(context) or KEY_PX) * _ui(context))
-    for _rgba, _pts, keys, sel, _tan in items:
-        for pts, rgba in ((keys, key_rgba), (sel, sel_rgba)):
-            if pts:
-                batch = batch_for_shader(shader, 'POINTS', {"pos": pts})
-                shader.uniform_float("color", rgba)
-                batch.draw(shader)
-    gpu.state.point_size_set(1.0)
+    for kind, pts, rgba, size in items:
+        if not len(pts):
+            continue
+        if kind == 'DISCS':
+            verts = rim_vertices(pts, size[0], size[1], width=region.width, height=region.height)
+            if not len(verts):
+                continue
+            batch = batch_for_shader(flat, 'TRIS', {"pos": verts}, indices=rim_indices(len(verts) // CORNERS).tolist())
+            flat.uniform_float("color", rgba)
+            batch.draw(flat)
+            continue
+        batch = batch_for_shader(line, kind, {"pos": [tuple(p) for p in pts]})
+        line.uniform_float("viewportSize", (region.width, region.height))
+        line.uniform_float("lineWidth", size)
+        line.uniform_float("color", rgba)
+        batch.draw(line)
     gpu.state.blend_set('NONE')
 
 
@@ -265,7 +296,7 @@ _handle = []
 
 
 def register():
-    _handle.append(bpy.types.SpaceGraphEditor.draw_handler_add(draw, (), 'WINDOW', 'POST_VIEW'))
+    _handle.append(bpy.types.SpaceGraphEditor.draw_handler_add(draw, (), 'WINDOW', 'POST_PIXEL'))
 
 
 def unregister():

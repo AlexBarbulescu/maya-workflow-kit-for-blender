@@ -1,8 +1,8 @@
 """#481: the Channel Box SHAPES rows of a camera, a light and a locator are Maya's shape channels in Maya's order with
 Maya's names: camera Horizontal / Vertical Film Aperture (inches), Focal Length, Lens Squeeze Ratio, F Stop, Focus
 Distance, Shutter Angle, Center Of Interest, Locator Scale (no clip planes); point / directional / spot lights Color
-R / G / B, the intensity row, Use Ray Trace Shadows, Shad Color R / G / B, Use Depth Map Shadows, Dmap Bias (spot: Cone
-Angle, Penumbra Angle, Dropoff); a locator's locatorShape1 Local Position X / Y / Z and Local Scale X / Y / Z."""
+R / G / B, the intensity row, Use Ray Trace Shadows, Shad Color R / G / B, Light Radius (point and spot, #664), Use
+Depth Map Shadows, Dmap Bias (spot: Cone Angle, Penumbra Angle, Dropoff); a locator's locatorShape1 Local Position X / Y / Z and Local Scale X / Y / Z."""
 
 from importlib import import_module
 
@@ -86,6 +86,8 @@ def test_light_shape_rows():
         labels = _shape_labels(ob)
         power = "Strength" if kind == 'DIRECTIONAL_LIGHT' else "Power"      # Blender's, where Maya has Intensity
         want = ["Color R", "Color G", "Color B", power] + SHADOW_ROWS
+        if kind != 'DIRECTIONAL_LIGHT':
+            want.insert(want.index("Shad Color B") + 1, "Light Radius")
         if kind == 'SPOT_LIGHT':
             want += ["Cone Angle", "Penumbra Angle", "Dropoff"]
         assert labels == want, (kind, labels)
@@ -97,6 +99,28 @@ def test_light_shadow_row():
         key = _shape_keys(ob)["Use Ray Trace Shadows"]
         cb.set_value(ob, key, False)
         assert ob.data.use_shadow is False, kind
+
+
+def test_light_radius_row():
+    """#664: Light Radius = Blender's light Radius (a length), typed and keyed on it; not on a directional or area
+    light."""
+    units = import_module(kit.MODULE + ".operators.units")
+    for kind in ('POINT_LIGHT', 'SPOT_LIGHT'):
+        ob = _new(kind)
+        light = ob.data
+        key = _shape_keys(ob)["Light Radius"]
+        assert _close(cb.get_value(ob, key), light.shadow_soft_size / units.maya_unit()), kind
+        cb.set_value(ob, key, 0.75)
+        assert _close(light.shadow_soft_size, 0.75 * units.maya_unit()), (kind, light.shadow_soft_size)
+        cb.set_value(ob, key, -1.0)
+        assert light.shadow_soft_size == 0.0, kind
+        cb.set_selected_channels([key])
+        bpy.context.scene.frame_set(1)
+        assert bpy.ops.allset.cb_key_selected() == {'FINISHED'}
+        curves = sorted((f.data_path, f.array_index) for f in kit.fcurves(light))
+        assert curves == [("shadow_soft_size", 0)], curves
+    for kind in ('DIRECTIONAL_LIGHT', 'AREA_LIGHT'):
+        assert "Light Radius" not in _shape_labels(_new(kind)), kind
 
 
 def test_light_kept_rows():

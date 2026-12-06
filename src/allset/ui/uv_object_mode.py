@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """UV Editor in object mode (#603): like Maya, the UV Editor shows the UVs of the selected meshes whether or not a
 component mode is on. Blender draws them only faintly outside edit mode, so the kit draws their UV edges at full
-strength (and, with Shaded on, the front-facing / flipped face colours of ``uv_display``) for every selected, visible
-mesh object while the scene is in object mode. Picking UVs still needs a component mode: RMB in the UV Editor opens
+strength (and, with Shaded on, the front-facing / flipped face colours of ``uv_display``; ``uv_distortion`` fills the
+faces instead while UV Distortion is on) for every selected, visible mesh object while the scene is in object mode. Picking UVs still needs a component mode: RMB in the UV Editor opens
 the Face / Edge / UV / Vertex / UV Shell marking menu there (``marking.resolve``), like Maya.
 
 The lines are read from the mesh's active UV map (``Mesh.uv_layers.active``) and cached per mesh until a depsgraph
@@ -123,7 +123,8 @@ def _draw():
         if not got:
             return
         gpu.state.blend_set('ALPHA')
-        if context.window_manager.allset_uv_face_colors:
+        wm = context.window_manager
+        if wm.allset_uv_face_colors and not getattr(wm, "allset_uv_distortion", False):     # (UV Distortion instead)
             from .uv_display import FLIPPED_RGBA, FRONT_RGBA
             shader = gpu.shader.from_builtin('UNIFORM_COLOR')
             for i, rgba in ((1, FRONT_RGBA), (2, FLIPPED_RGBA)):

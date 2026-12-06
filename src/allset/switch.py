@@ -169,16 +169,14 @@ def _append_workspaces(path, names):
 
 def _users_startup_workspaces(window):
     """The workspaces of the user's own startup file appended to the open file; returns the one to show (the one
-    the user's file showed, else Layout, else the first), or None when there is no user startup file."""
+    the user's file showed, else Layout, else the first), or None when there is no user startup file or it has no
+    Blender workspace."""
     path = user_startup_file()
     if path is None:
         return None
-    try:
-        with bpy.data.libraries.load(path) as (src, _dst):
-            names = list(src.workspaces)
-    except (OSError, RuntimeError) as ex:
-        print("Maya Workflow Kit: startup file not read:", ex)
-        return None
+    names = _startup_names(path)        # without the Maya workspaces of a startup file saved from a Maya scene
+    if not names:
+        return None                     # Blender's own are appended instead
     got = _append_workspaces(path, names)
     for name in (START_WORKSPACE["name"], "Layout"):
         if name in got:
@@ -193,12 +191,31 @@ MAYA_SUFFIX = " (Maya)"
 MAYA_NAME_KEY = "allset_maya_name"      # a Maya workspace renamed in Blender mode: its name in the template
 
 
+_startup_read = {}     # (path, modification time) -> the startup file's Blender workspace names
+
+
 def _startup_names(path):
+    """The names of the Blender workspaces of startup file ``path``. A startup file saved from a Maya scene also
+    carries Maya workspaces: those are left out, they are no Blender layout to go back to (#669). Read in temporary
+    data, once per version of the file."""
     try:
-        with bpy.data.libraries.load(path) as (src, _dst):
-            return list(src.workspaces)
+        key = (path, os.path.getmtime(path))
+    except OSError:
+        return []
+    names = _startup_read.get(key)
+    if names is not None:
+        return list(names)
+    try:
+        with bpy.data.temp_data() as temp:
+            with temp.libraries.load(path) as (src, dst):
+                every = list(src.workspaces)
+                dst.workspaces = list(every)
+            names = [name for name, ws in zip(every, dst.workspaces) if ws is not None and not is_maya_workspace(ws)]
     except (OSError, RuntimeError):
         return []
+    _startup_read.clear()
+    _startup_read[key] = names
+    return list(names)
 
 
 def _blender_names():
