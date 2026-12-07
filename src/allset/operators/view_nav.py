@@ -5,6 +5,8 @@ tumble under Emulate 3 Button Mouse, and Alt+Shift drags locked to one axis. Ent
 ``start_track``, ``chord_held`` / ``chord_mode``, ``dolly_distance``; the 2D editors are in view_nav_2d.
 """
 
+import math
+
 import bpy
 from mathutils import Vector
 
@@ -236,10 +238,25 @@ class ALLSET_OT_tool_nav(bpy.types.Operator):
 DOLLY_PX_PER_DOUBLING = 150.0     # px of drag (at UI scale 1) that halve / double the view distance
 
 
-def dolly_distance(distance0, dx, dy, ui_scale=1.0, invert=False):
+DOLLY_MIN_FACTOR = 1e-4            # an orthographic width never drops below this part of its start width
+
+
+def dolly_distance(distance0, dx, dy, ui_scale=1.0, invert=False, width=None, ortho=False):
     """View distance after a dolly drag of (dx, dy) px (y up) from ``distance0``: right or down = in, left or up =
     out, so a right-and-up drag cancels, like Maya; reversed with ``invert`` (Blender's Invert Zoom Direction
-    preference)."""
+    preference).
+
+    With ``width`` (the view's width in px) the speed follows the view like Maya: a drag of s = (dx - dy) / width
+    multiplies a perspective distance by exp(-2 s) and an orthographic width (``ortho``) by (1 - s), so a drag
+    across the whole view is the same hand move in a small or a large view. Without it, every
+    ``DOLLY_PX_PER_DOUBLING`` px halve / double the distance."""
+    if width:
+        s = (dx - dy) / float(max(width, 1))
+        if invert:
+            s = -s
+        if ortho:
+            return distance0 * max(1.0 - s, DOLLY_MIN_FACTOR)
+        return distance0 * math.exp(-2.0 * s)
     step = (dx - dy) / (DOLLY_PX_PER_DOUBLING * max(ui_scale, 0.1))
     return distance0 * (2.0 ** (step if invert else -step))
 
@@ -356,6 +373,9 @@ class ALLSET_OT_dolly(bpy.types.Operator):
         self._last = (self.press_x, self.press_y) if handed else (event.mouse_x, event.mouse_y)
         self._drag = [0, 0]
         self._d0 = self._camera.d0 if self._camera is not None else rv3d.view_distance
+        # Maya's dolly speed follows the view's width; an orthographic view / camera changes its width linearly
+        self._width = context.region.width if context.region is not None else None
+        self._ortho = self._camera.ortho if self._camera is not None else not rv3d.is_perspective
         # the button that started it: RMB for Alt+RMB, LMB for the Dolly Tool (ui/camera_tools.py)
         button = self.press_button if handed else event.type
         self._button = button if button in {'LEFTMOUSE', 'MIDDLEMOUSE', 'RIGHTMOUSE'} else 'RIGHTMOUSE'
@@ -372,8 +392,8 @@ class ALLSET_OT_dolly(bpy.types.Operator):
             if not drag_jump(context.region, dx, dy):
                 self._drag[0] += dx
                 self._drag[1] += dy
-            distance = dolly_distance(self._d0, self._drag[0], self._drag[1],
-                                      context.preferences.system.ui_scale or 1.0, invert_zoom(context))
+            distance = dolly_distance(self._d0, self._drag[0], self._drag[1], invert=invert_zoom(context),
+                                      width=self._width, ortho=self._ortho)
             if self._camera is not None:
                 self._camera.apply(context, distance)
             else:

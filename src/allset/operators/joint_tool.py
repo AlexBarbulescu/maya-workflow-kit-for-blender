@@ -40,6 +40,8 @@ def click_point(region, rv3d, coord):
 def new_skeleton(context):
     """``skeleton1``: an armature, selected, active, in edit mode (its origin goes on its first joint, add_joint)."""
     arm = bpy.data.armatures.new(SKELETON_BASE)
+    from .joint_display import stamp
+    stamp(arm, context.scene)
     ob = bpy.data.objects.new(SKELETON_BASE, arm)
     context.view_layer.active_layer_collection.collection.objects.link(ob)
     naming.apply_maya_name(ob, SKELETON_BASE, rename_data=False)
@@ -160,9 +162,8 @@ def joint_sphere_radius(arm, bone):
     maya = bone.get(RADIUS)
     if maya is not None:     # the Maya joint radius (Joint Tool variable bone size) is the click sphere
         # x Display > Animation > Joint Size (Maya jointDisplayScale); the armature's own scale leaves it alone
-        from .joint_display import joint_size, skeleton_scale
-        size = joint_size(bpy.context.scene)
-        return float(maya) * units.radius_unit(bpy.context.scene) * skeleton_scale(arm) * size
+        from .joint_display import radius_factor
+        return float(maya) * radius_factor(arm, bpy.context.scene)
     if arm.data.display_type != 'OCTAHEDRAL':
         return 0.0
     src = bone.parent if bone.parent is not None and bone.use_connect else bone

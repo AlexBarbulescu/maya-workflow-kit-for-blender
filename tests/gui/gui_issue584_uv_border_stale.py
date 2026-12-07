@@ -68,9 +68,20 @@ def s_prepare():
     orig = ud.to_region
 
     def to_region(points, p0, p1):
-        C["calls"].append(len(points))
+        if not C.get("kit_points"):
+            C["calls"].append(len(points))
         return orig(points, p0, p1)
     ud.to_region = to_region
+    # the selected UV points and their edges (#686) are drawn with the same helper: leave them out of the count
+    up = mod(".ui.uv_points")
+    for name in ("draw_edges", "draw_points"):
+        def wrapped(*args, _f=getattr(up, name), **kw):
+            C["kit_points"] = True
+            try:
+                return _f(*args, **kw)
+            finally:
+                C["kit_points"] = False
+        setattr(up, name, wrapped)
     a.tag_redraw()
 
 

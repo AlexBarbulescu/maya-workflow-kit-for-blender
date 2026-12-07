@@ -47,7 +47,7 @@ from .. import update_summary
 from .. import compat
 from ..operators import uv_arrays, uv_tools
 from .. import i18n
-from . import uv_face_stipple, uv_manipulator
+from . import uv_face_stipple, uv_manipulator, uv_points
 
 BORDER_PX = 3.0                        # shell / texture border width
 SHELL_RGB = (0.25, 0.75, 1.0)          # Toggle Shell Borders colour (the kit's choice)
@@ -345,26 +345,32 @@ def _draw():
             got = _lines(context, wm, space)
         if got is None:
             return
-        faces, pts, sel, dots, stipple = got
+        faces, pts, sel, dots, stipple, marks = got
+        theme = context.preferences.themes[0].image_editor
+        scale = context.preferences.system.ui_scale or 1.0
         if faces:
             _draw_faces(faces, p0, p1)
         if stipple:
             uv_face_stipple.draw(np.concatenate(stipple), lambda q: to_region(q, p0, p1))
+        if marks:
+            uv_points.draw_edges(np.concatenate([m[1] for m in marks]), lambda q: to_region(q, p0, p1), theme,
+                                 scale, region)
         if not pts:
-            if stipple:
+            if marks:
+                _draw_marks(marks, context, p0, p1, theme, scale)
+            if stipple or marks:
                 uv_manipulator.draw_again(drawn)
             return
-        theme = context.preferences.themes[0].image_editor
         if wm.allset_uv_shell_borders:
             rgb = SHELL_RGB
         else:
             rgb = tuple(theme.wire_edit)[:3]
-        scale = context.preferences.system.ui_scale or 1.0
         shader = gpu.shader.from_builtin('POLYLINE_UNIFORM_COLOR')
         gpu.state.blend_set('ALPHA')
         shader.uniform_float("viewportSize", (region.width, region.height))
         shader.uniform_float("lineWidth", BORDER_PX * scale)
-        for lines, colour in ((pts, rgb), (sel, tuple(theme.edge_select)[:3])):
+        # picking points with the kit's colours: no selected-edge colour (#686)
+        for lines, colour in ((pts, rgb), ([] if marks else sel, tuple(theme.edge_select)[:3])):
             if lines:
                 shader.uniform_float("color", (*colour, 1.0))
                 batch_for_shader(shader, 'LINES', {"pos": to_region(np.concatenate(lines), p0, p1).tolist()}).draw(shader)
@@ -372,23 +378,33 @@ def _draw():
         # the UV Editor drew its UV points and the manipulator before this handler: draw them again over the
         # border lines, so a selected UV on a border and the manipulator stay visible, like Maya (#594)
         if dots:
-            _draw_points(dots, p0, p1, theme, scale)
+            _draw_points(dots, p0, p1, theme, scale, selected=not marks)
+        if marks:
+            _draw_marks(marks, context, p0, p1, theme, scale)
         uv_manipulator.draw_again(drawn)
     except (ReferenceError, AttributeError, ValueError):
         _forget()
 
 
+def _draw_marks(marks, context, p0, p1, theme, scale):
+    pts = np.concatenate([m[0] for m in marks])
+    uv_points.draw_points(pts, lambda q: to_region(q, p0, p1), uv_points.colour(context.scene.tool_settings),
+                          uv_points.side(theme, scale))
+
+
 def _forget():
     _cache.clear()
     uv_face_stipple.forget()
+    uv_points.forget()
     _drag.clear()      # kept loops of a mesh that has gone (undo, edit mode left)
     uv_arrays.invalidate()
 
 
 def _lines(context, wm, space):
     """What this redraw draws: (face triangle sets [(rgba, points)], border points, selected border points,
-    UV points drawn over the borders [(points, selected mask)], selected face triangle points), or None when nothing
-    is drawn. Everything is read before anything is drawn."""
+    UV points drawn over the borders [(points, selected mask)], selected face triangle points, the kit's selected
+    points [(point UVs, edge side line points)] (#686)), or None when nothing is drawn. Everything is read before
+    anything is drawn."""
     ts = context.scene.tool_settings
     synced = ts.use_uv_select_sync
     obs = _edit_meshes(context)
@@ -397,14 +413,18 @@ def _lines(context, wm, space):
     stipple = []
     kit_faces = uv_face_stipple.enabled()
     stippled = kit_faces and uv_face_stipple.face_mode(ts)
+    pointed = kit_faces and point_mode(ts)
+    marks = []
     if uv_arrays.editing_now(wm):
         # a UV drag runs: the mesh is not read (crash fix, operators/uv_arrays.py); the borders follow the drag
         # from the loops kept before it, so they stay on screen (#571)
         follow = _only_follow_modals(wm)
         if stippled and follow:
             stipple = [p for p in (uv_face_stipple.points(ob, synced, True) for ob in obs) if p is not None and len(p)]
+        if pointed and follow:
+            marks = [m for m in (uv_points.marks(ob, synced, True) for ob in obs) if m is not None]
         if not (wm.allset_uv_shell_borders or wm.allset_uv_texture_borders) or not follow:
-            return (faces, [], [], [], stipple) if stipple else None
+            return (faces, [], [], [], stipple, marks) if stipple or marks else None
         got = [(ob, g) for ob, g in ((ob, _drag_segments(ob, synced)) for ob in obs) if g is not None]
         pts = [g[0] for _ob, g in got if len(g[0])]
         sel = [g[1] for _ob, g in got if len(g[1])]
@@ -419,8 +439,10 @@ def _lines(context, wm, space):
             faces = _face_sets(obs, synced)
         if stippled:
             stipple = [p for p in (uv_face_stipple.points(ob, synced, False) for ob in obs) if p is not None and len(p)]
+        if pointed:
+            marks = [m for m in (uv_points.marks(ob, synced, False) for ob in obs) if m is not None]
         if not (wm.allset_uv_shell_borders or wm.allset_uv_texture_borders):
-            return faces, [], [], [], stipple
+            return faces, [], [], [], stipple, marks
         pts = [p for p in (segments_of(ob, synced) for ob in obs) if len(p)]
         sel = [p for p in (selected_segments(ob, synced) for ob in obs) if len(p)]
         if point_mode(ts):
@@ -428,7 +450,7 @@ def _lines(context, wm, space):
             dots = [d for d in dots if len(d[0])]
         for ob in obs:
             _keep_for_drag(ob, synced)
-    return faces, pts, sel, dots, stipple
+    return faces, pts, sel, dots, stipple, marks
 
 
 DOT_SIDES = 12
@@ -442,15 +464,16 @@ def dot_triangles(centres, radius):
     return (np.asarray(centres, np.float64)[:, None, :] + fan[None, :, :]).reshape(-1, 2)
 
 
-def _draw_points(dots, p0, p1, theme, scale):
+def _draw_points(dots, p0, p1, theme, scale, selected=True):
     """The UV points on the borders, drawn again over the border lines like the UV Editor's own: round, the theme's
-    vertex size; unselected first so a selected UV on top of an unselected one shows."""
+    vertex size; unselected first so a selected UV on top of an unselected one shows. ``selected`` off: only the
+    unselected ones (the kit draws the selected ones in its own colour, #686)."""
     shader = gpu.shader.from_builtin('UNIFORM_COLOR')
     gpu.state.blend_set('ALPHA')
     radius = (theme.vertex_size + 2) * scale / 2.0
     pts = np.concatenate([d[0] for d in dots])
     mask = np.concatenate([d[1] for d in dots])
-    for chosen, colour in ((pts[~mask], theme.vertex), (pts[mask], theme.vertex_select)):
+    for chosen, colour in ((pts[~mask], theme.vertex), (pts[mask] if selected else pts[:0], theme.vertex_select)):
         if len(chosen):
             shader.uniform_float("color", (*tuple(colour)[:3], 1.0))
             tris = dot_triangles(to_region(chosen, p0, p1), radius)

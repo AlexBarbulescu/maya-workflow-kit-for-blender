@@ -429,6 +429,44 @@ def _users_first(ids):
     return out
 
 
+def _swap_pointers(struct, swap):
+    """Set every editable ID pointer of ``struct`` that names a key of ``swap`` (linked ID pointer -> override)."""
+    for p in struct.bl_rna.properties:
+        if p.type != 'POINTER' or p.is_readonly or p.identifier in {"rna_type", "override_library", "original"}:
+            continue
+        try:
+            v = getattr(struct, p.identifier)
+        except (AttributeError, RuntimeError):
+            continue
+        if isinstance(v, bpy.types.ID):
+            new = swap.get(v.as_pointer())
+            if new is not None:
+                try:
+                    setattr(struct, p.identifier, new)
+                except (AttributeError, TypeError, RuntimeError):
+                    pass
+
+
+def _point_at_overrides(ob, swap):
+    """Object override ``ob``'s parent, constraint, modifier and driver targets: the overrides in ``swap`` in place
+    of their linked IDs."""
+    _swap_pointers(ob, swap)
+    for c in ob.constraints:
+        _swap_pointers(c, swap)
+    for m in ob.modifiers:
+        _swap_pointers(m, swap)
+    if ob.pose is not None:
+        for pb in ob.pose.bones:
+            for c in pb.constraints:
+                _swap_pointers(c, swap)
+    ad = ob.animation_data
+    if ad is not None:
+        for fc in ad.drivers:
+            for var in fc.driver.variables:
+                for t in var.targets:
+                    _swap_pointers(t, swap)
+
+
 def reference(path, ns, context, editable=True):
     """Bring the scene of ``path`` in as a reference under the collection ``ns``; returns that collection.
 
@@ -456,8 +494,14 @@ def reference(path, ns, context, editable=True):
         # an override takes the place of its linked ID in every local ID made before it: made users first (a mesh
         # before its skeleton, a collection before its objects), the overrides' collections, parents, skins,
         # constraints and drivers point at the overrides
-        for id_ in _users_first(ids):
-            id_.override_create(remap_local_usages=True)
+        made = [(id_, id_.override_create(remap_local_usages=True)) for id_ in _users_first(ids)]
+        # objects that use each other (a skeleton aiming at a control parented under it, a pole parented to a bone)
+        # can't all be made after their users: an override made before the one it uses still points at the hidden
+        # linked object (a control parented to the linked top). Point those uses at the overrides now.
+        swap = {src.as_pointer(): ov for src, ov in made if ov is not None}
+        for _src, ov in made:
+            if isinstance(ov, bpy.types.Object):
+                _point_at_overrides(ov, swap)
     if editable:
         # the source's names, not the ".001" Blender gave an override whose name was taken locally (Maya: prop:pCube1)
         for coll in list(group.children_recursive):
@@ -466,15 +510,6 @@ def reference(path, ns, context, editable=True):
         for ob in group.all_objects:
             if ob.library is None and not ob.name.startswith(f"{ns}:"):
                 ob.name = f"{ns}:{_source_name(ob)}"
-    if editable:
-        # a Radius is centimetres of the file the skeleton comes from: its joints keep their size next to its meshes
-        # when that file has other units than this scene (Maya converts the referenced file to the scene's units)
-        from . import joint_display, units
-        src_cm = units.cm_unit(linked)
-        for ob in group.all_objects:
-            if ob.type == 'ARMATURE' and ob.library is None and ob.override_library is not None:
-                if abs(src_cm - units.cm_unit(scene)) > 1e-12 * max(src_cm, 1.0):
-                    ob[joint_display.SOURCE_CM] = src_cm
     group["allset_reference"] = path
     return group
 

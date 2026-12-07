@@ -207,6 +207,15 @@ def s_case_set():
 
 
 @step
+def s_case_frame():
+    # the camera frame shows while a gate shows (#687): the "off" shot draws it too, so the two shots differ by the
+    # film gate only (set after the Overscan change above has updated the view)
+    ctx()["space_data"].overlay.show_camera_guides = True
+    for a in win().screen.areas:
+        a.tag_redraw()
+
+
+@step
 def s_case_off():
     screenshot(os.path.join(TMP, "off.png"))
     cam = C["cam"]
@@ -276,7 +285,7 @@ def s_case_render():
 def _steps_again():
     """Queue the case steps again for the next case."""
     sim = sys.modules["sim"]
-    sim._steps[0:0] = [s_case_set, s_case_off, s_case_check, s_case_render]
+    sim._steps[0:0] = [s_case_set, s_case_frame, s_case_off, s_case_check, s_case_render]
 
 
 @step

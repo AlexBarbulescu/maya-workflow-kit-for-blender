@@ -76,7 +76,8 @@ KINDS = {
     # create paths that used Blender's operators with
     # metre defaults. A joint = a bone in one armature: bone length 1.
     'JOINT': ("Joint", "skeleton", "object.armature_add", {"radius": 1.0}, None),
-    'TEXT': ("Type", "typeMesh", "object.text_add", {"radius": 1.0}, None),
+    # Maya's type stands upright facing the front camera, its depth toward it (#685)
+    'TEXT': ("Type", "typeMesh", "object.text_add", {"radius": 1.0}, LEVEL),
     # Maya's Free Image Plane faces the front camera with no image yet: an image empty, no file browser.
     'IMAGE_PLANE': ("Free Image Plane", "imagePlane", "object.empty_add", {"type": 'IMAGE', "radius": 1.0}, LEVEL),
 }
@@ -89,6 +90,14 @@ LOCATOR_PROP = "allset_locator"
 MAYA_CAMERA_LENS, MAYA_FILM_MM, MAYA_FILM_H_MM = 35.0, 36.0, 24.0
 MAYA_CAMERA_ORTHO_WIDTH = 30.0
 MAYA_GATE_MASK_OPACITY = 0.7
+
+# Create > Polygon Type (#685): the text "3D Type", capitals 9.385 units tall, 2.5 units deep (Blender's text
+# extrudes both ways from its middle, by ``extrude`` each way). TYPE_CAP = height of a capital T of Blender's
+# built-in font at text size 1.
+TYPE_BODY = "3D Type"
+TYPE_CAP_HEIGHT = 9.385
+TYPE_DEPTH = 2.5
+TYPE_CAP = 0.682
 
 # Operator properties that are lengths (scaled by units.maya_unit).
 LENGTHS = {"size", "radius", "depth", "radius1", "radius2", "major_radius", "minor_radius"}
@@ -150,9 +159,18 @@ def create(context, kind, maya_naming=True, overrides=None):
         ob[LOCATOR_PROP] = True
     if kind == 'JOINT':
         _first_joint(ob, maya_naming)
+    if kind == 'TEXT':
+        _maya_type(ob.data, k)
     if kind in ('CAMERA_AIM', 'CAMERA_AIM_UP'):
         _aim_rig(ob, kind == 'CAMERA_AIM_UP', k)
     return ob
+
+
+def _maya_type(data, k):
+    """A new Type: Maya's text, size and depth."""
+    data.body = TYPE_BODY
+    data.size = TYPE_CAP_HEIGHT / TYPE_CAP * k
+    data.extrude = TYPE_DEPTH / 2.0 * k
 
 
 def _first_joint(ob, maya_naming):

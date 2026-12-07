@@ -384,6 +384,36 @@ def s_many_time():
           f"by one; {inst2:.1f} ms in a still view", 0 < inst <= one * 0.75 and 0 < inst2 <= one * 0.4)
     check(f"22 redraws with {n} selected objects run the garbage collector {runs[0]} times (gen 0), "
           f"{runs[2]} full", runs[0] <= 6 and runs[2] == 0)
+    C["many_ms"] = (one, inst, inst2)
+
+
+@step
+def s_many_wire_shaded():
+    """Wireframe on Shaded: Blender draws its own wire on every object, the selection wire reads the view's depth
+    once a redraw and still draws the objects instanced."""
+    s = sw()
+    space = view3d()[0].spaces.active
+    space.overlay.show_wireframes = True
+    try:
+        s.INSTANCE_FROM = 10 ** 9
+        one = wire_ms(turn=0.01)
+        s.INSTANCE_FROM = C["default_from"]
+        inst = wire_ms(turn=0.01)
+        inst2 = wire_ms(20)
+        calls = []
+        real = s._draw_many
+        s._draw_many = lambda *args, **kw: (calls.append(kw.get("depth") is not None), real(*args, **kw))[1]
+        wire_ms(2)
+        many = calls.count(True)
+    finally:
+        if "real" in locals():
+            s._draw_many = real
+        s.INSTANCE_FROM = C["default_from"]
+        space.overlay.show_wireframes = False
+    print("GUI wire shaded", "one by one", one, "instanced", inst, inst2, "solid", C.get("many_ms"))
+    check(f"Wireframe on Shaded, {len(bpy.context.selected_objects)} selected objects: {inst:.1f} ms a redraw instanced ({many} instanced draws with the view's depth), "
+          f"{one:.1f} ms one by one; {inst2:.1f} ms in a still view",
+          many > 0 and 0 < inst <= one * 0.75 and 0 < inst2 <= one * 0.5)
 
 
 run()

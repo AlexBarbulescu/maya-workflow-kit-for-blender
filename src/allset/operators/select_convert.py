@@ -18,6 +18,8 @@ Every rule follows Maya's.
 - To Shell Border: only when part of the selection is on an open border: then every
   border component (same type) of those shells; nothing otherwise. To UV Shell Border (polySelectBorderShell 1):
   the open-border components of the shells the selection touches (UVs: the UV shell border).
+- To UV Shell (UV Editor): the component type stays; the selection grows to every component of the UV shells it
+  touches (a vertex: the shells of its faces).
 - To UVs (PolySelectConvert 4): faces -> their UVs; edges -> their UVs in the faces beside them; vertices -> every UV.
 - To Contained Edges / Faces: what the selection fully holds. Edges from faces = the edges inside the face selection
   (two or more faces, all selected; the outline and the open border of the mesh are left out), from vertices = both
@@ -48,6 +50,7 @@ KINDS = (
     ('FACE_PATH', "To Face Path", "The faces along the edge rings of the selected edges"),
     ('SHELL_BORDER', "To Shell Border", "The border components of the shells whose border is selected"),
     ('UV_SHELL_BORDER', "To UV Shell Border", "The border components of the UV shells of the selection"),
+    ('UV_SHELL', "To UV Shell", "Grow the selection to the whole UV shells it touches"),
     ('UVS', "To UVs", "The UVs of the selection (UV Editor, UV Sync Selection off)"),
     ('UV_PERIMETER', "To UV Perimeter", "The UVs on the perimeter of the selection (UV Editor)"),
     ('UV_EDGE_LOOP', "To UV Edge Loop", "The edge loops of the selected edges, up to a UV seam"),
@@ -309,6 +312,27 @@ def uv_shell_border(kind, elems):
     return border_components(kind, shell_faces(faces_touching(kind, elems)))
 
 
+def uv_shell_faces_in(bm, uv, faces):
+    """The shown faces of every UV shell that has one of ``faces``."""
+    if not faces:
+        return set()
+    out = set()
+    for island in uv_tools.islands(bm, uv, [f for f in bm.faces if not f.hide]):
+        if not faces.isdisjoint(island):
+            out.update(island)
+    return out
+
+
+def uv_shell(kind, elems, uv, bm):
+    """To UV Shell on vertices / edges / faces: the same kind, every one of the UV shells the selection touches."""
+    faces = uv_shell_faces_in(bm, uv, faces_touching(kind, elems))
+    if kind == 'FACE':
+        return faces
+    if kind == 'EDGE':
+        return {e for f in faces for e in f.edges}
+    return {v for f in faces for v in f.verts}
+
+
 # --- UV edge loop ------------------------------------------------------------------------------------
 
 def _uv_points(v, uv):
@@ -392,6 +416,8 @@ def convert(bm, kind_in, elems, what, uv=None):
         return kind_in, shell_border(kind_in, elems)
     if what == 'UV_SHELL_BORDER':
         return kind_in, uv_shell_border(kind_in, elems)
+    if what == 'UV_SHELL':
+        return kind_in, uv_shell(kind_in, elems, uv, bm)
     if what == 'UVS':
         return 'LOOP', uv_loops(kind_in, elems, uv)
     if what == 'UV_PERIMETER':
@@ -490,6 +516,12 @@ class ALLSET_OT_select_convert(bpy.types.Operator):
                          if compat.uv_vert_selected(lp, uv)}
                 results.append((ob, bm, uv, ('LOOP', uv_border_loops(bm, uv, loops))))
                 continue
+            if uv_mode and self.kind == 'UV_SHELL':
+                touched = {lp.face for f in bm.faces if f.select and not f.hide for lp in f.loops
+                           if compat.uv_vert_selected(lp, uv)}
+                shells = uv_shell_faces_in(bm, uv, touched) & {f for f in bm.faces if f.select}
+                results.append((ob, bm, uv, ('LOOP', {lp for f in shells for lp in f.loops})))
+                continue
             res = convert(bm, kind_in, elems, self.kind, uv)
             if res is not None and uv_mode and self.kind in ('GROW_LOOP', 'SHRINK_LOOP'):
                 res = ('LOOP', uv_loops('VERT', res[1], uv))      # UVs grow / shrink with their vertices
@@ -501,9 +533,10 @@ class ALLSET_OT_select_convert(bpy.types.Operator):
             return {'CANCELLED'}
         if any(r[3] is not None and r[3][0] == 'LOOP' for r in results):
             # a UV selection: Maya's UV component = sync off, every face shown (uv_components.set_component)
-            uv_tools.forget_mesh_selection()      # a conversion: no F12 selection to bring back (#80)
-            uv_tools.set_component(context, 'UV')
-            ts.uv_select_mode = 'VERTEX'
+            if not (from_uvs and uv_tools.in_uv_mode(context.scene)):
+                uv_tools.forget_mesh_selection()      # a conversion: no F12 selection to bring back (#80)
+                uv_tools.set_component(context, 'UV')
+                ts.uv_select_mode = 'VERTEX'
             for ob, bm, uv, res in results:
                 if res is not None:
                     select_loops(bm, uv, res[1])

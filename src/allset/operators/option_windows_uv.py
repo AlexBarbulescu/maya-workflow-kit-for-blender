@@ -10,7 +10,8 @@ origin) Blender's UV grid shows across and up; View > Grid itself still shows / 
 
 Unfold, Optimize and Layout: the menu item, Ctrl+U / Ctrl+L, the UV Toolkit buttons and the marking menu items all run
 with the saved values (operators/uv_tools.option_values). Unfold: 1 iteration, triangle flips prevented, no Layout after
-it. Optimize (operators/uv_optimize.py): 1 iteration, Surfangle 1, Power 100 (below 100 nothing moves, like Maya),
+it; Method Legacy unfolds conformally instead (UV border free, unselected UVs pinned, no constraint, no Rescale).
+Optimize (operators/uv_optimize.py): 1 iteration, Surfangle 1, Power 100 (below 100 nothing moves, like Maya),
 triangle flips prevented; Method Legacy (relax) relaxes the shells instead (UV border pinned, uniform edge weights, 5
 iterations).
 Layout: shells pre-scaled to their 3D size ratio, not turned, packed together into the 0-1 square without padding,
@@ -32,6 +33,20 @@ UNFOLD_MAP_SIZES = MAP_SIZES[:-1]        # Unfold's Map size has no Custom entry
 
 def _run_unfold(context, v):
     return bpy.ops.allset.uv_unfold('EXEC_DEFAULT', options=json.dumps(v))
+
+
+_UNFOLD_LEGACY_FIELDS = ("pin_border", "pin_uvs", "pin_which", "constraint", "rescale", "scale")
+
+
+def _unfold_enabled(v, name):
+    """Method Legacy switches the window to its own settings (Maya); the pin choice needs Pin UVs, Scale factor
+    needs Rescale."""
+    if name == "method":
+        return True
+    legacy = v["method"] == uv_optimize.UNFOLD_LEGACY
+    if name in _UNFOLD_LEGACY_FIELDS:
+        return legacy and (name != "pin_which" or v["pin_uvs"]) and (name != "scale" or v["rescale"])
+    return not legacy
 
 
 def _run_optimize(context, v):
@@ -112,6 +127,7 @@ def _run_uv_statistics(context, v):
 
 WINDOWS = [
     Window("uv_unfold", "Unfold UVs Options", "Unfold", None, [
+        F("method", "Method:", "enum", "Unfold3D", items=("Unfold3D", uv_optimize.UNFOLD_LEGACY)),
         F("iterations", "Iterations:", "int", 1, lo=0, hi=10),
         F("layout_uvs", "", "bool", False, text="Layout UVs"),
         # the map size and room space change no result, like Maya's
@@ -119,8 +135,17 @@ WINDOWS = [
         F("prevent_flips", "", "bool", True, text="Prevent triangle flips"),
         F("map_size", "Map size (Pixels):", "enum", "1024", items=UNFOLD_MAP_SIZES),
         F("room_space", "Room space (Pixels):", "int", 0, lo=0, hi=10),
-    ], _run_unfold, paths=("UV Editor/Modify/Unfold",),
-        missing=("Method: Legacy", "Fix non-manifold geometry")),
+        F("pin_border", "", "bool", False, text="Pin UV border"),
+        F("pin_uvs", "", "bool", True, text="Pin UVs"),
+        F("pin_which", "", "enum", uv_optimize.PIN_WHICH[1], items=uv_optimize.PIN_WHICH),
+        F("constraint", "Unfold constraint:", "enum", uv_optimize.UNFOLD_CONSTRAINTS[0],
+          items=uv_optimize.UNFOLD_CONSTRAINTS),
+        F("rescale", "", "bool", False, text="Rescale"),
+        F("scale", "Scale factor:", "float", 0.02, lo=0.00001, hi=10.0),
+    ], _run_unfold, paths=("UV Editor/Modify/Unfold",), enabled=_unfold_enabled,
+        missing=("Fix non-manifold geometry",
+                 "Legacy: Weight solver towards / Optimize to original (the local solver only)",
+                 "Legacy: Maximum iterations, Stopping threshold (always solved to the end)", "Legacy: Keep history")),
     Window("uv_optimize", "Optimize UVs Options", "Optimize", None, [
         F("method", "Method:", "enum", "Unfold3D", items=("Unfold3D", uv_optimize.LEGACY)),
         F("iterations", "Iterations:", "int", 1, lo=0, hi=10),

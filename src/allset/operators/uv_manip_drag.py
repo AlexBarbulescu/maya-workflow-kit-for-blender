@@ -14,7 +14,9 @@ the saved UVs (no undo step), snapped the way Blender's UV snapping snaps it:
 - V (UV points): the snap source goes onto the unselected UV drawn nearest the mouse within Blender's snap
   distance (Closest: the selected UV nearest that point);
 - J (step): a move counts in whole grid steps, a rotation in the 2D angle increment, a scale in tenths;
-- Ctrl inverts the snapping while held and Shift slows the drag, as in Blender's transforms.
+- Ctrl inverts the snapping while held and Shift slows the drag, as in Blender's transforms;
+- Ctrl+Shift held at the press of a Move drag slides the UVs along their UV edges instead (Maya's edge transform
+  constraint, ``uv_slide``): the drag goes on as a slide until it ends, whatever the keys do meanwhile.
 
 The handle's axis keeps the move or scale on U or V; nothing but the manipulator is drawn. Rotate and Scale snap in
 steps only (grid and point snapping turn no rotation, as in the 3D View); a press with a snap option only Blender's
@@ -188,6 +190,62 @@ def write_uvs(meshes, loops, saved, only):
         bmesh.update_edit_mesh(ob.data, loop_triangles=False, destructive=False)
 
 
+def uv_slide(points, d):
+    """Maya's edge constraint for a UV Move: ``points`` = [(position, [neighbour positions])] of the moved UV points
+    (each one's UV edges) in point order, ``d`` the move. Every point takes the edge ``e`` with the largest ``d · e``
+    (unit ``e``; any of its edges, a selected neighbour's too; the first one when they score the same). The first
+    point whose best ``d · e`` is positive gives the fraction ``f`` = that over its edge's length, at most 1; every
+    point with a positive best goes ``f`` of its own edge, the others stay. Returns the new positions."""
+    best, f = [], None
+    for p, nbs in points:
+        b = None
+        for q in nbs:
+            e = q - p
+            length = e.length
+            if length < 1e-12:
+                continue
+            s = d.dot(e) / length
+            if b is None or s > b[0]:
+                b = (s, q, length)
+        best.append(b)
+        if f is None and b is not None and b[0] > 1e-12:
+            f = min(b[0] / b[2], 1.0)
+    return [p + f * (b[1] - p) if f and b is not None and b[0] > 1e-12 else p.copy()
+            for (p, _nbs), b in zip(points, best)]
+
+
+def slide_points(meshes, loops, saved, picked, aspect):
+    """The moved UV points for ``uv_slide`` (transform space), in point order (mesh, vertex number, corner), and per
+    point (mesh, its corners). A point = the moved corners of one vertex at one UV; its neighbours = the UVs at the
+    other ends of its UV edges (the next and previous corners of its faces)."""
+    points, owners = [], []
+    for k, ((_ob, bm, _uv), ls, uvs, moved) in enumerate(zip(meshes, loops, saved, picked)):
+        start, size, i = [0] * len(ls), [0] * len(ls), 0
+        for fc in bm.faces:
+            n = len(fc.loops)
+            for c in range(n):
+                start[i + c], size[i + c] = i, n
+            i += n
+
+        def key(j):
+            return (ls[j].vert.index, round(uvs[j][0], 6), round(uvs[j][1], 6))
+        groups = {}
+        for j in moved:
+            groups.setdefault(key(j), []).append(j)
+        for gk in sorted(groups, key=lambda g: (g[0], min(groups[g]))):
+            nbs = {}
+            for j in groups[gk]:
+                s0, n = start[j], size[j]
+                for o in (s0 + (j - s0 + 1) % n, s0 + (j - s0 - 1) % n):
+                    ok = key(o)
+                    if ok != gk:
+                        nbs.setdefault(ok, Vector((uvs[o][0] * aspect.x, uvs[o][1] * aspect.y)))
+            j = groups[gk][0]
+            points.append((Vector((uvs[j][0] * aspect.x, uvs[j][1] * aspect.y)), list(nbs.values())))
+            owners.append((k, groups[gk]))
+    return points, owners
+
+
 class _Exact:
     """UV Editor options that would change a trial move (Constrain to Image Bounds, pixel rounding): off for it."""
 
@@ -351,7 +409,9 @@ class ALLSET_OT_uv_manip_drag(bpy.types.Operator):
             return self._pivot_invoke(context, event)
         ts = context.scene.tool_settings
         space, region = context.space_data, context.region
-        self._ctrl = bool(event.ctrl)
+        # Ctrl+Shift at the press of a Move drag: the UVs slide along their edges (Maya's edge constraint)
+        self._slide = self.kind == 'TRANSLATE' and bool(event.ctrl and event.shift)
+        self._ctrl = bool(event.ctrl) and not self._slide
         kinds = snap_kinds(ts, self.kind, self._ctrl)
         if (context.mode != 'EDIT_MESH' or space is None or space.type != 'IMAGE_EDITOR' or space.mode != 'UV'
                 or region is None or region.type != 'WINDOW' or space.uv_editor.use_live_unwrap
@@ -361,6 +421,9 @@ class ALLSET_OT_uv_manip_drag(bpy.types.Operator):
         self._aspect = Vector(uv_aspect(space))
         if not self._meshes or not self._probe(context):
             return self._blender(context)
+        if self._slide:
+            self._slide_pts, self._slide_owners = slide_points(self._meshes, self._loops, self._saved, self._picked,
+                                                               self._aspect)
         self._region_xy = (region.x, region.y)
         self._center = self._pivot(space)
         self._center2d = self._to_window(region, self._center)
@@ -583,7 +646,10 @@ class ALLSET_OT_uv_manip_drag(bpy.types.Operator):
         self._value = value
         write_uvs(self._meshes, self._loops, self._saved, self._moved)
         try:
-            self._exec(context, value)
+            if self._slide:
+                self._apply_slide(value)
+            else:
+                self._exec(context, value)
         except RuntimeError as ex:
             print("allset: UV drag preview failed", ex)
         area = context.area
@@ -596,6 +662,18 @@ class ALLSET_OT_uv_manip_drag(bpy.types.Operator):
                 text = f"Scale: {value[0]:.4f}  {value[1]:.4f}"
             area.header_text_set(text)
             area.tag_redraw()
+
+    def _apply_slide(self, value):
+        new = uv_slide(self._slide_pts, Vector((value[0], value[1])))
+        a = self._aspect
+        touched = set()
+        for (k, corners), p in zip(self._slide_owners, new):
+            uv = self._meshes[k][2]
+            for j in corners:
+                self._loops[k][j][uv].uv = (p.x / a.x, p.y / a.y)
+            touched.add(k)
+        for k in touched:
+            bmesh.update_edit_mesh(self._meshes[k][0].data, loop_triangles=False, destructive=False)
 
     def _end(self, context):
         if getattr(self, "_timer", None) is not None:
@@ -650,6 +728,10 @@ class ALLSET_OT_uv_manip_drag(bpy.types.Operator):
             if self._is_zero():
                 return {'CANCELLED'}
             try:
+                if self._slide:
+                    self._apply_slide(self._value)
+                    bpy.ops.ed.undo_push(message="Move")
+                    return {'FINISHED'}
                 self._exec(context, self._value, final=True)
             except RuntimeError as ex:
                 print("allset: UV drag failed", ex)
@@ -662,6 +744,8 @@ class ALLSET_OT_uv_manip_drag(bpy.types.Operator):
             write_uvs(self._meshes, self._loops, self._saved, self._moved)
             self._end(context)
             return {'CANCELLED'}
+        if self._slide and event.type in manip_move.CTRL_KEYS | manip_move.SHIFT_KEYS:
+            return {'RUNNING_MODAL'}            # a slide stays a slide (it began with Ctrl+Shift held)
         if event.type in manip_move.CTRL_KEYS and event.value in {'PRESS', 'RELEASE'}:
             # Ctrl inverts the snapping while it is held, as in Blender's transforms
             self._ctrl = event.value == 'PRESS'

@@ -318,7 +318,7 @@ TYPE = [
       ("draw", "type_manipulator"),
       ("missing", "Kerning", "Blender sets kerning per character in text edit mode (Alt+Left / Alt+Right).")),
     S("Geometry", True,
-      ("prop", "data", "extrude", "Extrude Distance"),
+      ("prop", "data", "allset_extrude_distance", "Extrude Distance"),   # whole depth, like Maya
       ("prop", "data", "offset", "Extrude Offset"),
       ("prop", "data", "bevel_depth", "Bevel Distance"),
       ("prop", "data", "bevel_resolution", "Bevel Divisions"),

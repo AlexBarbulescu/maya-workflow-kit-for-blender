@@ -312,12 +312,14 @@ def test_referenced_joints_keep_their_size_next_to_the_mesh():
     """#667: a skeleton from a file with other units draws its joints at the same size next to its mesh as in that
     file (a Radius is centimetres of the file it comes from); same units = unchanged."""
     jt = import_module(kit.MODULE + ".operators.joint_tool")
+    jd = import_module(kit.MODULE + ".operators.joint_display")
     TMP.mkdir(parents=True, exist_ok=True)
     for src_scale, here in ((1.0, 0.01), (0.01, 1.0), (1.0, 1.0)):
         src = TMP / f"rig_units_{src_scale}.blend"
         _rig_source(src, src_scale)
         arm0, cyl0 = bpy.data.objects["skeleton1"], bpy.data.objects["pCylinder1"]
         want = jt.joint_sphere_radius(arm0, arm0.data.bones[0]) / cyl0.dimensions.z
+        want_home = jd.home(arm0, bpy.context.scene)
         bpy.ops.wm.read_homefile(use_empty=True)
         us = bpy.context.scene.unit_settings
         us.system, us.length_unit, us.scale_length = 'METRIC', 'CENTIMETERS', here
@@ -325,7 +327,8 @@ def test_referenced_joints_keep_their_size_next_to_the_mesh():
         arm, cyl = bpy.data.objects["rig:skeleton1"], bpy.data.objects["rig:pCylinder1"]
         got = jt.joint_sphere_radius(arm, arm.data.bones[0]) / cyl.dimensions.z
         assert abs(got - want) < 1e-6 * max(1.0, want), (src_scale, here, got, want)
-        assert (here == src_scale) == ("allset_source_cm" not in arm.keys()), (src_scale, here)
+        # the joints keep the units of the file they were made in, whatever the scene they are referenced into
+        assert jd.home(arm, bpy.context.scene) == want_home, (src_scale, here, jd.home(arm, bpy.context.scene), want_home)
 
 
 def test_rig_controls_stay_visible_and_drive_the_skeleton():

@@ -201,8 +201,13 @@ def mesh_statistics(bm, uv, synced):
     pts = uv_shells.uv_points(bm, uv, [l for f in faces for l in f.loops])
     owner = maya_shells(faces, pts)
 
+    on_loops = compat.uv_selection_on_loops(bm, synced)
+    face_mode = bm.select_mode == {'FACE'}
+
     def picked(l):
-        return l.vert.select if synced else compat.uv_vert_selected(l, uv)
+        if on_loops:
+            return compat.uv_vert_selected(l, uv)
+        return l.face.select if face_mode else l.vert.select
 
     sel = [any(picked(l) for l in p) for p in pts]
     shells_sel = {owner[l.face] for p, s in zip(pts, sel) if s for l in p}

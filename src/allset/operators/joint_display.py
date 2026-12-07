@@ -12,13 +12,14 @@ Local Rotation Axes, Display > Animation > Joint Size....
 """
 
 import bpy
+from bpy.app.handlers import persistent
 from bpy.props import FloatProperty
 
 from .. import results
 from . import joints
 
 JOINT_SIZE = "allset_joint_size"
-SOURCE_CM = "allset_source_cm"     # referenced skeleton: Blender units per centimetre in the file it comes from
+HOME = "allset_joint_home"   # skeleton data: [Blender units per cm, 1 = metre scene] of the file it was made in
 MAYA_RADIUS = 1.0          # Maya joint.radius default
 
 
@@ -120,6 +121,19 @@ class ALLSET_OT_joint_size(bpy.types.Operator):
 METRE_UNITS = {'METERS', 'KILOMETERS'}
 
 
+def _metre_size():
+    from .. import preferences
+    try:
+        return float(preferences.get(bpy.context).metre_joint_size)
+    except (AttributeError, KeyError, TypeError):
+        return 1.0
+
+
+def _is_metre(scene):
+    us = scene.unit_settings
+    return us.system != 'NONE' and us.length_unit in METRE_UNITS
+
+
 def joint_size(scene):
     """The scene's Joint Size: the one Display > Animation > Joint Size set, else 1 (like Maya) or, in a scene whose
     length unit is metres or larger, the add-on preference Joint Size in Metre Scenes (a Radius is centimetres
@@ -128,31 +142,101 @@ def joint_size(scene):
         return 1.0
     if scene.is_property_set(JOINT_SIZE):
         return float(getattr(scene, JOINT_SIZE, 1.0) or 1.0)
-    us = scene.unit_settings
-    if us.system != 'NONE' and us.length_unit in METRE_UNITS:
-        from .. import preferences
-        try:
-            return float(preferences.get(bpy.context).metre_joint_size)
-        except (AttributeError, KeyError, TypeError):
-            return 1.0
-    return 1.0
+    return _metre_size() if _is_metre(scene) else 1.0
+
+
+def _home_of(scene):
+    from . import units
+    return [float(units.cm_unit(scene)), 1.0 if _is_metre(scene) else 0.0]
+
+
+def stamp(arm, scene):
+    """Write ``HOME`` on local skeleton data ``arm`` that has none: the units of ``scene``, the file it is made or
+    first saved in."""
+    if arm is None or arm.library is not None or arm.override_library is not None or HOME in arm:
+        return
+    arm[HOME] = _home_of(scene)
+
+
+def stamp_all(scene=None):
+    """``stamp`` every local skeleton of the open file, each with the units of a scene that shows it."""
+    scenes = list(bpy.data.scenes)
+    if not scenes:
+        return
+    first = scene or (bpy.context.scene if bpy.context.scene is not None else scenes[0])
+    for arm in bpy.data.armatures:
+        if arm.library is not None or arm.override_library is not None or HOME in arm:
+            continue
+        where = first
+        users = [o for o in bpy.data.objects if o.data is arm]
+        if users and not any(first.objects.get(o.name) is o for o in users):
+            where = next((sc for sc in scenes for o in users if sc.objects.get(o.name) is o), first)
+        stamp(arm, where)
+
+
+def _library_home(lib):
+    """Units of the scene of library ``lib`` brought in with it (Create Reference links the file's scene), else
+    None."""
+    for sc in bpy.data.scenes:
+        if sc.library is not None and sc.library == lib:
+            return _home_of(sc)
+    return None
+
+
+def home(ob, scene):
+    """(Blender units per centimetre, made in a metre scene) of the file skeleton object ``ob``'s joints were made
+    in: ``HOME`` on its data; linked data without one: its file's scene when it came with it; else ``scene``'s."""
+    arm = ob.data
+    got = arm.get(HOME) if arm is not None else None
+    if got is not None and len(got) == 2:
+        return float(got[0]), bool(got[1])
+    lib = arm.library if arm is not None else None
+    if lib is None and ob.override_library is not None and ob.override_library.reference is not None:
+        lib = ob.override_library.reference.library
+    got = _library_home(lib) if lib is not None else None
+    if got is None:
+        got = _home_of(scene)
+    return float(got[0]), bool(got[1])
+
+
+def radius_units(ob, scene):
+    """(Joint Size, Blender units per Radius unit) skeleton ``ob`` is drawn with in ``scene``: like Maya, a Radius
+    is centimetres of the file the skeleton was made in (``home``), so its joints keep their size next to its
+    bones whatever file they are later referenced, linked, appended or imported into, and when the scene's units
+    change. Joint Size: the scene's own when set (Display > Animation > Joint Size), else the default of the
+    skeleton's file (metre scenes: the preference)."""
+    cm, metre = home(ob, scene)
+    if scene is not None and scene.is_property_set(JOINT_SIZE):
+        size = float(getattr(scene, JOINT_SIZE, 1.0) or 1.0)
+    else:
+        size = _metre_size() if metre else 1.0
+    return size, cm
+
+
+def radius_factor(ob, scene):
+    """World size of one Radius unit of skeleton ``ob``'s joints: Joint Size x the skeleton's centimetre x
+    ``skeleton_scale`` (the drawn sphere's radius is half of Radius x this)."""
+    size, unit = radius_units(ob, scene)
+    return size * unit * skeleton_scale(ob)
 
 
 def skeleton_scale(ob):
     """How much the joints of skeleton object ``ob`` grow with its transforms: by the scale of what the object sits
     under (a scaled parent, like a Maya group above the skeleton), not by the object's own scale. Like Maya, where a
     joint's own scale leaves its sphere alone and the joints below keep their size (Segment Scale Compensate): an
-    armature scaled to fit a character keeps Radius-sized joints. A referenced skeleton keeps its joints' size next to
-    its meshes when the referenced file has other units (``SOURCE_CM``)."""
+    armature scaled to fit a character keeps Radius-sized joints."""
     mw = ob.matrix_world
-    s = max((mw @ ob.matrix_basis.inverted_safe()).to_scale())
-    src = ob.get(SOURCE_CM)
-    if src:
-        from . import units
-        here = units.cm_unit(bpy.context.scene)
-        if here:
-            s *= float(src) / here
-    return s
+    return max((mw @ ob.matrix_basis.inverted_safe()).to_scale())
+
+
+@persistent
+def _on_load(_dummy=None):
+    stamp_all()
+
+
+@persistent
+def _on_save(_dummy=None):
+    stamp_all()
 
 
 classes = (ALLSET_OT_local_rotation_axes, ALLSET_OT_joint_size)
@@ -165,9 +249,14 @@ def register_props():
     bpy.types.Scene.allset_joint_size = FloatProperty(
         name="Joint Size", description="Maya joint display scale", default=1.0, min=0.01, max=100.0,
         update=_joint_size_update)
+    bpy.app.handlers.load_post.append(_on_load)
+    bpy.app.handlers.save_pre.append(_on_save)
 
 
 def unregister_props():
+    for handlers, fn in ((bpy.app.handlers.load_post, _on_load), (bpy.app.handlers.save_pre, _on_save)):
+        if fn in handlers:
+            handlers.remove(fn)
     for owner, name in ((bpy.types.Bone, "allset_joint_radius"), (bpy.types.Scene, "allset_joint_size")):
         if hasattr(owner, name):
             delattr(owner, name)

@@ -1,9 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """tnt: a gate button in Blender's own view looks through the view's startup camera (Maya's persp / top / front / side
-panel is that camera). When the last gate goes off in a view looking through a startup camera, the view goes back to
-its own perspective / orthographic view, placed where the camera is, so Blender's camera border (always drawn in a
-camera view, no Python switch) goes away like Maya's frame. Checked on the camera, not remembered per session: the kit
-restores a panel's camera view after a reload or restart. Views through other cameras keep the camera view.
+panel is that camera). When the last gate goes off, restore the viewport's own perspective / orthographic view at the
+startup camera's pose. This restores viewport navigation independently of camera-guide visibility. Read the current
+gate state from the camera so the behavior also works after reload. Views through other cameras stay in camera view.
 """
 
 from mathutils import Vector

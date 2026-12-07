@@ -303,8 +303,10 @@ def rig_fbx_maya(context, path, run, args, deform_only=True):
             own = fbx_skeleton.deform_parents(arm)
             if fbx_skeleton.changes_anything(own, arm):
                 parents.update(own)
+    from .joint_display import _get_radius
+    radii = {b.name: _get_radius(b) for ob in rigs for b in ob.data.bones}
     try:
-        return fbx_rig.rewrite(path, rest, ends, parents)
+        return fbx_rig.rewrite(path, rest, ends, parents, radii)
     finally:
         try:
             os.remove(rest)

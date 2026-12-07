@@ -10,6 +10,7 @@ import kit
 
 uvt = import_module(kit.MODULE + ".operators.uv_tools")
 uvl = import_module(kit.MODULE + ".operators.uv_layout")
+uvo = import_module(kit.MODULE + ".operators.uv_optimize")
 ow = import_module(kit.MODULE + ".operators.option_windows")
 box = import_module(kit.MODULE + ".ui.menu_option_box")
 
@@ -81,8 +82,10 @@ def test_windows_open_from_the_option_boxes():
     assert box.option_kind(UNFOLD) == box.option_kind(LAYOUT) == "window"
     assert hasattr(bpy.ops.allset, "opt_uv_unfold") and hasattr(bpy.ops.allset, "opt_uv_layout")
     d = unfold.defaults()
-    assert d == {"iterations": 1, "layout_uvs": False, "prevent_border": True, "prevent_flips": True,
-                 "map_size": "1024", "room_space": 0}, d
+    assert d == {"method": "Unfold3D", "iterations": 1, "layout_uvs": False, "prevent_border": True,
+                 "prevent_flips": True, "map_size": "1024", "room_space": 0,
+                 "pin_border": False, "pin_uvs": True, "pin_which": uvo.PIN_WHICH[1],
+                 "constraint": uvo.UNFOLD_CONSTRAINTS[0], "rescale": False, "scale": 0.02}, d
     names = [f.name for f in unfold.fields]
     assert names.index("prevent_border") < names.index("prevent_flips") < names.index("map_size"), names
     assert not any("border" in m or "Map size" in m for m in unfold.missing), unfold.missing

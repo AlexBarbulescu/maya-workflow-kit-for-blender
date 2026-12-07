@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Maya editor menu bars: Graph Editor, Dope Sheet, UV Editor, UV Toolkit, Hypershade,
-Script Editor, Reference Editor, Component / Shape / Connection Editor, Trax Editor (generated file — do not edit).
+Script Editor, Reference Editor, Component / Shape / Connection Editor, Trax Editor, Crease Set Editor (generated file — do not edit).
 
 Labels and structure only, as in Maya 2026.
 EDITORS[editor] = [(menu title, items)]; item = (label,) | (label, [children]) |
@@ -1315,7 +1315,22 @@ EDITORS = {'Graph Editor': [('Edit',
                    ('Python Command Reference',),
                    ('Node and Attribute Reference',),
                    ('-', ''),
-                   ('Maya Home Page',)])]}
+                   ('Maya Home Page',)])],
+ 'Crease Set Editor': [('Edit',
+                        [('Select Crease Sets From Selection',),
+                         ('-', ''),
+                         ('Bake Crease Values to Mesh',),
+                         ('Create Crease Sets from Mesh',),
+                         ('-', ''),
+                         ('Subdivide Base Mesh',),
+                         ('Set Edge Hardness from Crease Values',)]),
+                       ('Display',
+                        [('Optimal Mesh Subdivision Level',),
+                         ('Default Mesh Subdivision Level',),
+                         ('-', ''),
+                         ('Create/Update Crease Color Set',),
+                         ('Show/Hide Crease Color Set',)]),
+                       ('Settings', [('Crease Level Drag Increment...',), ('Default Crease Set Name...',)])]}
 
 OPTION_BOXES = frozenset(["Component Editor/Help/What's New/Highlight What's New",
  "Connection Editor/Help/What's New/Highlight What's New",

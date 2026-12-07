@@ -111,6 +111,33 @@ def test_weld_rejects_duplicate_faces_and_collapsed_triangles():
     assert not tri.valid({1:0},{})
 
 
+def grid3():
+    """3 x 3 quads, vertex index = row * 4 + column."""
+    co=[(x,y,0) for y in range(4) for x in range(4)]
+    faces=[(j*4+i,j*4+i+1,j*4+i+5,j*4+i+4) for j in range(3) for i in range(3)]
+    return co,faces
+
+
+def test_vertex_drag_weld_drops_a_collapsed_face_and_ignores_face_shape():
+    co,faces=grid3()
+    strict=weld.Topology(co,faces)
+    drag=weld.Topology(co,faces,vertex_drag=True)
+    # across a face: that face's corners meet; strip welds refuse, vertex drag drops the face
+    assert not strict.valid({5:10},{5:Vector(co[10])})
+    assert drag.valid({5:10},{5:Vector(co[10])})
+    # inner vertex onto a corner two faces away folds faces; only the topology is checked
+    assert not strict.valid({5:15},{5:Vector(co[15])})
+    assert drag.valid({5:15},{5:Vector(co[15])})
+    # neighbours along an edge stay valid both ways
+    assert strict.valid({5:6},{5:Vector(co[6])}) and drag.valid({5:6},{5:Vector(co[6])})
+
+
+def test_vertex_drag_weld_still_refuses_an_edge_with_three_faces():
+    co=CO+[(0,.5,1),(-.5,.5,1)]
+    topology=weld.Topology(co,FACES+[(4,7,8)],vertex_drag=True)
+    assert not topology.valid({1:4,2:7},{})
+
+
 def test_weld_rejects_a_third_face_and_inconsistent_winding():
     co=CO+[(0,.5,1),(-.5,.5,1)]
     topology=weld.Topology(co,FACES+[(4,7,8)])

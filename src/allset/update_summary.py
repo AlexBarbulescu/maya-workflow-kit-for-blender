@@ -52,7 +52,8 @@ READERS = frozenset((
     "operators.skin_layers:on_depsgraph", "ui.soft_overlay:_on_depsgraph", "command_line.undo_text:_on_depsgraph",
     "ui.object_normals:_on_depsgraph",
     "operators.joint_marquee:_count", "ui.maya_grid_depth:_depth_on_depsgraph",
-    "ui.distance_dimensions:_on_depsgraph", "ui.editor_chrome:_drop_stats_on_keys"))
+    "ui.distance_dimensions:_on_depsgraph", "ui.editor_chrome:_drop_stats_on_keys",
+    "ui.crease_sets:_on_depsgraph"))
 
 # Kit depsgraph_update_post handlers that call ``wrote()`` before anything they write during a round (most write only
 # what differs, so a round with nothing to change keeps the walk).
@@ -65,7 +66,8 @@ REPORTERS = frozenset((
     "operators.pins_205:_on_depsgraph", "operators.deformers_205b:_on_depsgraph",
     "operators.deformers_205a:_on_depsgraph", "operators.curves_207:_on_depsgraph",
     "operators.type_manip:_on_depsgraph", "operators.playback_maya:_on_depsgraph", "ui.channel_box:_on_depsgraph",
-    "operators.bend_deformer:_on_update", "operators.ik_fk_control:_on_update"))
+    "operators.bend_deformer:_on_update", "operators.ik_fk_control:_on_update",
+    "operators.uv_components:_on_depsgraph"))
 
 # Kit depsgraph_update_post handlers that can write during a round without saying so: the handlers after them walk
 # the update again, as after any handler that isn't declared.

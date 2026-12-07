@@ -3,10 +3,12 @@ and play pressed again on the last frame in Once starts from the first frame."""
 
 import os
 import sys
+import time
 
 import bpy
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import sim  # noqa: E402
 from sim import check, run, setup, step, win  # noqa: E402
 
 C = {"frames": []}
@@ -19,6 +21,18 @@ def playing():
 def play(reverse=False):
     with bpy.context.temp_override(window=win(), screen=win().screen):
         bpy.ops.screen.animation_play(reverse=reverse)
+
+
+def wait_stopped(limit=8.0):
+    """A step that repeats itself (one tick each) until playback stops or `limit` seconds pass, so the checks
+    after it don't depend on how fast this machine plays the frames."""
+    state = {}
+
+    def _wait():
+        end = state.setdefault("end", time.monotonic() + limit)
+        if playing() and time.monotonic() < end:
+            sim._steps.insert(0, _wait)
+    return _wait
 
 
 def stop():
@@ -43,14 +57,7 @@ def s_setup():
     play()
 
 
-@step
-def s_wait1():
-    pass
-
-
-@step
-def s_wait2():
-    pass
+step(wait_stopped())
 
 
 @step
@@ -63,14 +70,7 @@ def s_once_stopped():
     play()                                   # again from the last frame: starts over
 
 
-@step
-def s_wait3():
-    pass
-
-
-@step
-def s_wait4():
-    pass
+step(wait_stopped())
 
 
 @step

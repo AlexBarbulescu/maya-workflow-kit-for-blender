@@ -232,6 +232,7 @@ def after_import(context, fmt, path, obs, materials, args):
         from . import fbx_rig_import, joints, naming
         done, conv = set(), None
         for arm in [o for o in obs if o.type == 'ARMATURE']:
+            fbx_rig_import.read_radii(arm, path)
             res = fbx_rig_import.fix_armature(context, arm, path)
             if res is None or "conversion" not in res:
                 continue

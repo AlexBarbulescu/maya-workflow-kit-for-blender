@@ -268,7 +268,12 @@ def statistics(a, bm, uv, synced, stack_eps, epoch=None):
     lab = components(len(a.loop_start), lface, a.corner_face[first][pid])
     shell_of_face = lab
     shells = np.unique(shell_of_face[faces])
-    picked = a.vert_sel[a.corner_vert[loops]] if synced else a.uv_sel(bm, uv, shown, epoch=epoch)[loops]
+    if compat.uv_selection_on_loops(bm, synced):
+        picked = a.uv_sel(bm, uv, shown, epoch=epoch)[loops]
+    elif bm.select_mode == {'FACE'}:
+        picked = a.face_sel[lface]        # a face's own UVs, not its neighbours' at the same vertices (#684)
+    else:
+        picked = a.vert_sel[a.corner_vert[loops]]
     psel = np.zeros(npts, bool)
     np.logical_or.at(psel, pid, picked)
     shells_sel = np.unique(shell_of_face[lface[psel[pid]]])

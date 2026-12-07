@@ -315,6 +315,7 @@ def radius_drag(context, event, text):
         return ptr
     if region is None or region.type != 'WINDOW' or getattr(context, "region_data", None) is None:
         _drag.clear()
+        _tag(context)      # no circle here (UV Editor), but its soft select colours follow the radius
         return None
     if _drag.get("region") != region.as_pointer():
         _drag.clear()

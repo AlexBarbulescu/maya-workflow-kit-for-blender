@@ -337,6 +337,14 @@ classes = (ALLSET_OT_ae_tab, ALLSET_OT_ae_step, ALLSET_OT_ae_modifier, ALLSET_OT
            ALLSET_OT_ae_copy_tab, ALLSET_OT_ae_blender_modifiers, ALLSET_OT_ae_show_node) + MENUS
 
 
+def _extrude_get(data):
+    return data.extrude * 2.0
+
+
+def _extrude_set(data, value):
+    data.extrude = max(0.0, value) / 2.0
+
+
 def register():
     wm = bpy.types.WindowManager
     wm.allset_dock = EnumProperty(name="Dock", items=DOCK_TABS, options={'SKIP_SAVE'}, update=_dock_update)
@@ -353,6 +361,10 @@ def register():
     bpy.types.Scene.allset_ae_notes = StringProperty(
         name="Notes", get=_notes_get, set=_notes_set, options={'SKIP_SAVE'},
         description="Notes of the node shown (Maya's notes attribute; kept in the file)")
+    bpy.types.TextCurve.allset_extrude_distance = bpy.props.FloatProperty(
+        name="Extrude Distance", get=_extrude_get, set=_extrude_set, min=0.0, soft_max=100.0,
+        subtype='DISTANCE', unit='LENGTH', options={'SKIP_SAVE'},
+        description="Whole depth of the type, front to back (the text's Extrude grows both ways from its middle)")
     from . import notices
     notices.PANEL_NOTICES.update(AE_NOTICES)
     for cls in classes:
@@ -366,6 +378,7 @@ def unregister():
     for k in AE_NOTICES:
         notices.PANEL_NOTICES.pop(k, None)
     _recent.clear()
+    del bpy.types.TextCurve.allset_extrude_distance
     del bpy.types.Scene.allset_ae_notes
     wm = bpy.types.WindowManager
     for name in ("allset_ae_names", "allset_ae_show_notes", "allset_ae_hidden", "allset_ae_node",

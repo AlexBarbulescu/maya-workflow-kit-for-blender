@@ -65,7 +65,8 @@ def planar(context, ob):
     data.bevel_object = None
     new = bpy.data.objects.new("planarTrimmedSurface", data)
     new.matrix_world = ob.matrix_world
-    return _link_new(context, new, "planarTrimmedSurface", select=False)
+    from . import surfaces_maya
+    return surfaces_maya.record_planar(_link_new(context, new, "planarTrimmedSurface", select=False), ob)
 
 
 class ALLSET_OT_surface_planar(bpy.types.Operator):

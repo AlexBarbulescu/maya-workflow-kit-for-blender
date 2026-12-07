@@ -1,5 +1,6 @@
 """#579 in the UV Editor with UV Sync Selection off: a click on one UV moves the Move tool's manipulator to that UV at
-once (no move needed first), and with soft select on the UVs around the selection get the soft select colours."""
+once (no move needed first), and with soft select on the UVs around the selection get the soft select colours.
+#691: while B + left-mouse drag changes the falloff radius, the colours follow the radius on every mouse move."""
 
 import os
 import sys
@@ -159,6 +160,59 @@ def s_pan_check():
     reads = mod(".operators.uv_arrays").STATS["uv_sel_reads"]
     check(f"redraws for a view move don't read the UV selection again ({C['reads']} -> {reads})",
           reads == C["reads"])
+    x, y = C["click"]
+    ev('MOUSEMOVE', 'NOTHING', x=int(x), y=int(y))
+    ev('B', 'PRESS', x=int(x), y=int(y))
+
+
+def drawn_radius():
+    sts = [st for st in mod(".ui.uv_soft_overlay")._cache.values() if st.key is not None]
+    return sts[0].key[1] if sts else None
+
+
+@step
+def s_radius_press():
+    x, y = C["click"]
+    ev('LEFTMOUSE', 'PRESS', x=int(x), y=int(y))
+
+
+@step
+def s_radius_drag():
+    x, y = C["click"]
+    ev('MOUSEMOVE', 'NOTHING', x=int(x) - 60, y=int(y))
+
+
+@step
+def s_radius_drag_wait():
+    pass
+
+
+@step
+def s_radius_drag_check():
+    size = bpy.context.scene.tool_settings.proportional_size
+    check(f"the B drag changed the radius ({size:.4f})", abs(size - 0.3) > 1e-4)
+    got = drawn_radius()
+    check(f"the colours are drawn for the dragged radius during the drag ({got} vs {size:.4f})",
+          got is not None and abs(got - size) < 1e-6)
+    C["size1"] = size
+    x, y = C["click"]
+    ev('MOUSEMOVE', 'NOTHING', x=int(x) - 120, y=int(y))
+
+
+@step
+def s_radius_drag2_wait():
+    pass
+
+
+@step
+def s_radius_drag2_check():
+    size = bpy.context.scene.tool_settings.proportional_size
+    got = drawn_radius()
+    check(f"they follow the next mouse move too ({got} vs {size:.4f}, before {C['size1']:.4f})",
+          abs(size - C["size1"]) > 1e-4 and got is not None and abs(got - size) < 1e-6)
+    x, y = C["click"]
+    ev('LEFTMOUSE', 'RELEASE', x=int(x) - 120, y=int(y))
+    ev('B', 'RELEASE', x=int(x) - 120, y=int(y))
 
 
 run()

@@ -119,6 +119,7 @@ def test_shift_middle_drag_picks_u_or_v():
     kc = kit.maya_kc()
     for tool, kind in (("Move", 'TRANSLATE'), ("Scale", 'RESIZE')):
         km = kc.keymaps["Image Editor Tool: Uv, " + tool]
-        mmb = [it for it in km.keymap_items if it.type == 'MIDDLEMOUSE' and it.value == 'PRESS' and it.shift]
+        mmb = [it for it in km.keymap_items if it.type == 'MIDDLEMOUSE' and it.value == 'PRESS' and it.shift
+               and not it.ctrl]
         assert [it.idname for it in mmb] == ["allset.uv_manip_drag"], (tool, [it.idname for it in mmb])
         assert mmb[0].properties.kind == kind and mmb[0].properties.handle == 'AUTO'

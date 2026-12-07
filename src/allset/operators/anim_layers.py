@@ -35,6 +35,7 @@ import bpy
 from bpy.app.handlers import persistent
 from bpy.props import BoolProperty, CollectionProperty, FloatProperty, IntProperty, StringProperty
 
+from .. import i18n
 from . import naming
 from .anim_layer_tracks import (add_object, _add_track, BASE, blend_node, display_layer, ensure_base, ensure_list,
                                 _evaluate, _fcurve, has_layers, is_scale, layer_curves, layer_ids, layers, _leaf, MARK,
@@ -125,6 +126,12 @@ class ALLSET_OT_anim_layer_create(bpy.types.Operator):
     bl_options = {'UNDO'}
 
     from_selected: BoolProperty(default=False, options={'SKIP_SAVE'})
+
+    @classmethod
+    @i18n.translated
+    def description(cls, context, props):
+        # Maya's tooltips of the Anim tab's two create buttons (#682)
+        return "Create Layer from Selected" if props.from_selected else "Create Empty Layer"
 
     def execute(self, context):
         scene = context.scene

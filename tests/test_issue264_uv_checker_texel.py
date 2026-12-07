@@ -112,7 +112,7 @@ def test_texel_density_set_on_uv_shells_with_sync_off():
     pick(a)
     assert bpy.ops.allset.uv_texel_get() == {'FINISHED'}
     small = s.texel_density
-    assert abs(small - 0.25 * s.map_size / (1.0 / units_maya())) < 1e-3 * small, small
+    assert abs(small - 0.25 * s.map_size / (1.0 / units_cm())) < 1e-3 * small, small    # px per cm
     pick(b)
     assert bpy.ops.allset.uv_texel_set() == {'FINISHED'}
     assert bpy.ops.allset.uv_texel_get() == {'FINISHED'}
@@ -124,8 +124,8 @@ def test_texel_density_set_on_uv_shells_with_sync_off():
     bpy.ops.object.mode_set(mode='OBJECT')
 
 
-def units_maya():
-    return import_module(kit.MODULE + ".operators.units").maya_unit(bpy.context.scene)
+def units_cm():
+    return import_module(kit.MODULE + ".operators.units").cm_unit(bpy.context.scene)
 
 
 def test_unfold_with_one_mesh_picked_leaves_the_other_alone():

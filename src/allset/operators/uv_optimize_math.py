@@ -23,6 +23,10 @@ Legacy (relax), the other method: every free UV moves toward the weighted averag
 Pin UV border (on by default) keeps the shell borders, Pin UVs keeps the selected or the unselected UVs; Edge
 weights Uniform (default) or World space (the 3D shape: cotangent weights); Maximum iterations (default 5) = the solver
 steps, the result after many steps is the fully relaxed layout.
+
+Unfold, Method Legacy (``conformal``): the free UVs move so that every triangle keeps its 3D angles as closely as
+possible (least-squares conformal maps, solved to the end); with nothing else held a shell keeps two of its UVs
+(``legacy_anchor_pins``), which fixes its place, size and direction. Rescale (``rescale_to_3d``) then sizes it.
 """
 
 import math
@@ -487,6 +491,207 @@ def relax(U, W, held, iterations=5):
         rr = rr_new
     out[free] = X
     return out
+
+
+# --- Unfold, Method Legacy -----------------------------------------------------------------------------------------
+
+_CONFORMAL_STEPS = 20000      # preconditioned conjugate-gradient steps at most (stops at the tolerance)
+_CONFORMAL_TOL = 1e-16
+_COARSE_FROM = 500            # free UVs from which the solve adds a coarse correction (a big shell converges slowly)
+_COARSE_GROUPS = 100          # coarse groups of neighbouring UVs at most (each moves with its own affine map)
+
+
+def _groups(n, T, free, size):
+    """Neighbouring free UVs gathered into groups of about ``size`` (breadth first over the triangle edges): the
+    group of every UV (-1 for the others) and the number of groups."""
+    adj = [[] for _ in range(n)]
+    for a, b, c in T.tolist():
+        adj[a] += (b, c)
+        adj[b] += (a, c)
+        adj[c] += (a, b)
+    group = np.full(n, -1)
+    k = 0
+    for s in np.flatnonzero(free).tolist():
+        if group[s] >= 0:
+            continue
+        group[s] = k
+        todo, count = [s], 1
+        while todo and count < size:
+            nxt = []
+            for v in todo:
+                for w in adj[v]:
+                    if group[w] < 0 and free[w] and count < size:
+                        group[w] = k
+                        count += 1
+                        nxt.append(w)
+            todo = nxt
+        k += 1
+    return group, k
+
+
+def _coarse(P, T, a, b, mask):
+    """The coarse part of the conformal solve's preconditioner: the free UVs in groups of neighbours, each group
+    moving U and V by its own affine map of the group's flattened 3D positions, solved exactly (a Galerkin
+    correction). Without it the solve needs more steps the bigger the shell is. Returns ``(basis, index, inverse)``:
+    per UV the three mode values and the coarse slots of its U, and the inverse coarse matrix."""
+    n = len(P)
+    free = mask.any(1)
+    group, k = _groups(n, T, free, max(64, -(-int(free.sum()) // _COARSE_GROUPS)))
+    g = np.where(group >= 0, group, 0)
+    fw = free.astype(float)
+    cnt = np.maximum(np.bincount(g, fw, k), 1.0)
+    centre = np.stack([np.bincount(g, P[:, c] * fw, k) for c in range(3)], 1) / cnt[:, None]
+    Q = (P - centre[g]) * fw[:, None]
+    C = np.zeros((k, 3, 3))
+    np.add.at(C, g, Q[:, :, None] * Q[:, None, :])
+    plane = np.linalg.eigh(C)[1][:, :, 1:]                  # each group's two widest 3D directions
+    xi = np.einsum("ij,ijk->ik", Q, plane[g])
+    size = np.sqrt(np.maximum(np.bincount(g, (xi * xi).sum(1) * fw, k) / cnt, 1e-30))
+    xi /= size[g][:, None]
+    basis = np.stack([np.ones(n), xi[:, 0], xi[:, 1]], 1) * fw[:, None]
+    index = g[:, None] * 6 + np.arange(3)                    # U modes; V modes at index + 3
+    mc = 6 * k
+    A = np.zeros(mc * mc)
+    for s in range(0, len(T), 4000):
+        Ts = T[s:s + 4000]
+        m = len(Ts)
+        bu = basis[Ts] * mask[Ts, 0][:, :, None]
+        bv = basis[Ts] * mask[Ts, 1][:, :, None]
+        cols = np.concatenate([index[Ts].reshape(m, 9), (index[Ts] + 3).reshape(m, 9)], 1)
+        pair = (cols[:, :, None] * mc + cols[:, None, :]).ravel()
+        for cu, cv in ((a[s:s + 4000], -b[s:s + 4000]), (b[s:s + 4000], a[s:s + 4000])):
+            vals = np.concatenate([(cu[:, :, None] * bu).reshape(m, 9), (cv[:, :, None] * bv).reshape(m, 9)], 1)
+            A += np.bincount(pair, (vals[:, :, None] * vals[:, None, :]).ravel(), mc * mc)
+    A = A.reshape(mc, mc)
+    A += np.eye(mc) * (1e-10 * max(1e-30, float(np.diag(A).max())))
+    return basis, index, np.linalg.inv(A)
+
+
+def legacy_anchor_pins(P, U, polys, start=0):
+    """The two UVs Unfold Legacy holds in a shell with nothing else holding it: ``start`` (the shell's first UV, or
+    its one held UV) and the neighbour across its longest 3D edge whose UV is not on top of it (the first such
+    neighbour of the polygon order when two are equally long)."""
+    best, best_len = None, -1.0
+    for poly in polys:
+        n = len(poly)
+        for k, a in enumerate(poly):
+            if a != start:
+                continue
+            for b in (poly[(k + 1) % n], poly[k - 1]):
+                if b == start or float(np.abs(U[b] - U[start]).max()) < 1e-12:
+                    continue
+                d = float(np.linalg.norm(P[b] - P[start]))
+                if d > best_len + 1e-9:
+                    best, best_len = b, d
+    return [start] if best is None else [start, best]
+
+
+def conformal(P, U, T, held, axis=None):
+    """Unfold, Method Legacy: the UVs that are not ``held`` move so that every triangle keeps the angles of its 3D
+    shape as closely as possible (least-squares conformal), solved to the end. ``axis`` 0 / 1 moves only U / V (the
+    other coordinate stays); a shell with nothing held along that axis keeps the mean of the moving coordinate.
+    Returns the new (n, 2) UVs."""
+    P = np.asarray(P, float)
+    U0 = np.asarray(U, float)
+    T = np.asarray(T, int).reshape(-1, 3)
+    held = np.asarray(held, bool)
+    out = U0.copy()
+    if not len(T) or held.all():
+        return out
+    x, area, ok = _frames(P, T)
+    if not ok.any():
+        return out
+    T, x, area = T[ok], x[ok], area[ok]
+    # each triangle's residual sum_j w_j (u_j + i v_j), w_j = (x_l - x_k) / sqrt(2 area) for corner j, (j, k, l) in turn
+    xc = x[:, :, 0] + 1j * x[:, :, 1]
+    w = (xc[:, _EJ] - xc[:, _EI]) / np.sqrt(2.0 * area)[:, None]
+    a, b = w.real, w.imag
+    n = len(U0)
+    cols = (0, 1) if axis is None else (axis,)
+    free = ~held
+    mask = np.zeros((n, 2), bool)
+    for c in cols:
+        mask[:, c] = free
+
+    def resid(Z):
+        zu, zv = Z[T, 0], Z[T, 1]
+        return (a * zu - b * zv).sum(1), (b * zu + a * zv).sum(1)
+
+    def grad(re, im):
+        G = np.zeros((n, 2))
+        gu = a * re[:, None] + b * im[:, None]
+        gv = -b * re[:, None] + a * im[:, None]
+        G[:, 0] = np.bincount(T.ravel(), gu.ravel(), n)
+        G[:, 1] = np.bincount(T.ravel(), gv.ravel(), n)
+        return G
+
+    def apply(Z):
+        return grad(*resid(Z)) * mask
+
+    diag = np.zeros((n, 2))
+    d = np.bincount(T.ravel(), (a * a + b * b).ravel(), n)
+    diag[:, 0] = diag[:, 1] = d
+    diag = np.where(mask & (diag > 1e-30), diag, 1.0)
+    coarse = _coarse(P, T, a, b, mask) if int(free.sum()) > _COARSE_FROM else None
+
+    def precondition(R):
+        Z = R / diag
+        if coarse is not None:
+            basis, index, inverse = coarse
+            mc = len(inverse)
+            rc = (np.bincount(index.ravel(), (basis * R[:, 0:1]).ravel(), mc)
+                  + np.bincount((index + 3).ravel(), (basis * R[:, 1:2]).ravel(), mc))
+            zc = inverse @ rc
+            Z[:, 0] += (basis * zc[index]).sum(1)
+            Z[:, 1] += (basis * zc[index + 3]).sum(1)
+        return Z * mask
+
+    fixed = np.where(mask, 0.0, U0)
+    rhs = -apply(fixed)
+    X = np.where(mask, U0, 0.0)
+    R = rhs - apply(X)
+    Zp = precondition(R)
+    Pd = Zp.copy()
+    rz = float((R * Zp).sum())
+    tol = _CONFORMAL_TOL * max(1.0, float((rhs * rhs).sum()))
+    for _ in range(_CONFORMAL_STEPS):
+        if float((R * R).sum()) <= tol:
+            break
+        AP = apply(Pd)
+        denom = float((Pd * AP).sum())
+        if abs(denom) < 1e-30:
+            break
+        alpha = rz / denom
+        X += alpha * Pd
+        R -= alpha * AP
+        Zp = precondition(R)
+        rz_new = float((R * Zp).sum())
+        Pd = Zp + (rz_new / rz) * Pd
+        rz = rz_new
+    out = np.where(mask, X, U0)
+    if axis is not None and not held.any():      # nothing holds the shell along the axis: it keeps its mean there
+        out[:, axis] += U0[:, axis].mean() - out[:, axis].mean()
+    return out
+
+
+def rescale_to_3d(P, U, polys, chosen, factor):
+    """Unfold Legacy's Rescale: the whole shell is scaled about the middle of its UV bounding box so that its faces
+    (``polys``, UV indices) with a ``chosen`` (selected) UV get ``factor`` times their 3D size (UV area = factor^2 x
+    3D area; each face's area summed over the fan of triangles from its first corner)."""
+    P = np.asarray(P, float)
+    U = np.asarray(U, float)
+    chosen = np.asarray(chosen, bool)
+    fan = np.array([(f[0], f[k], f[k + 1]) for f in polys if chosen[list(f)].any() for k in range(1, len(f) - 1)],
+                   int).reshape(-1, 3)
+    if not len(fan):
+        return U
+    a3 = float(np.linalg.norm(np.cross(P[fan[:, 1]] - P[fan[:, 0]], P[fan[:, 2]] - P[fan[:, 0]]), axis=1).sum()) / 2
+    a2 = float(np.abs(_uv_signed_areas(U, fan)).sum())
+    if a2 < 1e-18 or a3 < 1e-18:
+        return U
+    k = float(factor) * math.sqrt(a3 / a2)
+    c = (U.min(0) + U.max(0)) / 2
+    return c + (U - c) * k
 
 
 # --- Unfold Along U / V -----------------------------------------------------------------------------------------

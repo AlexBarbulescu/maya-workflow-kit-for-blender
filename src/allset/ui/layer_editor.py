@@ -42,6 +42,10 @@ from .layer_editor_anim import (ANIM_LAYER_MENU, ANIM_TOOLBAR, ANIM_TOGGLES, GRE
 
 # --- operators -----------------------------------------------------------------------------------
 
+# Tooltips of the two create buttons (and the Layers menu items), like Maya (#682): Assign Selected off / on
+TIPS = {False: "Create a new layer", True: "Create a new layer and assign selected objects"}
+
+
 class _LayerOp:
     bl_options = {'REGISTER', 'UNDO'}
 
@@ -52,6 +56,11 @@ class ALLSET_OT_layer_new(_LayerOp, bpy.types.Operator):
     bl_label = "New Layer"
 
     selected: BoolProperty(name="Assign Selected", default=False)
+
+    @classmethod
+    @i18n.translated
+    def description(cls, context, props):
+        return TIPS[bool(props.selected)]
 
     def execute(self, context):
         nodes = selected_nodes(context) if self.selected else ((), None, ())

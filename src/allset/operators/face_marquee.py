@@ -476,6 +476,72 @@ def uv_apply_rect(context, rect, mode):
     return changed
 
 
+# --- UV Editor edges (#683) ------------------------------------------------------------------------------------------
+# Maya's UV Editor marquee / lasso on edges picks every edge it touches (one end inside, or a crossing), and an edge
+# is one edge of the mesh: its UVs on the other side of a seam show selected too. The kit's UV edge selection runs
+# with UV Sync Selection on, so the touched UV sides become selected mesh edges and the UV selection is refreshed from
+# the mesh (every UV side of a picked edge). Blender's own box takes only the edges wholly inside it.
+
+def _uv_edge_mode(context):
+    ts = context.scene.tool_settings
+    return ts.use_uv_select_sync and tuple(ts.mesh_select_mode) == (False, True, False)
+
+
+def uv_edge_takes(context):
+    """The kit draws this UV Editor drag (box or lasso) on edges itself: UV Sync Selection edges, no UV Shell
+    mask."""
+    space, region = context.space_data, context.region
+    if (context.mode != 'EDIT_MESH' or space is None or space.type != 'IMAGE_EDITOR'
+            or getattr(space, "mode", 'UV') != 'UV' or region is None or region.type != 'WINDOW'):
+        return False
+    from . import uv_shell_select
+    return not uv_shell_select.flag(context) and _uv_edge_mode(context)
+
+
+def uv_edge_apply_rect(context, rect, mode):
+    """Apply a UV Editor marquee ``rect`` (region px; a lasso: its outline as an array) to the mesh edges whose UV
+    sides it touches. True when a selection changed."""
+    from .edge_marquee import combine, lasso_touching, touching
+    lasso = isinstance(rect, np.ndarray)
+    region = context.region
+    sx, sy, ox, oy = _uv_affine(region)
+    changed = False
+    for ob, bm, uv in list(_uv_meshes(context)):
+        a = _uv_arrays(context, ob, bm, uv)
+        bm.edges.ensure_lookup_table()
+        if len(a.loop_start) != len(bm.faces):
+            continue
+        shown = ~a.face_hide
+        if not shown.any():
+            continue
+        loops = np.flatnonzero(shown[a.corner_face])
+        xy = np.empty((len(a.uv), 2))
+        xy[:, 0] = a.uv[:, 0] * sx + ox
+        xy[:, 1] = a.uv[:, 1] * sy + oy
+        p, q = xy[loops], xy[a.corner_next[loops]]
+        ok = lasso_touching(p, q, rect) if lasso else touching(p, q, rect)[0]
+        hit = set(a.corner_edge[loops[ok]].tolist())
+        edges = [bm.edges[i] for i in sorted(set(a.corner_edge[loops].tolist())) if i < len(bm.edges)]
+        old = [e.select for e in edges]
+        new = [combine(s, e.index in hit, mode) for e, s in zip(edges, old)]
+        if new == old:
+            continue
+        for e, s in zip(edges, new):
+            if e.select and not s:
+                e.select_set(False)
+        for e, s in zip(edges, new):
+            if s:
+                e.select_set(True)
+        bm.select_flush_mode()
+        compat.uv_sync_from_mesh(bm)
+        bmesh.update_edit_mesh(ob.data, loop_triangles=False, destructive=False)
+        changed = True
+    if changed:
+        from . import uv_arrays
+        uv_arrays.selection_changed()
+    return changed
+
+
 # --- the marquee -----------------------------------------------------------------------------------------------------
 
 def start_box(context, event, editor):
@@ -495,7 +561,8 @@ class ALLSET_OT_face_box(bpy.types.Operator):
     y: IntProperty(options={'HIDDEN', 'SKIP_SAVE'})
     shift: BoolProperty(options={'HIDDEN', 'SKIP_SAVE'})
     ctrl: BoolProperty(options={'HIDDEN', 'SKIP_SAVE'})
-    editor: EnumProperty(items=(('VIEW_3D', "3D View", ""), ('UV', "UV Editor", "")), options={'HIDDEN', 'SKIP_SAVE'})
+    editor: EnumProperty(items=(('VIEW_3D', "3D View", ""), ('UV', "UV Editor", ""), ('UV_EDGES', "UV Edges", "")),
+                         options={'HIDDEN', 'SKIP_SAVE'})
 
     def invoke(self, context, event):
         if context.region is None or context.region.type != 'WINDOW':
@@ -540,7 +607,7 @@ class ALLSET_OT_face_box(bpy.types.Operator):
             self._stop(context)
             (x0, y0), (x1, y1) = self._start, self._end
             rect = (min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1))
-            apply = uv_apply_rect if self.editor == 'UV' else apply_rect
+            apply = {'UV': uv_apply_rect, 'UV_EDGES': uv_edge_apply_rect}.get(self.editor, apply_rect)
             with context.temp_override(region=self._region):
                 if apply(context, rect, click_mode(self.shift, self.ctrl)):
                     bpy.ops.ed.undo_push(message="Box Select")
@@ -568,7 +635,8 @@ class ALLSET_OT_component_lasso(bpy.types.Operator):
     y: IntProperty(options={'HIDDEN', 'SKIP_SAVE'})
     shift: BoolProperty(options={'HIDDEN', 'SKIP_SAVE'})
     ctrl: BoolProperty(options={'HIDDEN', 'SKIP_SAVE'})
-    editor: EnumProperty(items=(('VIEW_3D', "3D View", ""), ('UV', "UV Editor", ""), ('EDGES', "Edges", "")),
+    editor: EnumProperty(items=(('VIEW_3D', "3D View", ""), ('UV', "UV Editor", ""), ('EDGES', "Edges", ""),
+                                ('UV_EDGES', "UV Edges", "")),
                          options={'HIDDEN', 'SKIP_SAVE'})
 
     MIN_STEP = 2.0              # px between two outline points
@@ -621,7 +689,8 @@ class ALLSET_OT_component_lasso(bpy.types.Operator):
             if len(self._path) < 3:
                 return {'CANCELLED'}
             from . import edge_marquee
-            apply = {'UV': uv_apply_rect, 'EDGES': edge_marquee.apply_rect}.get(self.editor, apply_rect)
+            apply = {'UV': uv_apply_rect, 'EDGES': edge_marquee.apply_rect,
+                     'UV_EDGES': uv_edge_apply_rect}.get(self.editor, apply_rect)
             with context.temp_override(region=self._region):
                 if apply(context, np.array(self._path, np.float64), click_mode(self.shift, self.ctrl)):
                     bpy.ops.ed.undo_push(message="Lasso Select")

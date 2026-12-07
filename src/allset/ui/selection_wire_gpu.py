@@ -8,6 +8,7 @@ many-object draw (``_plan``, ``_merged``). Related: ``selection_wire`` (draws wi
 _shader = []
 _many = []                 # [instanced, merged wire shader] (``_shaders``), None for one that can't be made
 _many_smooth = []
+_many_over = {}            # smooth -> [instanced, merged] with the per-pixel depth test of ``DEPTH_OVER``
 _ubos = []                 # uniform buffers of the instanced draw, one per INSTANCES objects of a redraw
 
 
@@ -17,6 +18,30 @@ _ubos = []                 # uniform buffers of the instanced draw, one per INST
 # the plain code in all of them.
 _POSITION = ["precise vec4 p = mvp * vec4(pos, 1.0); p.z -= bias * p.w; gl_Position = p;"]
 _PLAIN = "gl_Position = mvp * vec4(pos, 1.0); gl_Position.z -= bias * gl_Position.w;"
+
+# #689: the fragment test of the wire drawn over Blender's own wire (``selection_wire_over``), in place of the depth
+# test. Blender keeps its wire on the surface per pixel: a wire fragment up to the depth change to the neighbouring
+# pixels behind the surface still shows. ``depth_tx`` holds the view's depth, ``origin`` its corner in the framebuffer.
+DEPTH_OVER = """
+    ivec2 c = ivec2(gl_FragCoord.xy) - origin;
+    ivec2 last = textureSize(depth_tx, 0) - 1;
+    float occ = texelFetch(depth_tx, clamp(c, ivec2(0), last), 0).r;
+    float near = occ;
+    near = min(near, texelFetch(depth_tx, clamp(c + ivec2(1, 0), ivec2(0), last), 0).r);
+    near = min(near, texelFetch(depth_tx, clamp(c - ivec2(1, 0), ivec2(0), last), 0).r);
+    near = min(near, texelFetch(depth_tx, clamp(c + ivec2(0, 1), ivec2(0), last), 0).r);
+    near = min(near, texelFetch(depth_tx, clamp(c - ivec2(0, 1), ivec2(0), last), 0).r);
+    if (gl_FragCoord.z > occ + (occ - near)) {
+        discard;
+    }
+"""
+OVER_SAMPLER = 1           # the depth texture's slot (the uniform buffer has slot 0)
+
+
+def over_inputs(info):
+    """Add the inputs of ``DEPTH_OVER`` to shader create info ``info``."""
+    info.push_constant('IVEC2', 'origin')
+    info.sampler(OVER_SAMPLER, 'FLOAT_2D', 'depth_tx')
 
 
 def _sh():
@@ -72,14 +97,14 @@ _SMOOTH_FRAGMENT = """void main() {
 }"""
 
 
-def _shaders(smooth=False):
+def _shaders(smooth=False, over=False):
     """(instanced, merged) wire shaders drawing many objects in one call. Each object's matrix and depth offset come
     from a uniform buffer, at the slot of its instance (instanced: the objects sharing a batch) or of its points (merged:
     the points of several objects in one batch, each tagged with its object's slot), and its position is computed with
     the same operations as ``_sh`` (``mvp * vec4(pos, 1.0)``, then ``z -= bias * w``) on the same single-precision
     values. (None, None) when the GPU backend can't make them (each object is drawn by itself), merged None when only
-    that one can't be made."""
-    shaders = _many_smooth if smooth else _many
+    that one can't be made. ``over``: with the fragment test ``DEPTH_OVER`` (drawn with the depth test off)."""
+    shaders = _many_over.setdefault(smooth, []) if over else _many_smooth if smooth else _many
     if not shaders:
         import gpu
         _sh()                  # settles ``_POSITION`` first: all wire shaders compute the position the same way
@@ -92,6 +117,8 @@ def _shaders(smooth=False):
             for slot, (kind, name) in enumerate(inputs):
                 info.vertex_in(slot, kind, name)
             info.fragment_out(0, 'VEC4', 'fragColor')
+            if over:
+                over_inputs(info)
             if smooth:
                 info.push_constant('VEC2', 'viewportSize')
                 info.vertex_in(len(inputs), 'VEC3', 'end_pos')
@@ -101,7 +128,10 @@ def _shaders(smooth=False):
             vertex = _SMOOTH_VERTEX if smooth else "float bias = inst.bias[i / 4][i % 4]; " + _POSITION[0]
             info.vertex_source(f"void main() {{ int i = {index}; mat4 mvp = inst.mvp[i];"
                                + vertex + " }")
-            info.fragment_source(_SMOOTH_FRAGMENT if smooth else "void main() { fragColor = color; }")
+            body = _SMOOTH_FRAGMENT if smooth else "void main() { fragColor = color; }"
+            if over:
+                body = body.replace("void main() {", "void main() {" + DEPTH_OVER, 1)
+            info.fragment_source(body)
             return gpu.shader.create_from_info(info)
         made = []
         for index, inputs in (("gpu_InstanceIndex", (('VEC3', 'pos'),)), ("slot", (('VEC3', 'pos'), ('INT', 'slot')))):
@@ -115,8 +145,8 @@ def _shaders(smooth=False):
     return shaders[0], shaders[1]
 
 
-def _sh_many(smooth=False):
-    return _shaders(smooth)[0]
+def _sh_many(smooth=False, over=False):
+    return _shaders(smooth, over)[0]
 
 
 def draw_smooth(projection, objects, leads, entries, biases, colors):

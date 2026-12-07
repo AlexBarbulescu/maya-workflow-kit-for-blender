@@ -36,6 +36,32 @@ def view_camera(space, scene):
     return space.camera if space.use_local_camera and space.camera is not None else scene.camera
 
 
+def guides_shown(data):
+    """Maya draws a camera's frame and its gate mask in a view only while the camera displays its Film Gate,
+    Resolution Gate or a safe frame."""
+    from ..ui.panel_menus import RES_GATE
+    return bool(data.show_sensor or data.get(RES_GATE) or data.show_safe_areas)
+
+
+def sync_guides(space, cam):
+    """Blender's camera frame (red while the view moves the camera) and passepartout in a view that looks through
+    ``cam``: shown only while one of its gates is (#687)."""
+    on = guides_shown(cam.data)
+    overlay = space.overlay
+    for prop in ("show_camera_guides", "show_camera_passepartout"):
+        if getattr(overlay, prop) != on:
+            setattr(overlay, prop, on)
+
+
+def sync_camera_views(camera_data):
+    """sync_guides for every view looking through a camera with this data."""
+    for window, area in _views(camera_data):
+        space = area.spaces.active
+        if space.region_3d is not None and space.region_3d.view_perspective == 'CAMERA':
+            sync_guides(space, view_camera(space, window.scene))
+            area.tag_redraw()
+
+
 def apply_view(window, area):
     """Fit the camera frame of this view, then scale it down by the camera's overscan. False when the view doesn't
     look through a camera (or is a quad view)."""
@@ -47,6 +73,7 @@ def apply_view(window, area):
     cam = view_camera(space, window.scene)
     if cam is None or cam.type != 'CAMERA':
         return False
+    sync_guides(space, cam)
     with bpy.context.temp_override(window=window, area=area, region=region, space_data=space):
         bpy.ops.view3d.view_center_camera()
     fac = zoom_to_fac(rv3d.view_camera_zoom) / overscan(cam)

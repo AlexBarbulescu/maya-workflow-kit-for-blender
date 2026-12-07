@@ -103,8 +103,9 @@ def _world_radius(ob, name):
     bone = bones.get(name)
     if bone is None:
         return 0.0
-    from .joint_display import skeleton_scale
-    return maya_joints.drawn_radius(bone, bpy.context.scene, skeleton_scale(ob))
+    from .joint_display import radius_units, skeleton_scale
+    scene = bpy.context.scene
+    return maya_joints.drawn_radius(bone, scene, skeleton_scale(ob), radius_units(ob, scene))
 
 
 def _circle(c, r):

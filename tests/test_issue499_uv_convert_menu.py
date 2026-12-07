@@ -213,8 +213,10 @@ def test_shell_border_and_grow_run():
     uv = bm.loops.layers.uv.active
     grown = {lp.vert.index for f in bm.faces for lp in f.loops if compat.uv_vert_selected(lp, uv)}
     assert len(grown) > 1 and 12 in grown, grown
-    _run("UV_CONVERT/To UV Shell")
-    assert uv_shell_select.active(bpy.context) or not bpy.context.scene.tool_settings.use_uv_select_sync
+    _run("UV_CONVERT/To UV Shell")      # one UV shell: every UV, still UVs (#688)
+    bm = bmesh.from_edit_mesh(ob.data)
+    assert all(compat.uv_vert_selected(lp, uv) for f in bm.faces for lp in f.loops)
+    assert not bpy.context.scene.tool_settings.use_uv_select_sync and not uv_shell_select.active(bpy.context)
 
 
 # --- #507: the UV Editor menu bar's Select > Convert Selection converts like the Ctrl+RMB menu ----------------------

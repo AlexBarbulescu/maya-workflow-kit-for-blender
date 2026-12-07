@@ -18,17 +18,30 @@ def normal(points):
 
 
 class Topology:
-    def __init__(self, co, faces, share=False):
+    def __init__(self, co, faces, share=False, vertex_drag=False):
         self.co=co if share else [Vector(p) for p in co]
+        # Vertex drag welds like Maya's Auto Weld: a face whose corners meet goes away
+        # (weld_verts removes it) and the face shapes are not checked, only topology.
+        self.vertex_drag=vertex_drag
         self.faces=[tuple(f) for f in faces]
         self.links=defaultdict(set)
         self.edges=defaultdict(set)
         self.sets=defaultdict(set)
         for fi,face in enumerate(self.faces):
-            self.sets[frozenset(face)].add(fi)
-            for a,b in zip(face,face[1:]+face[:1]):
-                self.links[a].add(fi)
-                self.edges[tuple(sorted((a,b)))].add(fi)
+            self._link(fi,face)
+
+    def _link(self, fi, face):
+        self.sets[frozenset(face)].add(fi)
+        for a,b in zip(face,face[1:]+face[:1]):
+            self.links[a].add(fi)
+            self.edges[tuple(sorted((a,b)))].add(fi)
+
+    def add(self, faces):
+        """Append faces (each given once) to a live topology."""
+        for face in faces:
+            face=tuple(face)
+            self.faces.append(face)
+            self._link(len(self.faces)-1,face)
 
     def valid(self, pairs, proposed):
         if not pairs or len(set(pairs.values()))!=len(pairs):
@@ -46,16 +59,20 @@ class Topology:
             if len(ring)>1 and ring[-1]==ring[0]:
                 ring.pop()
             key=frozenset(ring)
+            if self.vertex_drag and (len(key)<3 or len(key)!=len(ring)):
+                continue
             if len(key)<3 or len(key)!=len(ring) or key in seen or self.sets.get(key,set())-affected:
                 return False
             seen.add(key)
+            new_faces.append(ring)
+            if self.vertex_drag:
+                continue
             points=[proposed.get(i,self.co[i]) for i in ring]
             n=normal(points)
             old=normal([self.co[i] for i in original])
             span=max((Vector(a)-Vector(b)).length_squared for a,b in zip(points,points[1:]+points[:1]))
             if n.length_squared<=max(1e-24,span*span*1e-12) or (old.length_squared>1e-20 and n.dot(old)<=0):
                 return False
-            new_faces.append(ring)
         counts={}
         directions={}
         for ring in new_faces:
@@ -117,7 +134,9 @@ def choose_pairs(options, proposed, valid):
 
 class Magnet:
     """One stroke owns one snapshot; a radius-sized grid avoids per-event full-mesh scans."""
-    def __init__(self, context, ob, moving, extra=(), extra_faces=(), exclude=()):
+    def __init__(self, context, ob, moving, extra=(), extra_faces=(), exclude=(), any_vertex=False):
+        """``any_vertex``: a dragged vertex welds to any visible vertex (Maya's vertex
+        drag); otherwise only border and loose vertices are targets (strip extension)."""
         import bmesh
         from . import quad_draw
         bm=bmesh.from_edit_mesh(ob.data)
@@ -128,29 +147,51 @@ class Magnet:
         excluded=set(exclude)
         self.radius=quad_draw._weld_px(context)
         self.refs=quad_draw.reference_objects(context)
-        self.allowed=[v.index for v in bm.verts if v.index not in self.moving and v.index not in excluded and not v.hide and (v.is_boundary or not v.link_faces)]
+        self.allowed=[v.index for v in bm.verts if v.index not in self.moving and v.index not in excluded and not v.hide and (any_vertex or v.is_boundary or not v.link_faces)]
         # Every changed or duplicate face touches a source/target. Include its edge
         # neighbours too, so edge incidence remains exact without copying all mesh topology.
-        relevant=set(self.allowed)|self.moving|excluded
-        touched={f for i in relevant if i<len(bm.verts) for f in bm.verts[i].link_faces}
-        neighbours=touched|{other for f in touched for e in f.edges for other in e.link_faces}
+        # With every vertex a target, target neighbourhoods are added only when a
+        # target becomes a candidate (cover), not for the whole mesh up front.
+        relevant=self.moving|excluded if any_vertex else set(self.allowed)|self.moving|excluded
+        neighbours=self._neighbourhood(bm,relevant)
+        self._covered=set(relevant);self._seen_faces=set(neighbours)
         faces=[tuple(v.index for v in f.verts) for f in neighbours]
         self.base_count=len(bm.verts);self.base_faces=faces
-        self.topology=Topology(self.co,faces+list(extra_faces),share=True)
+        self.any_vertex=any_vertex
+        self.topology=Topology(self.co,faces+list(extra_faces),share=True,vertex_drag=any_vertex)
         self.virtual_faces=list(extra_faces)
         self._bm=bm
+        self._topology_bm=bm if any_vertex else None
         self.bvh=None
         self.key=None
         self.pairs={}
         self.visibility={}
         self.grid={}
 
+    @staticmethod
+    def _neighbourhood(bm, ids):
+        touched={f for i in ids if i<len(bm.verts) for f in bm.verts[i].link_faces}
+        return touched|{other for f in touched for e in f.edges for other in e.link_faces}
+
+    def cover(self, ids):
+        """Make the topology exact around these target vertices."""
+        bm=self._topology_bm
+        new=[i for i in ids if i not in self._covered]
+        if bm is None or not new:
+            return
+        self._covered.update(new)
+        faces=[f for f in self._neighbourhood(bm,new) if f not in self._seen_faces]
+        self._seen_faces.update(faces)
+        faces=[tuple(v.index for v in f.verts) for f in faces]
+        self.base_faces.extend(faces)
+        self.topology.add(faces)
+
     def set_virtual(self,points,faces):
         """Grow a strip without re-reading every existing mesh vertex."""
         self.co[self.base_count:]=[Vector(p) for p in points]
         faces=list(faces)
         if faces!=self.virtual_faces:
-            self.topology=Topology(self.co,self.base_faces+faces,share=True)
+            self.topology=Topology(self.co,self.base_faces+faces,share=True,vertex_drag=self.any_vertex)
             self.virtual_faces=faces
 
     def project(self, context, region, rv3d):
@@ -215,6 +256,7 @@ class Magnet:
                     if len(candidates)>=3:
                         break
             options[source]=candidates
+            self.cover(candidates)
         best=choose_pairs(options,proposed,self.topology.valid)
         self.pairs=best
         result=dict(proposed)

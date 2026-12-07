@@ -354,7 +354,9 @@ MAP = {
     # To Vertices / Edges / Faces / UVs convert the selection and switch the component type (like the Ctrl+RMB menu)
     **{f"{UV}/Select/Convert Selection/{label}": ("allset.uv_convert", {"to": to})
        for label, to in (("To Vertices", "VERTEX"), ("To Edges", "EDGE"), ("To Faces", "FACE"), ("To UVs", "UV"))},
-    f"{UV}/Select/Convert Selection/To UV Shell": ("allset.uv_component", {"mode": "SHELL"}),
+    # To UV Shell keeps the component type and grows the selection to whole UV shells (the UV Shell mask is
+    # Select > Components > UV Shell)
+    f"{UV}/Select/Convert Selection/To UV Shell": ("allset.select_convert", {"kind": 'UV_SHELL'}),
     # the main Select menu's conversions (operators/select_convert.py; with UV Sync Selection off they read
     # the selected UVs as their vertices)
     **{f"{UV}/Select/{label}": ("allset.select_convert", {"kind": kind})
@@ -724,6 +726,15 @@ MAP.update({
     **_help_menu(CN, "animation/drivers/index.html"),
 })
 MAP.pop(f"{SH}/Help/Help on {SH}", None)    # Maya titles it Help on Shape Authoring
+
+# #689: Crease Set Editor window (ui/crease_sets.py; literal: no bpy imports)
+CS = "Crease Set Editor"
+MAP.update({
+    f"{CS}/Edit/Select Crease Sets From Selection": "allset.crease_set_from_selection",
+    f"{CS}/Edit/Bake Crease Values to Mesh": "allset.crease_set_bake",
+    f"{CS}/Edit/Create Crease Sets from Mesh": "allset.crease_set_from_mesh",
+    f"{CS}/Edit/Set Edge Hardness from Crease Values": "allset.crease_set_hardness",
+})
 
 
 # Trax Editor = an NLA Editor with Maya's menu bar (ui/trax_editor.py; clips: operators/trax_clips.py; literal: no

@@ -7,13 +7,18 @@ Maya's marquee selects everything inside the rectangle, hidden or not, unless
 Blender's edit-mode box
 select skips occluded elements unless the view's X-ray flag is set; the flag
 alone is enough, so with X-ray alpha 1.0 surfaces stay opaque (checked in
-tests/gui/gui_step30_selection.py). The flag shows hidden wires and lights the
-header button, so it is only set while the drag runs:
+tests/gui/gui_step30_selection.py). The flag also draws hidden wires and
+vertices through the surfaces and lights the header button, while Maya's marquee
+draws only its rectangle (#687), so the flag is set only for the release that
+ends the drag (Blender reads it when the box / lasso selects):
 
 ``allset.select_through`` sits in front of ``view3d.select_box`` /
-``select_lasso`` in the select tool keymaps (same LMB CLICK_DRAG event), sets
-the flag and returns PASS_THROUGH so the select operator gets the event; a
-timer puts the view back once that operator's modal has ended. In an isolated view a replacing Object Mode drag
+``select_lasso`` in the select tool keymaps (same LMB CLICK_DRAG event) and
+returns PASS_THROUGH so the select operator gets the event. A timer of the same
+main-loop pass (timers run after the event handlers) starts
+``allset.select_through_release``, a modal above the select operator's: it sets
+the flag on the button release and passes it on, and a timer of that pass puts
+the view back before it is drawn. In an isolated view a replacing Object Mode drag
 first takes the objects the view hides out of the selection (``drop_hidden_selection``).
 """
 
@@ -53,13 +58,46 @@ def begin(context):
     flag, alpha = _attrs(shading)
     if getattr(shading, flag) or space.as_pointer() in _active:
         return False   # X-ray already on: Blender selects through by itself
+    region = context.region
+    # [space, window, flag attr, alpha attr, old alpha, seen modal, waited s, region, armed]
     _active[space.as_pointer()] = [space.as_pointer(), live_refs.pointer(context.window), flag, alpha,
-                                   getattr(shading, alpha), False, 0.0]
-    setattr(shading, flag, True)
-    setattr(shading, alpha, 1.0)   # surfaces stay opaque
+                                   getattr(shading, alpha), False, 0.0,
+                                   region.as_pointer() if region is not None else 0, False]
+    bpy.app.timers.register(lambda key=space.as_pointer(): _start_release_watch(key), first_interval=0.0)
     if not bpy.app.timers.is_registered(_watch):
         bpy.app.timers.register(_watch, first_interval=_TICK)
     return True
+
+
+def _start_release_watch(key):
+    """Start ``allset.select_through_release`` over the select operator this drag started."""
+    entry = _active.get(key)
+    if entry is None:
+        return None
+    window, area, _space = live_refs.find_space(entry[0], entry[1] or None)
+    region = None if area is None else next((r for r in area.regions if r.as_pointer() == entry[7]), None)
+    if region is None:
+        return None
+    try:
+        with bpy.context.temp_override(window=window, area=area, region=region):
+            bpy.ops.allset.select_through_release('INVOKE_DEFAULT', key=str(key))
+    except RuntimeError:
+        pass
+    return None
+
+
+def _arm(entry):
+    """The drag's button went up: X-ray on (alpha 1.0, surfaces stay opaque) for the select operator's result, and
+    the watch timer put back in this main-loop pass, before anything is drawn."""
+    space = _lookup_space(entry[0], entry[1])
+    if space is None:
+        return
+    setattr(space.shading, entry[2], True)
+    setattr(space.shading, entry[3], 1.0)
+    entry[8] = True
+    if bpy.app.timers.is_registered(_watch):
+        bpy.app.timers.unregister(_watch)
+    bpy.app.timers.register(_watch, first_interval=0.0)
 
 
 def _lookup_space(space_ptr, win_ptr):
@@ -100,7 +138,9 @@ def _watch():
         if (entry[5] and not running) or (not entry[5] and entry[6] >= _GIVE_UP):
             _restore(entry)
             del _active[key]
-    return _TICK if _active else None
+    if not _active:
+        return None
+    return 0.0 if any(e[8] for e in _active.values()) else _TICK
 
 
 def restore_all():
@@ -129,6 +169,32 @@ def drop_hidden_selection(context, event):
             ob.select_set(False)
             n += 1
     return n
+
+
+class ALLSET_OT_select_through_release(bpy.types.Operator):
+    """Turn X-ray on for the release that ends a marquee / lasso drag, so it also selects hidden components"""
+    bl_idname = "allset.select_through_release"
+    bl_label = "Marquee Release"
+    bl_options = {'INTERNAL'}
+
+    key: bpy.props.StringProperty(options={'HIDDEN', 'SKIP_SAVE'})
+
+    def invoke(self, context, event):
+        context.window_manager.modal_handler_add(self)
+        return {'RUNNING_MODAL'}
+
+    def modal(self, context, event):
+        entry = _active.get(int(self.key or 0))
+        if entry is None or entry[8]:
+            return {'FINISHED', 'PASS_THROUGH'}
+        if event.value == 'RELEASE' and event.type in {'LEFTMOUSE', 'MIDDLEMOUSE', 'RIGHTMOUSE'}:
+            _arm(entry)
+            return {'FINISHED', 'PASS_THROUGH'}
+        if event.type == 'ESC' or (event.type == 'RIGHTMOUSE' and event.value == 'PRESS'):
+            return {'FINISHED', 'PASS_THROUGH'}     # the select operator cancels
+        if not _running(entry[1]):
+            return {'FINISHED', 'PASS_THROUGH'}
+        return {'PASS_THROUGH'}
 
 
 class ALLSET_OT_select_through(bpy.types.Operator):
@@ -172,4 +238,4 @@ class ALLSET_OT_select_through(bpy.types.Operator):
         return {'PASS_THROUGH'}
 
 
-classes = (ALLSET_OT_select_through,)
+classes = (ALLSET_OT_select_through, ALLSET_OT_select_through_release)

@@ -26,6 +26,7 @@ KINDS = {
     "HYPERGRAPH": ("show_properties_scene", "show_properties_collection"),   # ui/hypergraph.py
     "SKIN_TOOLS": ("show_properties_bone", "show_properties_modifiers"),   # ui/skin_tools.py
     "COMMAND_OPTIONS": ("show_properties_scene", "show_properties_material"),
+    "CREASE_SET_EDITOR": ("show_properties_view_layer", "show_properties_modifiers"),   # ui/crease_sets.py
 }
 
 

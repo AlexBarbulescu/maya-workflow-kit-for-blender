@@ -329,6 +329,10 @@ def patch_key_batch_3(kd):
             # Shift + middle drag: along U or V, whichever the drag goes along first, like Maya (and the 3D View)
             _add(kd, km, "allset.uv_manip_drag", make_event("MIDDLEMOUSE", shift=True),
                  {"kind": kind, "button": 'MIDDLEMOUSE', "handle": 'AUTO'})
+        if kind == 'TRANSLATE':
+            # #691: Ctrl+Shift + middle drag slides the UVs along their UV edges, like the handles (Maya)
+            _add(kd, km, "allset.uv_manip_drag", make_event("MIDDLEMOUSE", shift=True, ctrl=True),
+                 {"kind": kind, "button": 'MIDDLEMOUSE'})
     for key, mode in (("FOUR", 'WIREFRAME'), ("FIVE", 'SHADED'), ("SIX", 'IMAGE'), ("EIGHT", 'SHELL_BORDERS'),
                       ("NINE", 'TEXTURE_BORDERS')):
         _add(kd, "UV Editor", "allset.uv_display", make_event(key), {"mode": mode})

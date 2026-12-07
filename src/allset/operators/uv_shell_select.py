@@ -284,6 +284,9 @@ class ALLSET_OT_uv_shell_box(bpy.types.Operator):
 
     def invoke(self, context, event):
         from . import face_marquee           # #661: UV faces by Whole face / Center (Maya: whole faces)
+        if face_marquee.uv_edge_takes(context):         # #683: edges it touches, like Maya
+            (face_marquee.start_lasso if self.lasso else face_marquee.start_box)(context, event, 'UV_EDGES')
+            return {'FINISHED'}
         if self.lasso:
             if face_marquee.uv_lasso_takes(context):
                 face_marquee.start_lasso(context, event, 'UV')

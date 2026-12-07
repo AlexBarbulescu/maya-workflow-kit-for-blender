@@ -379,8 +379,9 @@ def modifier_owner(ob):
 
 
 class ALLSET_OT_ae_blender_modifiers(bpy.types.Operator):
-    """Open Blender's modifier stack of this object in a floating window: every modifier with its settings, the
-    order and Add Modifier. Each modifier is also a history node in Channel Box INPUTS and an Attribute Editor tab"""
+    """Open Blender's modifier stack of the selected object in a floating window: every modifier with its settings,
+    the order and Add Modifier. Like the Attribute Editor it follows the selection (#689); Copy Tab keeps one node.
+    Each modifier is also a history node in Channel Box INPUTS and an Attribute Editor tab"""
     bl_idname = "allset.ae_blender_modifiers"
     bl_label = "Blender Modifiers"
     bl_options = {'INTERNAL'}
@@ -390,8 +391,7 @@ class ALLSET_OT_ae_blender_modifiers(bpy.types.Operator):
         return context.window is not None and modifier_owner(ae_node(context)) is not None
 
     def execute(self, context):
-        ob = modifier_owner(ae_node(context))
-        if open_pinned_properties(context, 'MODIFIER', ob, "attribute_editor_modifiers") is None:
+        if open_pinned_properties(context, 'MODIFIER', None, "attribute_editor_modifiers") is None:
             from . import window_places
             if not window_places.deferred():     # opens on a later tick (#203)
                 self.report({'ERROR'}, "Could not open a new window")
@@ -401,7 +401,8 @@ class ALLSET_OT_ae_blender_modifiers(bpy.types.Operator):
 
 def open_pinned_properties(context, tab, pin, kind):
     """A new floating window with a Properties editor pinned to ``pin`` on ``tab`` (its place remembered under
-    ``kind``, ui/window_places.py). None when no window could open now."""
+    ``kind``, ui/window_places.py); ``pin`` None: unpinned, it follows the active object. None when no window could
+    open now."""
     from ..operators.menu_extras import open_window
     area = max(context.window.screen.areas, key=lambda a: a.width * a.height, default=None)
     new = open_window(context, area, kind) if area is not None else None
@@ -418,8 +419,9 @@ def open_pinned_properties(context, tab, pin, kind):
             return None
         try:
             space = target.spaces.active
-            space.pin_id = pin
-            space.use_pin_id = True
+            if pin is not None:
+                space.pin_id = pin
+                space.use_pin_id = True
             space.context = tab
         except (TypeError, ReferenceError, AttributeError):
             state["n"] -= 1

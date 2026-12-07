@@ -14,7 +14,7 @@ import json
 
 import bpy
 from bpy.props import BoolProperty, EnumProperty, FloatProperty, FloatVectorProperty, IntProperty
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 from .. import compat, results, undo_steps
 from .. import update_summary
@@ -115,10 +115,15 @@ def _new_data(context, name, s):
     data.dimensions = '3D'
     data.resolution_u = data.resolution_v = RESOLUTION
     sp = _write_grid(context, data, sm.blender_grid(s))
+    _store(data, s, sp)
+    return data
+
+
+def _store(data, s, sp):
+    """Keep Surf ``s`` (the data's local space) as the record of the points the kit wrote into ``sp``."""
     data[KEY] = json.dumps({"cvs": [[list(c) for c in col] for col in s.cvs], "knots_u": list(s.knots_u),
                             "knots_v": list(s.knots_v), "degree_u": s.degree_u, "degree_v": s.degree_v,
                             "periodic_u": s.periodic_u, "periodic_v": s.periodic_v, "sig": _signature(sp)})
-    return data
 
 
 def new_surface(context, base, s, select=True):
@@ -132,10 +137,11 @@ def new_surface(context, base, s, select=True):
     return ob
 
 
-def replace_surface(context, ob, s):
-    """Swap ``ob``'s data for world-space ``s`` (Maya replace-original commands: Rebuild, Reverse, Insert, Detach)."""
+def replace_surface(context, ob, s, local=False):
+    """Swap ``ob``'s data for world-space ``s`` (Maya replace-original commands: Rebuild, Reverse, Insert, Detach);
+    ``local``: ``s`` is already in the object's own space."""
     old = ob.data
-    local = _transform(s, ob.matrix_world.inverted())
+    local = s if local else _transform(s, ob.matrix_world.inverted())
     data = _new_data(context, old.name, local)
     for m in old.materials:
         data.materials.append(m)
@@ -219,7 +225,8 @@ class ALLSET_OT_loft(_SurfOp, bpy.types.Operator):
         s = _loft_surf(obs, opts)
         if self.output == 'POLYGONS':
             return _done(self, context, [new_loft_mesh(context, s, [o.name for o in obs], opts)])
-        return _done(self, context, [new_surface(context, "loftedSurface", s, select=False)])
+        ob = new_surface(context, "loftedSurface", s, select=False)
+        return _done(self, context, [record_history(ob, "loft", obs, opts)])
 
 
 # --- Loft > Output geometry Polygons, with kit history -----------------------------------------------
@@ -338,6 +345,245 @@ def refresh_lofts(scene=None, changed=None):
     return done
 
 
+# --- construction history of curve -> surface commands -------------------------------------------------------------
+# Like Maya, Loft, Revolve, Extrude, Birail 1 and Boundary results keep following their input curves: moving a curve's
+# CVs (also while the curve is in Edit Mode) or the curve itself reshapes the surface; CVs moved on the result stay
+# moved by the same offset; deleting an input curve leaves the surface as it is and ends its history. The result is
+# rebuilt in its own space, so a result moved away stays where it was put.
+
+SURF_KEY = "allset_surface_history"     # SURFACE object ID prop: {"op", "curves", "ids", "opts", "base"}
+INPUT_ID = "allset_history_input"       # curve object ID prop: finds an input curve again after a rename
+BUILDERS = {}                           # op -> fn(curve objects, opts) -> Surf
+TWEAK_EPS = 1e-4
+
+
+def _builder(name):
+    def deco(fn):
+        BUILDERS[name] = fn
+        return fn
+    return deco
+
+
+@_builder("loft")
+def _build_loft(obs, o):
+    return _loft_surf(obs, o)
+
+
+@_builder("revolve")
+def _build_revolve(obs, o):
+    return sm.revolve(_crv(obs[0]), tuple(o["axis"]), tuple(o["pivot"]), o["start"], o["end"], o["segments"],
+                      o["degree"])
+
+
+@_builder("extrude")
+def _build_extrude(obs, o):
+    if o["style"] == 'DISTANCE':
+        d = o["direction"]
+        return sm.extrude_distance(_crv(obs[0]), None if d is None else tuple(d), o["length"])
+    prof, path = obs
+    if o["style"] == 'FLAT':
+        return sm.extrude_flat(_crv(prof), _crv(path))
+    return sm.extrude_tube(_crv(prof), _crv(path), tuple(prof.matrix_world.translation), o["at_path"],
+                           o["component"])
+
+
+@_builder("birail1")
+def _build_birail1(obs, o):
+    prof, r1, r2 = birail_roles([_crv(c) for c in obs])
+    return sm.birail1(prof, r1, r2, o["proportional"])
+
+
+@_builder("boundary")
+def _build_boundary(obs, o):
+    return sm.boundary(sm.order_boundary([_crv(c) for c in obs]), square=o["square"])
+
+
+def _points(sp):
+    return [round(c, 6) for p in sp.points for c in p.co[:3]]
+
+
+def _input_ids(curves):
+    import uuid
+    for c in curves:
+        if INPUT_ID not in c:
+            c[INPUT_ID] = uuid.uuid4().hex
+    return [c[INPUT_ID] for c in curves]
+
+
+def input_curves(rec):
+    """The input curve objects of a history record (found by name, else by id after a rename); None when one is
+    gone."""
+    ids = rec.get("ids") or [None] * len(rec["curves"])
+    out = []
+    for name, uid in zip(rec["curves"], ids):
+        ob = bpy.data.objects.get(name)
+        if ob is None or (uid is not None and ob.get(INPUT_ID) != uid):
+            ob = next((o for o in bpy.data.objects if uid is not None and o.get(INPUT_ID) == uid), None)
+        if ob is None or ob.type != 'CURVE' or not ob.data.splines:
+            return None
+        out.append(ob)
+    return out
+
+
+def record_history(ob, op, curves, opts):
+    """Make the new kit surface ``ob`` follow the curve objects ``curves`` through ``BUILDERS[op]``."""
+    ob[SURF_KEY] = json.dumps({"op": op, "curves": [c.name for c in curves], "ids": _input_ids(curves),
+                               "opts": opts, "base": _points(ob.data.splines[0])})
+    return ob
+
+
+def surface_history(ob):
+    """The history record of a kit surface, or None."""
+    try:
+        rec = json.loads(ob[SURF_KEY]) if SURF_KEY in ob else None
+    except (ValueError, TypeError):
+        return None
+    return rec if isinstance(rec, dict) and (rec.get("op") in BUILDERS or rec.get("op") == "planar") else None
+
+
+def _write_points(sp, grid, tweak):
+    rows = grid["rows"]
+    nu = len(rows[0])
+    for j, row in enumerate(rows):
+        for i, c in enumerate(row):
+            k = 3 * (j * nu + i)
+            sp.points[j * nu + i].co = (c[0] + tweak[k], c[1] + tweak[k + 1], c[2] + tweak[k + 2], 1.0)
+    for key in ("u", "v"):
+        for attr, name in (("order_", "order_"), ("use_cyclic_", "cyclic_"), ("use_endpoint_", "endpoint_"),
+                           ("use_bezier_", "bezier_")):
+            if getattr(sp, attr + key) != grid[name + key]:
+                setattr(sp, attr + key, grid[name + key])
+
+
+def rebuild_surface(context, ob, rec):
+    """Rebuild ``ob`` from its curves. True = rebuilt, False = not now, None = the history ended."""
+    curves = input_curves(rec)
+    if curves is None:
+        return None
+    try:
+        s = _clamp_degrees(BUILDERS[rec["op"]](curves, rec["opts"]))
+    except (ValueError, ZeroDivisionError, IndexError, KeyError, TypeError):
+        return False
+    grid = sm.blender_grid(s)
+    rows = grid["rows"]
+    data = ob.data
+    sp = data.splines[0] if len(data.splines) else None
+    base = rec.get("base") or []
+    if sp is not None and (sp.point_count_v, sp.point_count_u) == (len(rows), len(rows[0])) \
+            and len(base) == 3 * len(sp.points):
+        tweak = [d if abs(d) > TWEAK_EPS else 0.0 for d in (c - b for c, b in zip(_points(sp), base))]
+        _write_points(sp, grid, tweak)
+        rec["base"] = [round(c, 6) for row in rows for p in row for c in p]
+        if any(tweak):
+            if KEY in data:
+                del data[KEY]           # the points are no longer the kit's: read them back from the grid
+        else:
+            _store(data, s, sp)
+    elif context.mode == 'OBJECT':
+        try:
+            replace_surface(context, ob, s, local=True)     # a different point count: a new spline
+        except RuntimeError:
+            return False
+        rec["base"] = _points(ob.data.splines[0])
+    else:
+        return False
+    ob[SURF_KEY] = json.dumps(rec)
+    return True
+
+
+# Planar: the result is a filled copy of the curve's data (curve_tools.planar) placed where the curve is. Its points
+# follow the curve's points; its placement follows the curve's transform (a result moved away keeps its offset).
+
+def _curve_points(data):
+    out = []
+    for sp in data.splines:
+        if sp.type == 'BEZIER':
+            for p in sp.bezier_points:
+                out += [*p.co, *p.handle_left, *p.handle_right]
+        else:
+            for p in sp.points:
+                out += list(p.co)
+    return [round(c, 6) for c in out]
+
+
+def record_planar(ob, curve):
+    ob[SURF_KEY] = json.dumps({"op": "planar", "curves": [curve.name], "ids": _input_ids([curve]), "opts": {},
+                               "curve_matrix": [list(r) for r in curve.matrix_world],
+                               "base": _curve_points(ob.data)})
+    return ob
+
+
+def _same_layout(a, b):
+    return len(a.splines) == len(b.splines) and all(
+        x.type == y.type and len(x.bezier_points if x.type == 'BEZIER' else x.points)
+        == len(y.bezier_points if y.type == 'BEZIER' else y.points) for x, y in zip(a.splines, b.splines))
+
+
+def rebuild_planar(context, ob, rec):
+    """Copy the curve's points into the planar result and move it with the curve. True / False / None like
+    ``rebuild_surface`` (a result whose points were edited ends its history)."""
+    found = input_curves(rec)
+    if found is None or _curve_points(ob.data) != rec.get("base"):
+        return None
+    src = found[0]
+    data = ob.data
+    if _same_layout(src.data, data):
+        for a, b in zip(src.data.splines, data.splines):
+            if a.type == 'BEZIER':
+                for p, q in zip(a.bezier_points, b.bezier_points):
+                    q.co, q.handle_left, q.handle_right = p.co, p.handle_left, p.handle_right
+                    q.handle_left_type, q.handle_right_type = p.handle_left_type, p.handle_right_type
+            else:
+                for p, q in zip(a.points, b.points):
+                    q.co = p.co
+    elif src.mode == 'OBJECT':
+        new = src.data.copy()
+        for attr in ("dimensions", "fill_mode", "extrude", "bevel_depth", "bevel_mode", "bevel_object"):
+            setattr(new, attr, getattr(data, attr))
+        new.materials.clear()
+        for m in data.materials:
+            new.materials.append(m)
+        name = data.name
+        ob.data = new
+        if data.users == 0:
+            bpy.data.curves.remove(data)
+            new.name = name
+        data = new
+    else:
+        return False
+    m0 = Matrix(rec["curve_matrix"])
+    if m0 != src.matrix_world:
+        ob.matrix_world = src.matrix_world @ m0.inverted() @ ob.matrix_world
+        rec["curve_matrix"] = [list(r) for r in src.matrix_world]
+    rec["base"] = _curve_points(data)
+    ob[SURF_KEY] = json.dumps(rec)
+    return True
+
+
+def refresh_surfaces(scene=None, changed=None):
+    """Rebuild every kit surface whose input curves are in ``changed`` (None = all); returns the rebuilt objects."""
+    scene = scene or bpy.context.scene
+    done = []
+    for ob in list(scene.objects):
+        if ob is None or ob.type not in {'SURFACE', 'CURVE'} or SURF_KEY not in ob:
+            continue
+        rec = surface_history(ob)
+        if rec is None:
+            del ob[SURF_KEY]
+            continue
+        curves = input_curves(rec)
+        if curves is not None:
+            rec["curves"] = [c.name for c in curves]          # a renamed input keeps its place
+        if (changed is not None and curves is not None and not set(rec["curves"]) & changed)                 or ob.mode != 'OBJECT':
+            continue
+        r = (rebuild_planar if rec["op"] == "planar" else rebuild_surface)(bpy.context, ob, rec)
+        if r is None:
+            del ob[SURF_KEY]
+        elif r:
+            done.append(ob)
+    return done
+
+
 _pending = set()
 
 
@@ -346,6 +592,7 @@ def _tick():
     _pending.clear()
     try:
         refresh_lofts(bpy.context.scene, names)
+        refresh_surfaces(bpy.context.scene, names)
     except (ReferenceError, AttributeError):
         pass
     return None
@@ -359,7 +606,8 @@ def _on_depsgraph(scene, depsgraph):
         if isinstance(idb, bpy.types.Object) and idb.type == 'CURVE' and (up.is_updated_geometry
                                                                           or up.is_updated_transform):
             names.add(idb.original.name)
-    if not names or not any(LOFT_KEY in o for o in scene.objects if o is not None and o.type == 'MESH'):
+    if not names or not any((LOFT_KEY in o if o.type == 'MESH' else SURF_KEY in o) for o in scene.objects
+                            if o is not None and o.type in {'MESH', 'SURFACE', 'CURVE'}):
         return
     _pending.update(names)
     if not bpy.app.timers.is_registered(_tick):
@@ -411,9 +659,11 @@ class ALLSET_OT_revolve(_SurfOp, bpy.types.Operator):
         made = []
         for ob in obs:
             pivot = ob.matrix_world.translation if self.pivot == 'OBJECT' else preset
-            s = sm.revolve(_crv(ob), AXES[self.axis], tuple(pivot), self.start_sweep, self.end_sweep,
-                           self.segments, int(self.degree))
-            made.append(new_surface(context, "revolvedSurface", s, select=False))
+            opts = {"axis": AXES[self.axis], "pivot": list(pivot), "start": self.start_sweep, "end": self.end_sweep,
+                    "segments": self.segments, "degree": int(self.degree)}
+            s = BUILDERS["revolve"]([ob], opts)
+            made.append(record_history(new_surface(context, "revolvedSurface", s, select=False), "revolve", [ob],
+                                       opts))
         return _done(self, context, made)
 
 
@@ -445,25 +695,24 @@ class ALLSET_OT_surface_extrude(_SurfOp, bpy.types.Operator):
                 return {'CANCELLED'}
             d = None if self.direction == 'NORMAL' else AXES[self.direction]
             for ob in obs:
+                opts = {"style": 'DISTANCE', "direction": d, "length": self.length * units.maya_unit(context.scene)}
                 try:
-                    s = sm.extrude_distance(_crv(ob), d, self.length * units.maya_unit(context.scene))
+                    s = BUILDERS["extrude"]([ob], opts)
                 except (ValueError, ZeroDivisionError):
                     self.report({'WARNING'}, f"{ob.name}: the profile has no normal; pick a direction.")
                     continue
-                made.append(new_surface(context, "extrudedSurface", s, select=False))
+                made.append(record_history(new_surface(context, "extrudedSurface", s, select=False), "extrude",
+                                           [ob], opts))
         else:
             if len(obs) < 2:
                 self.report({'WARNING'}, "Select the profile curves, then the path curve last.")
                 return {'CANCELLED'}
-            path = _crv(obs[-1])
+            opts = {"style": self.style, "at_path": self.result_position == 'PATH',
+                    "component": self.pivot == 'COMPONENT'}
             for ob in obs[:-1]:
-                prof = _crv(ob)
-                if self.style == 'FLAT':
-                    s = sm.extrude_flat(prof, path)
-                else:
-                    s = sm.extrude_tube(prof, path, tuple(ob.matrix_world.translation),
-                                        self.result_position == 'PATH', self.pivot == 'COMPONENT')
-                made.append(new_surface(context, "extrudedSurface", s, select=False))
+                s = BUILDERS["extrude"]([ob, obs[-1]], opts)
+                made.append(record_history(new_surface(context, "extrudedSurface", s, select=False), "extrude",
+                                           [ob, obs[-1]], opts))
         if not made:
             return {'CANCELLED'}
         return _done(self, context, made)
@@ -518,13 +767,14 @@ class ALLSET_OT_birail1(_SurfOp, bpy.types.Operator):
         if len(obs) != 3:
             self.report({'WARNING'}, "Select one profile curve and two rail curves.")
             return {'CANCELLED'}
-        prof, r1, r2 = birail_roles([_crv(o) for o in obs])
+        opts = {"proportional": self.proportional}
         try:
-            s = sm.birail1(prof, r1, r2, self.proportional)
+            s = BUILDERS["birail1"](obs, opts)
         except ValueError as ex:
             self.report({'WARNING'}, str(ex))
             return {'CANCELLED'}
-        return _done(self, context, [new_surface(context, "singleProfileBirailSurface", s, select=False)])
+        ob = new_surface(context, "singleProfileBirailSurface", s, select=False)
+        return _done(self, context, [record_history(ob, "birail1", obs, opts)])
 
 
 @undo_steps.no_redo_panel
@@ -543,13 +793,15 @@ class ALLSET_OT_surface_boundary(_SurfOp, bpy.types.Operator):
             self.report({'WARNING'}, "Select four boundary curves." if self.kind == 'SQUARE'
                         else "Select three or four boundary curves.")
             return {'CANCELLED'}
+        opts = {"square": self.kind == 'SQUARE'}
         try:
-            s = sm.boundary(sm.order_boundary([_crv(o) for o in obs]), square=self.kind == 'SQUARE')
+            s = BUILDERS["boundary"](obs, opts)
         except ValueError as ex:
             self.report({'WARNING'}, str(ex))
             return {'CANCELLED'}
         base = "squareSurface" if self.kind == 'SQUARE' else "boundarySurface"
-        return _done(self, context, [new_surface(context, base, s, select=False)])
+        ob = new_surface(context, base, s, select=False)
+        return _done(self, context, [record_history(ob, "boundary", obs, opts)])
 
 
 # --- surface edits ----------------------------------------------------------------------------------------------

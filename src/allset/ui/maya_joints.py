@@ -92,7 +92,7 @@ def skeleton(ob, scene):
     mw = ob.matrix_world
     m3 = mw.to_3x3()
     s = joint_display.skeleton_scale(ob)
-    scale = _radius_scale(scene)
+    scale = joint_display.radius_units(ob, scene)
     out = {}
     if ob.mode == 'EDIT':
         for eb in ob.data.edit_bones:

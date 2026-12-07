@@ -184,8 +184,9 @@ def _own_inputs(copies):
 def _history_records(new):
     """Kit records that rebuild a shape from its inputs (modelling history, a loft's curves): not on a plain copy."""
     from . import model_history, surfaces_maya
-    if surfaces_maya.LOFT_KEY in new:
-        del new[surfaces_maya.LOFT_KEY]
+    for key in (surfaces_maya.LOFT_KEY, surfaces_maya.SURF_KEY, surfaces_maya.INPUT_ID):
+        if key in new:
+            del new[key]
     if new.type == 'MESH':
         for key in (model_history.KEY, model_history.BASE):
             if key in new.data:

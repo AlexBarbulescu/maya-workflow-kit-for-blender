@@ -195,27 +195,67 @@ def test_layout_packs_into_0_1_without_overlap():
 
 def test_texel_density_get_and_set():
     _clear()
-    a = _two_quads(1.0, "small")         # 2 x 1 world, UVs 0..1 x 0..0.5: 1024 px over 2 units = 512 px per unit
+    a = _two_quads(1.0, "small")         # 2 x 1 m, UVs 0..1 x 0..0.5: 1024 px over 200 cm = 5.12 px per cm
     bpy.ops.object.mode_set(mode='OBJECT')
-    b = _two_quads(2.0, "big")           # twice as big, same UVs: 256 px per unit
+    b = _two_quads(2.0, "big")           # twice as big, same UVs: 2.56 px per cm
     bpy.ops.object.mode_set(mode='OBJECT')
     s = bpy.context.scene.allset_uv
     assert s.map_size == 512                 # the toolkit's start value
     s.map_size = 1024
-    for ob, want in ((a, 512.0), (b, 256.0)):
+    for ob, want in ((a, 5.12), (b, 2.56)):
         for o in bpy.context.selected_objects:
             o.select_set(False)
         ob.select_set(True)
         bpy.context.view_layer.objects.active = ob
         bpy.ops.object.mode_set(mode='EDIT')
         assert bpy.ops.allset.uv_texel_get() == {'FINISHED'}
-        assert abs(s.texel_density - want) < 1e-3, (ob.name, s.texel_density)
+        assert abs(s.texel_density - want) < 1e-5, (ob.name, s.texel_density)
         bpy.ops.object.mode_set(mode='OBJECT')
-    s.texel_density = 512.0                  # the small one's density onto the big one (Maya Set)
+    s.texel_density = 5.12                   # the small one's density onto the big one (Set)
     bpy.ops.object.mode_set(mode='EDIT')     # b is active
     assert bpy.ops.allset.uv_texel_set() == {'FINISHED'}
     bpy.ops.allset.uv_texel_get()
-    assert abs(s.texel_density - 512.0) / 512.0 < 0.01
+    assert abs(s.texel_density - 5.12) / 5.12 < 0.01
+
+
+def _uv_box(ob):
+    bm = bmesh.from_edit_mesh(ob.data)
+    uv = bm.loops.layers.uv.active
+    return uvt.uv_bounds(list(bm.faces), uv)
+
+
+def test_texel_density_is_per_centimetre_in_every_length_unit():
+    """Pixels per cm whatever the scene's length unit; a 2 m cube with 0.25-wide faces on a 2048 map
+    reads 2.56 shown in m, cm or mm, and 256 when 1 BU is a centimetre (Maya Units)."""
+    _clear()
+    bpy.ops.mesh.primitive_cube_add(size=2.0)            # 2 m; Blender's cube faces are 0.25 x 0.25 in UV
+    ob = bpy.context.active_object
+    s = bpy.context.scene.allset_uv
+    s.map_size = 2048
+    us = bpy.context.scene.unit_settings
+    saved = (us.system, us.length_unit, us.scale_length)
+    try:
+        for unit, scale, want in (('METERS', 1.0, 2.56), ('CENTIMETERS', 1.0, 2.56), ('MILLIMETERS', 1.0, 2.56),
+                                  ('CENTIMETERS', 0.01, 256.0)):
+            us.system, us.length_unit, us.scale_length = 'METRIC', unit, scale
+            bpy.ops.object.mode_set(mode='EDIT')
+            bpy.ops.mesh.select_all(action='SELECT')
+            assert bpy.ops.allset.uv_texel_get() == {'FINISHED'}
+            assert abs(s.texel_density - want) < 1e-4 * want, (unit, scale, s.texel_density)
+            box = _uv_box(ob)
+            s.texel_density = want / 2                   # Set halves the shells: the next Get reads it back
+            assert bpy.ops.allset.uv_texel_set() == {'FINISHED'}
+            bpy.ops.allset.uv_texel_get()
+            assert abs(s.texel_density - want / 2) < 1e-4 * want, (unit, scale, s.texel_density)
+            half = _uv_box(ob)                           # scaled about the centre of the shell's UV bounding box
+            assert (box[0] + box[1] - half[0] - half[1]).length < 1e-5, (box, half)
+            assert abs((half[1] - half[0]).x * 2 - (box[1] - box[0]).x) < 1e-5, (box, half)
+            s.texel_density = want
+            bpy.ops.allset.uv_texel_set()
+            bpy.ops.object.mode_set(mode='OBJECT')
+    finally:
+        us.system, us.length_unit, us.scale_length = saved
+    ob.select_set(False)
 
 
 def test_uv_components():

@@ -13,6 +13,10 @@ the saved values.
 Method Legacy (relax): every shell touched by the selection relaxes as a whole (uv_optimize_math.relax) with the
 Legacy options: Pin UV border (on), Pin UVs (off; selected or unselected), Edge weights (Uniform / World space) and
 Maximum iterations (5). Blender's UV pins don't hold UVs there, like Maya.
+
+Also Unfold's Method Legacy (``unfold_legacy_mesh``, run by allset.uv_unfold): a least-squares conformal unfold of
+the selected UVs, with Pin UV border off, Pin unselected UVs, Unfold constraint None and Rescale off (Scale factor
+0.02).
 """
 
 import json
@@ -119,6 +123,85 @@ def optimize_mesh(context, ob, values):
                                             surfangle=float(values["surfangle"]),
                                             prevent_flips=bool(values["prevent_flips"]), keep_centre=centre,
                                             order=order)
+        moved = False
+        for ls, p in zip(groups, new):
+            if abs(ls[0][uv].uv.x - p[0]) > 1e-9 or abs(ls[0][uv].uv.y - p[1]) > 1e-9:
+                moved = True
+            for l in ls:
+                l[uv].uv = (float(p[0]), float(p[1]))
+        done += moved
+    bmesh.update_edit_mesh(ob.data)
+    return done
+
+
+# --- Unfold, Method Legacy ------------------------------------------------------------------------------------------
+
+UNFOLD_LEGACY = "Legacy"
+UNFOLD_CONSTRAINTS = ("None", "Vertical", "Horizontal")      # Vertical: only V moves, Horizontal: only U moves
+
+
+def unfold_legacy_mesh(context, ob, values, fallback):
+    """Unfold with Method Legacy on ``ob`` (uv_optimize_math.conformal): the shells with a selected UV (every shell
+    when ``fallback``, nothing selected anywhere) unfold so each triangle keeps its 3D angles. Held UVs: the
+    unselected ones (Pin UVs off too), or the selected ones with Pin selected UVs; the shell borders with Pin UV
+    border. A shell nothing else holds keeps its first UV and the neighbour across that UV's longest 3D edge; Unfold
+    constraint Vertical / Horizontal moves only V / U. Rescale then sizes each shell to Scale factor x its 3D size.
+    Blender's UV pins don't hold UVs here, like Maya. Returns the number of shells changed."""
+    from . import units
+    bm = bmesh.from_edit_mesh(ob.data)
+    uv = bm.loops.layers.uv.active
+    if uv is None:
+        return 0
+    shown = [f for f in bm.faces if not f.hide]
+    picked = {l for f in shown for l in f.loops} if fallback else selected_loops(bm, uv, sync(context))
+    if not picked:
+        return 0
+    i = 0
+    for f in bm.faces:            # uv_points orders the UVs by loop index
+        for l in f.loops:
+            l.index = i
+            i += 1
+    tris = {}
+    for tri in bm.calc_loop_triangles():
+        tris.setdefault(tri[0].face, []).append(tri)
+    k = units.maya_unit(context.scene)
+    mw = ob.matrix_world
+    axis = {UNFOLD_CONSTRAINTS[1]: 1, UNFOLD_CONSTRAINTS[2]: 0}.get(values.get("constraint"))
+    pin_chosen = values.get("pin_uvs", True) and values.get("pin_which") == PIN_WHICH[0]
+    done = 0
+    for isl in islands(bm, uv, shown):
+        if not any(l in picked for f in isl for l in f.loops):
+            continue
+        groups = uv_points(None, uv, [l for f in isl for l in f.loops])
+        index = {l: n for n, ls in enumerate(groups) for l in ls}
+        P = np.array([tuple(mw @ ls[0].vert.co) for ls in groups], float) / k
+        U = np.array([tuple(ls[0][uv].uv) for ls in groups], float)
+        faces = sorted(isl, key=lambda f: f.index)
+        polys = [[index[l] for l in f.loops] for f in faces]
+        T = []
+        for f, poly in zip(faces, polys):
+            if len(poly) == 4:
+                T += uv_optimize_math.quad_split(P, poly)
+            else:
+                T += [[index[l] for l in tri] for tri in tris.get(f, ())]
+        chosen = np.array([any(l in picked for l in ls) for ls in groups])
+        held = chosen.copy() if pin_chosen else ~chosen
+        if values.get("pin_border"):
+            count = {}
+            for poly in polys:
+                for j, a in enumerate(poly):
+                    b = poly[(j + 1) % len(poly)]
+                    key = (a, b) if a < b else (b, a)
+                    count[key] = count.get(key, 0) + 1
+            for (a, b), n in count.items():
+                if n == 1:
+                    held[a] = held[b] = True
+        if axis is None and held.sum() < 2:
+            start = int(np.flatnonzero(held)[0]) if held.any() else 0
+            held[uv_optimize_math.legacy_anchor_pins(P, U, polys, start)] = True
+        new = uv_optimize_math.conformal(P, U, T, held, axis)
+        if values.get("rescale"):
+            new = uv_optimize_math.rescale_to_3d(P, new, polys, chosen, float(values.get("scale", 0.02)))
         moved = False
         for ls, p in zip(groups, new):
             if abs(ls[0][uv].uv.x - p[0]) > 1e-9 or abs(ls[0][uv].uv.y - p[1]) > 1e-9:

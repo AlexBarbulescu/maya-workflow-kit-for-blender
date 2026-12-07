@@ -329,6 +329,25 @@ def has_skeleton(path):
     return bool(fbx_rig.Index(tree).limbs())
 
 
+def read_radii(arm, path):
+    """Give the imported armature's joints the Radius the file carries (each joint's skeleton Size), like Maya's
+    FBX import. Returns the number of joints set (0 when the file can't be read)."""
+    if fbx_rig.modules() is None or arm.type != 'ARMATURE':
+        return 0
+    try:
+        tree, _version = fbx_rig.load(path)
+    except Exception:          # not a binary FBX Blender's parser reads
+        return 0
+    from .joint_frames import RADIUS
+    n = 0
+    for name, r in fbx_rig.limb_radii(fbx_rig.Index(tree)).items():
+        bone = arm.data.bones.get(name)
+        if bone is not None:
+            bone[RADIUS] = r
+            n += 1
+    return n
+
+
 def _limb_parent(index, uid, limbs):
     p = index.parent.get(uid, 0)
     return p if p in limbs else (None if p not in index.models else False)

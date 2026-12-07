@@ -441,6 +441,9 @@ def apply(space, data, scene=None):
             rv3d.view_perspective = 'CAMERA'
             rv3d.view_camera_zoom = view.get("camera_zoom", rv3d.view_camera_zoom)
             rv3d.view_camera_offset = view.get("camera_offset", tuple(rv3d.view_camera_offset))
+            if cam.type == 'CAMERA':
+                from ..operators import camera_overscan
+                camera_overscan.sync_guides(space, cam)     # the camera's gates may have changed since
 
 
 def default(space, role, scene):

@@ -39,7 +39,7 @@ def _fake_entry(running):
                                    if running else [])
     # entries hold pointers (#36): resolve the fake ones through the lookup hooks
     _FAKES[id(space)], _FAKES[id(window)] = space, window
-    return shading, window, [id(space), id(window), "show_xray", "xray_alpha", 0.5, False, 0.0]
+    return shading, window, [id(space), id(window), "show_xray", "xray_alpha", 0.5, False, 0.0, 0, True]
 
 
 _FAKES = {}

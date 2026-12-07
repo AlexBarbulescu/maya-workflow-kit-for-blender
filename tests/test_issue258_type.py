@@ -30,7 +30,7 @@ def test_type_tab_has_maya_sections():
     sections, _layout = ae.sections_for(ob, key)
     assert [s.name for s in sections] == ["Text", "Geometry", "Generator", "Texturing", "Animation"]
     props = {row[2]: row[3] for row in _rows(sections) if row[0] == "prop"}
-    assert props["body"] == "Text" and props["extrude"] == "Extrude Distance"
+    assert props["body"] == "Text" and props["allset_extrude_distance"] == "Extrude Distance"
     assert props["bevel_depth"] == "Bevel Distance"
 
 

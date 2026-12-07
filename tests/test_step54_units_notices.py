@@ -56,7 +56,9 @@ def test_create_paths_in_maya_units():
         assert abs(bone.length - k) < 1e-5 * k and bone.name == "joint1" and joint.name == "skeleton1", setup
         assert joint.pose.bones[0].rotation_mode == 'XYZ'
         text = _make('TEXT')
-        assert abs(text.data.size - k) < 1e-5 * k and text.name == "typeMesh1", (setup, text.data.size)
+        size = create.TYPE_CAP_HEIGHT / create.TYPE_CAP * k
+        assert abs(text.data.size - size) < 1e-5 * k and text.name == "typeMesh1", (setup, text.data.size)
+        assert abs(text.data.extrude - create.TYPE_DEPTH / 2 * k) < 1e-6 * k, (setup, text.data.extrude)
         plane = _make('IMAGE_PLANE')
         assert plane.empty_display_type == 'IMAGE' and abs(plane.empty_display_size - k) < 1e-5 * k
         assert plane.name == "imagePlane1"

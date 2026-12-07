@@ -68,11 +68,11 @@ def _pose_raw(ob, scene, jl):
     armature-space matrix and head (as stored), the world matrix, the drawn radius factor and, with controls, their
     custom shape offset / turn / scale. The same readings draw the same lines."""
     import numpy as np
-    from ..operators import joint_display, units
+    from ..operators import joint_display
     pbs = ob.pose.bones
     n = len(pbs)
     mw = ob.matrix_world
-    k = 0.5 * joint_display.joint_size(scene) * units.radius_unit(scene) * joint_display.skeleton_scale(ob)
+    k = 0.5 * joint_display.radius_factor(ob, scene)
     mat = np.empty(n * 16, np.float32)
     pbs.foreach_get("matrix", mat)
     head = mat.reshape(n, 16)[:, 12:15].ravel()      # a pose bone's head is its matrix's translation, bit for bit

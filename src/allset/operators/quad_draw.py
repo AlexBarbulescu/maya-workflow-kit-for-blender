@@ -146,7 +146,7 @@ class ALLSET_OT_quad_draw(bpy.types.Operator):
         if self._grab is not None and _weld_px(context) is not None:
             from .quad_draw_weld import Magnet
             excluded=self._sym.moving_mirrors(self._grab[1]) if self._sym else ()
-            self._snap = Magnet(context,ob,self._grab[1],exclude=excluded)
+            self._snap = Magnet(context,ob,self._grab[1],exclude=excluded,any_vertex=True)
         context.window_manager.modal_handler_add(self)
         _redraw(context)
         return {'RUNNING_MODAL'}

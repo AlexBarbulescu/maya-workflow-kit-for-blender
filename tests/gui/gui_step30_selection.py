@@ -116,7 +116,8 @@ drag("through", _shot_during)
 @step
 def s_through():
     check("marquee in edit mode selects all 8 cube vertices (occluded one too)", C["through"] == 8)
-    check("X-ray flag on with alpha 1.0 while dragging", C["through_during"] == (True, 1.0))
+    check("no X-ray while dragging: hidden wires and vertices aren't drawn through, like Maya (#687)",
+          C["through_during"][0] is False)
     check("X-ray off and alpha back after the drag",
           not shading().show_xray and abs(shading().xray_alpha - C["alpha"]) < 1e-6)
     shot("gui_step30_marquee_done.png")

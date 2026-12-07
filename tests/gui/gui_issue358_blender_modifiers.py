@@ -1,5 +1,6 @@
 """#358: Attribute Editor > Blender Modifiers... opens a floating window with Blender's Properties editor on the
-Modifiers tab, pinned to the selected object (its whole modifier stack, Add Modifier included)."""
+Modifiers tab of the selected object (its whole modifier stack, Add Modifier included). #689: the window is not
+pinned, so like the Attribute Editor it follows the selection."""
 
 import os
 import sys
@@ -45,9 +46,29 @@ def s_check():
     check(f"the button ran ({C['result']})", C["result"] == {'FINISHED'})
     new = [w for w in wm.windows][C["windows"]:]
     spaces = [a.spaces.active for w in new for a in w.screen.areas if a.type == 'PROPERTIES']
-    got = [(sp.context, getattr(sp.pin_id, "name", None), sp.use_pin_id) for sp in spaces]
-    check(f"a new window shows the Modifiers tab pinned to the object ({got})",
-          (('MODIFIER', C["ob"], True) in got))
+    got = [(sp.context, sp.use_pin_id) for sp in spaces]
+    check(f"a new window shows the Modifiers tab, not pinned ({got})", ('MODIFIER', False) in got)
+    C["new"] = len(new)
+    area, region = view3d()
+    with bpy.context.temp_override(window=win(), area=area, region=region):
+        bpy.ops.mesh.primitive_cone_add(location=(3, 0, 0))
+        bpy.context.active_object.modifiers.new("Bevel", 'BEVEL')
+        C["cone"] = bpy.context.active_object.name
+
+
+@step
+def s_follow():
+    wm = bpy.context.window_manager
+    new = [w for w in wm.windows][C["windows"]:]
+    shown = []
+    for w in new:
+        for a in w.screen.areas:
+            if a.type == 'PROPERTIES':
+                with bpy.context.temp_override(window=w, area=a):
+                    shown.append((a.spaces.active.context, a.spaces.active.use_pin_id,
+                                  getattr(bpy.context.object, "name", None)))
+    check(f"after selecting another object the window shows its modifiers ({shown}, {C['cone']})",
+          ('MODIFIER', False, C["cone"]) in shown)
     for w in new:
         with bpy.context.temp_override(window=w):
             bpy.ops.wm.window_close()

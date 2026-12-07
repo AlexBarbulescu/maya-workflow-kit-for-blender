@@ -726,7 +726,7 @@ MAP.update({
     "Select/Shortest Edge Path Tool": "mesh.shortest_path_select",
     "Select/Convert Selection/To Contained Edges": ("allset.select_convert", {"kind": 'CONTAINED_EDGES'}),
     "Select/Convert Selection/To Contained Faces": ("allset.select_convert", {"kind": 'CONTAINED_FACES'}),
-    "Select/Convert Selection/To UV Shell": ("mesh.select_linked", {"delimit": {'UV'}}),
+    "Select/Convert Selection/To UV Shell": _sel('UV_SHELL'),
     "Select/All CVs": ("curve.select_all", {"action": 'SELECT'}),
     "Select/First CV": "curve.de_select_first",
     "Select/Last CV": "curve.de_select_last",
@@ -818,6 +818,7 @@ MAP.update({
                                                                           "display_mode": 'LIBRARIES'}),
     "Windows/General Editors/Command Shell": _editor('CONSOLE'),
     "Windows/Animation Editors/Shape Editor": ("allset.shape_editor", {}),
+    "Windows/Modeling Editors/Crease Sets": ("allset.crease_set_editor", {}),   # #689
     # #137: Pose Space Deformation (operators/pose_space_227.py, ui/pose_editor.py)
     "Windows/Animation Editors/Pose Editor": ("allset.pose_editor", {}),
     "Deform/Pose Space Deformation/Pose Editor": ("allset.pose_editor", {}),

@@ -10,7 +10,7 @@
 - Unfold = Blender Unwrap (Conformal) relaxed against the 3D surface on the chosen shells with their borders kept as
   seams, each shell put back where it was; Layout = operators/uv_layout.py (Pack Islands with the Layout options: by default the shells scaled to one
   texel density, packed together into 0-1 without turning, no padding);
-  Texel Density = px per Maya unit.
+  Texel Density = px per centimetre, whatever the scene's length unit (like Maya).
 
 Code: uv_islands (shells, UV selection), uv_components (UV component mode, UV Editor), uv_projection (Automatic,
 Contour Stretch, Cylindrical, Spherical); this module keeps the UV settings, Cut / Sew, Unfold / Layout, Texel Density and their operators,
@@ -51,7 +51,7 @@ class ALLSET_PG_uv(bpy.types.PropertyGroup):
     map_size: IntProperty(name="Map Size", default=MAYA_MAP_SIZE, min=1, soft_max=8192,
                           description="Texture size in pixels for Texel Density")
     texel_density: FloatProperty(name="Texel Density", default=32.0, min=0.0, precision=4,
-                                 description="Pixels per Maya unit (px/cm in the Maya Workflow Kit template)")
+                                 description="Pixels per centimetre, whatever the scene's length unit")
 
 
 def settings(context):
@@ -487,6 +487,15 @@ def layout(context, values=None, fallback=True):
     return uv_layout.layout(context, layout_picks(context, fallback), values)
 
 
+def unfold_with(context, ob, fallback, v):
+    """Unfold ``ob`` with the Unfold option values ``v``: Method Unfold3D (``unfold``) or Legacy
+    (uv_optimize.unfold_legacy_mesh). Returns the number of shells unfolded."""
+    from . import uv_optimize
+    if v.get("method") == uv_optimize.UNFOLD_LEGACY:
+        return uv_optimize.unfold_legacy_mesh(context, ob, v, fallback)
+    return unfold(context, ob, fallback, v["iterations"], v["prevent_flips"], v.get("prevent_border", True))
+
+
 def option_values(key):
     """The Layout / Unfold option values a plain menu click, its hotkey and the UV Toolkit button use: the saved
     ones, defaults for the rest."""
@@ -505,14 +514,16 @@ def _world_area(face, mw):
 
 
 def density(faces, uv, mw, map_size, unit):
-    """Pixels per Maya unit of ``faces``: sqrt(UV area * map^2 / world area in Maya units^2)."""
+    """Pixels per centimetre of ``faces``: sqrt(UV area * map^2 / world area in cm^2); ``unit`` = BU per cm."""
     uva = sum(_uv_area(f, uv) for f in faces)
     wa = sum(_world_area(f, mw) for f in faces) / (unit * unit)
     return math.sqrt(uva * map_size * map_size / wa) if wa > 1e-12 and uva > 0 else 0.0
 
 
 def scale_island(island, uv, factor):
-    c = uv_centre(island, uv)
+    """Scale a shell by ``factor`` about the centre of its UV bounding box (like Maya's Set Texel Density)."""
+    lo, hi = uv_bounds(island, uv)
+    c = (lo + hi) / 2
     for loop in _island_loops(island):
         loop[uv].uv = c + (loop[uv].uv - c) * factor
 
@@ -582,7 +593,7 @@ class ALLSET_OT_uv_sew(bpy.types.Operator):
 @undo_steps.no_redo_panel      # no Adjust Last Operation (Maya has none)
 class ALLSET_OT_uv_unfold(bpy.types.Operator):
     """Unfold the selected UV shells (all when none are selected), keeping their borders and places, with the Unfold
-    options; in a shell selected in part only the selected UVs move (Maya Unfold)"""
+    options (Method Unfold3D or Legacy); in a shell selected in part only the selected UVs move (Maya Unfold)"""
     bl_idname = "allset.uv_unfold"
     bl_label = "Unfold"
     bl_options = {'REGISTER', 'UNDO'}
@@ -593,10 +604,9 @@ class ALLSET_OT_uv_unfold(bpy.types.Operator):
     poll = classmethod(lambda cls, context: _uv_poll(context))
 
     def execute(self, context):
-        v = json.loads(self.options) if self.options else option_values("uv_unfold")
+        v = {**option_values("uv_unfold"), **(json.loads(self.options) if self.options else {})}
         fb = not picked_anywhere(context)
-        n = sum(unfold(context, ob, fb, v["iterations"], v["prevent_flips"], v.get("prevent_border", True))
-                for ob in _edit_meshes(context))
+        n = sum(unfold_with(context, ob, fb, v) for ob in _edit_meshes(context))
         if not n:
             return {'CANCELLED'}
         if v["layout_uvs"]:
@@ -625,7 +635,8 @@ class ALLSET_OT_uv_layout(bpy.types.Operator):
 
 
 class ALLSET_OT_uv_texel_get(bpy.types.Operator):
-    """Measure the texel density of the selected UV shells (all when none are selected): pixels per Maya unit"""
+    """Measure the texel density of the selected UV shells (all when none are selected): pixels per centimetre,
+    whatever the scene's length unit, like Maya"""
     bl_idname = "allset.uv_texel_get"
     bl_label = "Get Texel Density"
     bl_options = {'REGISTER', 'INTERNAL'}
@@ -634,7 +645,7 @@ class ALLSET_OT_uv_texel_get(bpy.types.Operator):
 
     def execute(self, context):
         s = settings(context)
-        unit = units.maya_unit(context.scene)
+        unit = units.cm_unit(context.scene)       # Maya counts it per cm in every linear unit (a 2 m cube: px/cm)
         uva = wa = 0.0
         fb = not picked_anywhere(context)
         for ob in _edit_meshes(context):
@@ -646,12 +657,12 @@ class ALLSET_OT_uv_texel_get(bpy.types.Operator):
         if wa <= 1e-12:
             return {'CANCELLED'}
         s.texel_density = math.sqrt(uva * s.map_size ** 2 / wa)
-        results.result(self, f"Texel density {s.texel_density:.3f} px per unit (map {s.map_size})")
+        results.result(self, f"Texel density {s.texel_density:.3f} px per cm (map {s.map_size})")
         return {'FINISHED'}
 
 
 class ALLSET_OT_uv_texel_set(bpy.types.Operator):
-    """Scale the selected UV shells (all when none are selected) to the texel density (pixels per Maya unit)"""
+    """Scale the selected UV shells (all when none are selected) to the texel density (pixels per centimetre)"""
     bl_idname = "allset.uv_texel_set"
     bl_label = "Set Texel Density"
     bl_options = {'REGISTER', 'UNDO'}
@@ -663,7 +674,7 @@ class ALLSET_OT_uv_texel_set(bpy.types.Operator):
         if s.texel_density <= 0:
             self.report({'WARNING'}, "Get a texel density first (or type one)")
             return {'CANCELLED'}
-        unit = units.maya_unit(context.scene)
+        unit = units.cm_unit(context.scene)
         done = 0
         fb = not picked_anywhere(context)
         for ob in _edit_meshes(context):

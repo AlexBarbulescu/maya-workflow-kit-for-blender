@@ -125,6 +125,68 @@ def name_of(model):
     return model.props[1].split(b"\x00\x01")[0].decode("utf-8", "replace")
 
 
+# --- joint radius (skeleton Size) ---------------------------------------------------------------------------------
+
+SIZE_PER_RADIUS = 100.0 / 3.0   # a joint's FBX skeleton Size for Radius 1: a Size of 100 is Radius 3
+_SIZE_DEFAULT = 100.0          # FBX skeleton Size when neither the joint nor the file's template has one
+
+
+def _size_of(attr):
+    p = attr.first(b"Properties70")
+    for e in (p.elems if p is not None else ()):
+        if e.props and e.props[0] == b"Size":
+            return float(e.props[4])
+    return None
+
+
+def _template_size(tree):
+    defs = tree.first(b"Definitions")
+    for ot in (defs.find(b"ObjectType") if defs is not None else ()):
+        if ot.props and ot.props[0] == b"NodeAttribute":
+            for tmpl in ot.find(b"PropertyTemplate"):
+                if tmpl.props and tmpl.props[0] == b"FbxSkeleton":
+                    size = _size_of(tmpl)
+                    if size is not None:
+                        return size
+    return _SIZE_DEFAULT
+
+
+def limb_attributes(index):
+    """{joint model uid: its LimbNode attribute element}."""
+    attrs = {e.props[0]: e for e in index.objects.find(b"NodeAttribute")
+             if len(e.props) > 2 and e.props[2] == b"LimbNode"}
+    return {parent: attrs[child] for child, parent in index.parent.items()
+            if child in attrs and parent in index.models}
+
+
+def limb_radii(index):
+    """{joint name: joint Radius} from each joint's skeleton Size (the file's template Size where it has none)."""
+    default = _template_size(index.tree)
+    out = {}
+    for uid, attr in limb_attributes(index).items():
+        size = _size_of(attr)
+        out[name_of(index.models[uid])] = (default if size is None else size) / SIZE_PER_RADIUS
+    return out
+
+
+def set_limb_radii(index, radii):
+    """Write ``radii`` ({joint name: Radius}) as the joints' skeleton Size. Returns the number written."""
+    n = 0
+    for uid, attr in limb_attributes(index).items():
+        r = radii.get(name_of(index.models[uid]))
+        if r is None:
+            continue
+        p = _p70(attr)
+        for e in p.elems:
+            if e.props and e.props[0] == b"Size":
+                e.props[4] = float(r) * SIZE_PER_RADIUS
+                break
+        else:
+            p.elems.append(Elem(b"P", [b"Size", b"double", b"Number", b"", float(r) * SIZE_PER_RADIUS], b"SSSSD"))
+        n += 1
+    return n
+
+
 # --- tree index ---------------------------------------------------------------------------------------------------
 
 class Index:
@@ -481,10 +543,11 @@ def set_time_span(path, start, end, fps):
     return True
 
 
-def rewrite(path, rest_path, turns=None, parents=None):
+def rewrite(path, rest_path, turns=None, parents=None, radii=None):
     """Rewrite the rig FBX at ``path`` the Maya way; ``rest_path`` = the same export at the rest pose; ``turns`` =
     {joint name: Q} (joint_frames.maya_frames); ``parents`` = {joint name: parent name or None}: only those joints stay,
-    hung there (``fbx_skeleton.reparent``). Returns (joints given a PreRotation, Nulls folded)."""
+    hung there (``fbx_skeleton.reparent``); ``radii`` = {joint name: Radius}, written as each joint's skeleton Size.
+    Returns (joints given a PreRotation, Nulls folded)."""
     tree, version = load(path)
     rest_tree, _v = load(rest_path)
     index, rest_index = Index(tree), Index(rest_tree)
@@ -505,6 +568,8 @@ def rewrite(path, rest_path, turns=None, parents=None):
     turns = {k: v for k, v in (turns or {}).items()}
     joints = apply_prerotation(index, rest, turns)
     turn_skin(index, turns)
+    if radii:
+        set_limb_radii(index, radii)
     save(path, tree, version)
     return joints, folded
 

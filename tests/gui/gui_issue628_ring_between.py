@@ -306,4 +306,60 @@ pair_case("ring neighbours", ring_pair, ring_all)
 pair_case("border edges apart", border_pair, border_between)
 
 
+def column_indices(*ks):
+    """Every vertical edge at the x of the middle row's vertical edges ``ks`` (their whole loops across the grid)."""
+    _ob, bm = edit()
+    ys = sorted({round(v.co.y, 5) for v in bm.verts})
+    col = sorted((e for e in bm.edges if abs(e.verts[0].co.x - e.verts[1].co.x) < 1e-5
+                  and {round(e.verts[0].co.y, 5), round(e.verts[1].co.y, 5)} == {ys[3], ys[4]}),
+                 key=lambda e: e.verts[0].co.x)
+    xs = {round(col[k].verts[0].co.x, 5) for k in ks}
+    return {e.index for e in bm.edges if abs(e.verts[0].co.x - e.verts[1].co.x) < 1e-5
+            and round(e.verts[0].co.x, 5) in xs}
+
+
+@step
+def s_loop_first():
+    _ob, bm = edit()
+    for e in bm.edges:
+        e.select_set(False)
+    bm.select_history.clear()
+    bmesh.update_edit_mesh(_ob.data)
+    ob, col, _left = grid_edges()
+    x, y = screen_of(ob, mid(col[3]))
+    ev('MOUSEMOVE', 'NOTHING', x=x, y=y)
+
+
+@step
+def s_loop_click():
+    ev('LEFTMOUSE', 'PRESS')
+    ev('LEFTMOUSE', 'RELEASE')
+
+
+@step
+def s_loop_double():
+    invoke(False)
+    want = column_indices(3)
+    sel = {e.index for e in edit()[1].edges if e.select}
+    check(f"#687: double-click selects the edge's whole loop ({len(sel)} edges)", sel == want and len(want) > 2)
+    ob, col, _left = grid_edges()
+    x, y = screen_of(ob, mid(col[4]))
+    ev('MOUSEMOVE', 'NOTHING', x=x, y=y)
+
+
+@step
+def s_loop_shift_click():
+    ev('LEFTMOUSE', 'PRESS', shift=True)
+    ev('LEFTMOUSE', 'RELEASE', shift=True)
+
+
+@step
+def s_loop_shift_double():
+    got = invoke(True)
+    want = column_indices(3, 4)
+    sel = {e.index for e in edit()[1].edges if e.select}
+    check(f"#687: after a loop, Shift+double-click the next loop adds that whole loop, not the ring ({got}, "
+          f"{len(sel)} of {len(want)} edges)", sel == want)
+
+
 run()

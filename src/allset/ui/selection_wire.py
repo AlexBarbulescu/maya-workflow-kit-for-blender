@@ -48,8 +48,8 @@ import bpy
 from bpy.app.handlers import persistent
 from ..operators.group import selected_objects as _selection_roots
 
-from .selection_wire_gpu import (INSTANCES, SMOOTH_FALLBACK, _PLAIN, _POSITION, _many, _many_smooth, _merged,
-                                 _plan, _sh, _sh_many, _shader, _shaders, _ubo, _ubos, draw_smooth, projected_matrices)
+from .selection_wire_gpu import (INSTANCES, SMOOTH_FALLBACK, _PLAIN, _POSITION, _many, _many_over, _many_smooth,
+                                 _merged, _plan, _sh, _sh_many, _shader, _shaders, _ubo, _ubos, draw_smooth, projected_matrices)
 from .selection_wire_edges import DEFORM_ONLY, _edge_indices, _edges, _positions, edges_of, keeps_edges, lattice_edges
 from .selection_wire_show import HILITE_OFF, _area_index, _off_map, _view, antialiasing, highlighting, set_highlighting
 from .selection_wire_rows import (FILE_READ_FROM, _ENUMS, _NO_MATRIX, _enum_values, _file_index, _file_rows, _rows_of,
@@ -58,6 +58,7 @@ from .selection_wire_depth import (ARRAY_FROM, DEPTH_BIAS, DEPTH_BIAS_MAX_SPAN, 
                                    DEPTH_BIAS_THIN_RATIO, DEPTH_BIAS_THIN_SPAN, _NO_BOX, _PAIRS, _WORD_ONES, _all_rows,
                                    _biases_rows, _corner_array, _corners, _fold_rows, depth_bias)
 
+from . import selection_wire_over
 from .. import update_summary
 
 TYPES = {'MESH', 'CURVE', 'SURFACE', 'FONT', 'META'}
@@ -365,12 +366,15 @@ def view_draws(space):
     return bool(space.overlay.show_overlays)
 
 
-def _draw_many(sh, objs, leads, uids, depsgraph, projection, viewport, xray, colors, view_key=None, smooth=False):
+def _draw_many(sh, objs, leads, uids, depsgraph, projection, viewport, xray, colors, view_key=None, smooth=False,
+               depth=None):
     """The selected wire of many objects: objects sharing a batch drawn in one instanced call, their matrices and depth
     offsets in uniform buffers (thousands of objects took thousands of draw calls, uniform uploads and matrix products
     a redraw). Each object gets the same single-precision matrix and offset as one by one (``projected_matrices``,
     ``depth_biases``), and the picture is the same: the wire writes no depth, so only the order of differently coloured
-    wires matters, and the runs of one colour keep their order (inside a run every wire has the same colour)."""
+    wires matters, and the runs of one colour keep their order (inside a run every wire has the same colour).
+    ``depth``: the view's depth (``selection_wire_over.depth_texture``) when Blender's own wire shows on every object:
+    ``sh`` and the merged shader are the ``over`` ones, bound to it."""
     import math
     import operator
     import numpy as np
@@ -444,12 +448,16 @@ def _draw_many(sh, objs, leads, uids, depsgraph, projection, viewport, xray, col
     columns = selected_matrices.reshape(m, 16)                     # the shader's mat4: columns
     data = np.zeros(INSTANCES * 17, np.float32)
     filled, bound, color = -1, None, {}
-    merged_sh = _shaders(smooth)[1]
+    merged_sh = _shaders(smooth, depth is not None)[1]
     for _run, chunk, lead, batch, first, count in last["plan"]:
         if first == SMOOTH_FALLBACK:
-            draw_smooth(projection, (objs[row] for row in batch), (leads[row] for row in batch),
-                        (entries[row] for row in batch), biases[batch], _smooth_colors())
-            bound = None
+            if depth is not None:
+                selection_wire_over.draw(projection, [objs[row] for row in batch], [leads[row] for row in batch],
+                                         [entries[row] for row in batch], biases[batch], colors, True, depth)
+            else:
+                draw_smooth(projection, (objs[row] for row in batch), (leads[row] for row in batch),
+                            (entries[row] for row in batch), biases[batch], _smooth_colors())
+            bound, color = None, {}
             continue
         shader = sh if first >= 0 else merged_sh
         want = colors[0] if lead else colors[1]
@@ -474,6 +482,23 @@ def _draw_many(sh, objs, leads, uids, depsgraph, projection, viewport, xray, col
 
 def _smooth_colors():
     return (*srgb(LEAD), 1.0), (*srgb(OTHER), 1.0)
+
+
+def _shows_wire(objs, uids):
+    """Indices of ``objs`` drawn with their Wireframe display (``show_wire``): many objects from one read of the
+    file's flags (asking thousands of objects took a millisecond a redraw)."""
+    if len(objs) < ROOT_ARRAYS_FROM:
+        return [k for k, ob in enumerate(objs) if ob.show_wire]
+    import numpy as np
+    coll = bpy.data.objects
+    flags = np.empty(len(coll), bool)
+    coll.foreach_get("show_wire", flags)
+    known = _rows_of[0] if _rows_of and _rows_of[0][0] is uids else None
+    rows, found = (known[1], known[2]) if known is not None else _file_rows(np.array(uids, np.int64))
+    shows = flags[rows]
+    for k in np.flatnonzero(~found).tolist():
+        shows[k] = objs[k].show_wire
+    return np.flatnonzero(shows).tolist()
 
 
 def _draw():
@@ -518,22 +543,53 @@ def _draw():
                     batch.draw(sh)
         region = context.region
         smooth = bool(objs) and antialiasing(context)
-        many = _sh_many(smooth) if len(objs) >= INSTANCE_FROM else None
+        # #689: where Blender draws its own wire on the object too (Wireframe on Shaded, wireframe shading without
+        # X-ray, the object's Wireframe display) the wire is drawn over it with the per-pixel test of
+        # ``selection_wire_over``: the whole view's wire, or only the objects that show their wire
+        depth = over = None
+        if objs and not xray:
+            if selection_wire_over.view_wire(space):
+                depth = selection_wire_over.depth_texture()
+                if depth[0] is None:
+                    depth = None
+            else:
+                over = _shows_wire(objs, uids)
+                if over:
+                    keep = set(over)
+                    over = [(objs[k], leads[k], uids[k]) for k in over]
+                    objs, leads, uids = ([v for k, v in enumerate(seq) if k not in keep]
+                                         for seq in (objs, leads, uids))
+        many = _sh_many(smooth, depth is not None) if len(objs) >= INSTANCE_FROM else None
         if many is not None:
             blend = gpu.state.blend_get() if smooth else None
             try:
                 if smooth:
                     gpu.state.blend_set('ALPHA')
                     size = gpu.state.viewport_get()[2:]
-                    for shader in _shaders(True):
+                    for shader in _shaders(True, depth is not None):
                         if shader is not None:
                             shader.uniform_float("viewportSize", size)
+                if depth is not None:
+                    gpu.state.depth_test_set('NONE')
+                    for shader in _shaders(smooth, True):
+                        if shader is not None:
+                            shader.bind()
+                            selection_wire_over.bind_depth(shader, depth)
                 many.bind()
                 _draw_many(many, objs, leads, uids, depsgraph, pm, (region.width, region.height), xray, (lead, other),
-                           region.as_pointer(), smooth=smooth)
+                           region.as_pointer(), smooth=smooth, depth=depth)
             finally:
                 if smooth:
                     gpu.state.blend_set(blend)
+                if depth is not None:
+                    gpu.state.depth_test_set('LESS_EQUAL')
+            sh.bind()
+        elif objs and depth is not None:
+            entries = [_entry(ob, depsgraph, uid) for ob, uid in zip(objs, uids)]
+            biases = depth_biases(objs, depsgraph, pm, (region.width, region.height),
+                                  boxes=[e[2] if len(e) > 2 else _bounds(ob, depsgraph)
+                                         for ob, e in zip(objs, entries)], uids=uids)
+            selection_wire_over.draw(pm, objs, leads, entries, biases, (lead, other), smooth, depth)
             sh.bind()
         elif objs:
             entries = [_entry(ob, depsgraph, uid) for ob, uid in zip(objs, uids)]
@@ -555,6 +611,14 @@ def _draw():
                         color = lead if is_lead else other
                         uniform("color", color)
                     batch.draw(sh)
+        if over:
+            o_objs, o_leads, o_uids = (list(t) for t in zip(*over))
+            o_entries = [_entry(ob, depsgraph, uid) for ob, uid in zip(o_objs, o_uids)]
+            o_biases = depth_biases(o_objs, depsgraph, pm, (region.width, region.height),
+                                    boxes=[e[2] if len(e) > 2 else _bounds(ob, depsgraph)
+                                           for ob, e in zip(o_objs, o_entries)], uids=o_uids)
+            selection_wire_over.draw(pm, o_objs, o_leads, o_entries, o_biases, (lead, other), smooth)
+            sh.bind()
         sh.uniform_float("bias", DEPTH_BIAS)  # preserve 0.7 Make Live pass behavior
         sh.uniform_float('color', _linear(live.COLOR))
         for ob in live_obs:
@@ -804,5 +868,7 @@ def unregister():
     _shader.clear()
     _many.clear()
     _many_smooth.clear()
+    _many_over.clear()
     _ubos.clear()
+    selection_wire_over.clear()
     _times.clear()

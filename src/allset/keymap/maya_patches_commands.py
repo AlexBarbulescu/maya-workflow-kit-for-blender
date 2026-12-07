@@ -9,6 +9,13 @@ from .patch import make_event
 from .maya_patches_base import PICK_WALK_KEYS, UV_KM, VIEW3_SHADOWS, _add
 
 
+# Editors / modes whose own Ctrl+G, P or Shift+P run before the Screen copies of Group / Parent / Unparent (they keep
+# them).
+GLOBAL_GROUP_SHADOWS = ("Object Mode", "Outliner", "Pose", "Armature", "Node Editor", "Dopesheet", "NLA Editor",
+                        "Text Generic", "Sequencer", "Animation Channels", "Grease Pencil Edit Mode", "Clip",
+                        "Mask Editing")
+
+
 # --- 3. Ctrl+G group --------------------------------------------------------
 # Maya Ctrl+G = group under common parent, pivot at origin.
 # IC Ctrl+G = move to collection (IC:2547; Blender 5.x: the same as a
@@ -17,10 +24,13 @@ from .maya_patches_base import PICK_WALK_KEYS, UV_KM, VIEW3_SHADOWS, _add
 def patch_group(kd):
     for km in ("Object Mode", "Outliner"):
         kd.remove(km, None, type="G", ctrl=True)
-        _add(kd, km, "allset.group", make_event("G", ctrl=True))
+        _add(kd, km, "allset.group", make_event("G", ctrl=True), shadows=("Screen",))
     # A picked joint (pose mode, or skeleton edit mode with the Move tool): its skeleton goes under the group.
     for km in ("Pose", "Armature"):
-        _add(kd, km, "allset.group", make_event("G", ctrl=True))
+        _add(kd, km, "allset.group", make_event("G", ctrl=True), shadows=("Screen",))
+    # Maya's Ctrl+G works wherever the mouse is (a view's menu bar or tool bar, the Channel Box, the Shelf): the same
+    # item in Screen, run where no editor binds Ctrl+G itself (#681)
+    _add(kd, "Screen", "allset.group", make_event("G", ctrl=True), shadows=GLOBAL_GROUP_SHADOWS)
 
 
 # --- 8. Arrow-key pick-walk (object mode) -----------------------------------
@@ -86,8 +96,11 @@ def patch_concepts(kd):
     kd.remove("Object Mode", "object.parent_set", type="P")
     kd.remove("Object Mode", "object.parent_clear", type="P", shift=True)
     for km in ("Object Mode", "Outliner"):
-        _add(kd, km, "allset.parent", make_event("P"))
-        _add(kd, km, "allset.unparent", make_event("P", shift=True))
+        _add(kd, km, "allset.parent", make_event("P"), shadows=("Screen",))
+        _add(kd, km, "allset.unparent", make_event("P", shift=True), shadows=("Screen",))
+    # ... and like Ctrl+G with the mouse anywhere else, where no editor binds P / Shift+P itself (#681)
+    _add(kd, "Screen", "allset.parent", make_event("P"), shadows=GLOBAL_GROUP_SHADOWS)
+    _add(kd, "Screen", "allset.unparent", make_event("P", shift=True), shadows=GLOBAL_GROUP_SHADOWS)
     # Ctrl+D: Maya Duplicate = in place, subtree, Maya names; IC
     # duplicate_move would name the copy pCube1.001 and start a move.
     kd.remove("Object Mode", "object.duplicate_move", type="D", ctrl=True)
@@ -305,8 +318,8 @@ def patch_joints(kd):
     kd.remove("Armature", "armature.parent_set", type="P")
     kd.remove("Armature", "armature.parent_clear", type="P", shift=True)
     for km in ("Pose", "Armature"):
-        _add(kd, km, "allset.parent_joint", make_event("P"))
-        _add(kd, km, "allset.unparent_joint", make_event("P", shift=True))
+        _add(kd, km, "allset.parent_joint", make_event("P"), shadows=("Screen",))
+        _add(kd, km, "allset.unparent_joint", make_event("P", shift=True), shadows=("Screen",))
 
 
 # --- 36. Scene files -------------------------------------------------------------------------
@@ -438,7 +451,9 @@ BLENDER_KEYS = ("TAB", "LOCAL_VIEW")
 def patch_blender_keys(kd, keys=()):
     if "TAB" in keys:
         kd.remove("3D View", "wm.search_menu", type="TAB")
-        _add(kd, "Object Non-modal", "object.mode_set", make_event("TAB"), {"mode": 'EDIT', "toggle": True})
+        # in mesh Edit Mode the Tab drag-select key (#687) comes first; its tap runs this toggle
+        _add(kd, "Object Non-modal", "object.mode_set", make_event("TAB"), {"mode": 'EDIT', "toggle": True},
+             shadows=("Mesh",))
     if "LOCAL_VIEW" in keys:
         kd.remove("Object Mode", "object.rotation_clear", type="E", alt=True)
         kd.remove("Pose", "pose.rot_clear", type="E", alt=True)

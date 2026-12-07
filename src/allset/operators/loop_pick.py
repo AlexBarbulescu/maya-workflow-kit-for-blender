@@ -7,6 +7,8 @@ second one on the same loop = the run of components between the two (both kept);
 that run is the whole face loop through both, and for two neighbouring edges on one loop the whole edge loop.
 Two edges on one edge ring (side by side across a row of quads) give the run of the ring between them (#628:
 pick one edge, Shift+double-click a parallel one, Collapse); two neighbouring edges on a ring give the whole ring.
+After a whole edge loop was picked (double-click), Shift+double-click an edge of another loop adds that whole loop,
+near or far (#687); an edge of the same loop changes nothing.
 Two border edges give the border between them (round corners, the shorter way), two neighbouring ones the whole
 border. A second component on no common loop, ring or border gets its whole loop (edge) or its shell (vertex /
 face, e.g. Shift+double-click a separate piece) added.
@@ -264,6 +266,9 @@ def select_run(bm):
     if type(a) is not type(b) or not b.select:
         return 0
     if isinstance(a, bmesh.types.BMEdge):
+        loop_a = edge_loop(a)
+        if len(loop_a) > 1 and b not in loop_a and all(e.select for e in loop_a):
+            return 0     # after a whole loop was picked, the next loop off it is added whole (like Maya)
         run = edge_run(a, b)
         if run is not None and len(run) == 2:     # neighbours on a loop: Maya takes the whole loop through both
             run = edge_loop(a)

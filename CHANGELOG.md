@@ -5,6 +5,68 @@ All notable changes to Maya Workflow Kit (earlier versions were called Allset fo
 
 ## [Unreleased]
 
+## [0.29.0] — 2026-12-07
+
+**UV Editor, surfaces and crease sets, from your reports:** slide UVs along their edges, UV Editor selection and
+colours, UV / To UV Shell, Surfaces commands that follow their curves, a Crease Set Editor, Quad Draw welding to any
+vertex, Polygon Type that starts solid, Create Reference that keeps every parent and joint size, and a set of
+viewport fixes.
+
+### Added
+- **Slide UVs** (#691): in the UV Editor, Ctrl+Shift held at the press of a Move manipulator handle drag (or
+  Ctrl+Shift + middle drag with the Move tool) slides every selected UV along the UV edge that goes most along the
+  drag, like Maya. The UVs share one fraction of their edges and stop at the far ends; a drag away from every edge
+  leaves a UV in place. The drag stays a slide until it ends; release makes one Move undo step, Esc puts it back.
+- **Crease Set Editor** (#689): Windows > Modeling Editors > Crease Sets opens a table of crease sets (Color, Set,
+  Crease, Members, Selected) with New, Add, Remove, Select and Delete. A component belongs to one set at a time;
+  changing a set's Crease creases all its members; removing a member or deleting a set clears its crease. The Edit
+  menu has Select Crease Sets From Selection, Bake Crease Values to Mesh, Create Crease Sets from Mesh and Set Edge
+  Hardness from Crease Values. The creases are Blender's own edge and vertex creases; one undo restores a set and
+  its creases together.
+- **Surfaces follow their curves** (#690): Revolve, Loft, Extrude, Birail 1, Boundary / Square and Planar results
+  are rebuilt when an input curve's CVs move (also in Edit Mode) or the curve object moves. CVs moved on a NURBS
+  result keep their offset, a result moved away stays where it was put, a renamed curve keeps its link, deleting an
+  input curve leaves the surface as it is, and copies of a result carry no history.
+- **Hold Tab + drag** (#687): in Edit Mode, holding Tab and dragging with the left mouse button picks the visible
+  vertices, edges or faces the cursor passes over; Shift adds, Ctrl removes, one undo takes the drag back. A Tab tap
+  keeps its own action.
+- **Shift+double-click after a loop pick** (#687) adds the second edge's whole loop.
+- **Unfold Method Legacy** (#687): UV Editor > Unfold options have Method Unfold3D / Legacy with the Legacy options.
+- **FBX joint Radius:** exporting a rig writes each joint's Radius as its skeleton size and importing reads it back,
+  so joint size survives an FBX round trip.
+
+### Fixed
+- **Texel Density** (#693): UV Toolkit / UV Editor Get and Set count pixels per centimetre whatever the scene's length
+  unit, like Maya. A 2 m cube on a 2048 map now reads 2.56 in a metre scene as well (it read 256, pixels per metre).
+  Set scales each shell about the centre of its UV bounding box.
+- **Soft selection colours during a B drag** (#691): in the UV Editor the colours follow the falloff radius on every
+  frame of the drag instead of after the release.
+- **UV and To UV Shell** (#688): UV (marking menu, F12) only switches the component type to UV, picking and
+  converting nothing; To UV Shell keeps the component type and grows the selection to every UV shell it touches.
+- **UV Editor component colours** (#686): with Component Colors on, selected UVs are green and selected vertices
+  yellow, like Maya; edges between them keep the wire colour.
+- **Faces after Cut** (#684): Face mode set with Blender's select mode buttons or keys now picks only the face's own
+  UVs, so neighbouring faces' UVs no longer move with it; the UV shell count names the picked UVs' shells only.
+  Turning UV Sync Selection off from the header picks one UV again.
+- **UV edge marquee and lasso** (#683) pick every edge they touch, like Maya.
+- **Polygon Type** (#685): starts as "3D Type", upright, readable from the front view and 2.5 units deep; the
+  Attribute Editor's Extrude Distance is the whole depth.
+- **Ctrl+G, P and Shift+P** (#681) work with the mouse over a view's menu bar or tool bar.
+- **Layer Editor create buttons** (#682) have their own tooltips; the Anim tab's two create buttons too.
+- **Quad Draw Auto Weld** (#689): a dragged vertex welds to any vertex within the weld radius, inner vertices too;
+  welding two corners of one face removes that face.
+- **Wireframe on Shaded** (#689): a selected object's wire is drawn in the selection colour only; Blender's own wire
+  no longer shows through on slanted faces.
+- **Blender Modifiers window** (#689) opened from the Attribute Editor follows the selection; Copy Tab still stays
+  on its object.
+- **Create Reference of a rig** (#667): every object keeps its parent in a rig whose skeleton and controls use each
+  other, and joints keep their size when a rig is referenced, reopened, reloaded, imported, linked or appended into a
+  scene with other units.
+- **Alt+RMB dolly speed** (#687) follows the view's width; orthographic views and cameras change their width evenly.
+- **Marquee in Edit Mode** (#687) draws no hidden wires while dragging; hidden components are still picked.
+- **Back faces** (#687): the Maya layout views start with Two Sided Lighting off, so back faces are marked.
+- **Camera views** (#687) draw Blender's camera frame only while a gate shows.
+
 ## [0.28.0] — 2026-12-05
 
 **UV Editor, lights and references, from your reports:** UV Distortion and a UV grid with axes and values, = / - for

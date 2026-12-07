@@ -156,12 +156,16 @@ def s_check():
     check(f"Dim darkens the image ({[round(q, 3) for q in ratios]})", all(0.4 < q < 0.85 for q in ratios))
     x, y = at(0.0625, 0.9375)
     check("Dim again brings the image back", float(np.abs(back[y, x, :3] - plain[y, x, :3]).max()) < 0.02)
-    # a UV line: the cube layout's left border (u 0.375) - some pixel near it is the line colour, unchanged
-    x, y = at(0.375, 0.5)
+    # a UV line: the cube layout's left border (u 0.375) half way between two UV points (a selected point's square
+    # covers the line around the point) - some pixel near it is the line colour, unchanged
+    x, y = at(0.375, 0.625)
     win_ = plain[y - 3:y + 4, x - 3:x + 4, :3]
     dwin = dimmed[y - 3:y + 4, x - 3:x + 4, :3]
+    # the line is drawn in the selected-edge colour or (selected UV points, #686) the wire colour
+    theme = bpy.context.preferences.themes[0].image_editor
+    cols = [np.array(tuple(c)[:3]) for c in (theme.edge_select, theme.wire_edit)]
     line = [(i, j) for i in range(win_.shape[0]) for j in range(win_.shape[1])
-            if win_[i, j, 0] > 0.8 and win_[i, j, 2] < 0.35]
+            if any(float(np.abs(win_[i, j, :3] - c).max()) < 0.08 for c in cols)]
     same = [ij for ij in line if float(np.abs(dwin[ij][:3] - win_[ij][:3]).max()) < 0.03]
     check(f"the UV lines keep their colour ({len(same)} of {len(line)} line pixels)", line and same)
     # unfiltered: across one texel (zoomed in) the colour stays flat

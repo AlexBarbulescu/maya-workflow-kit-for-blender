@@ -12,7 +12,7 @@ from .patch import KeyconfigData, make_event
 from .maya_patches_base import ADDED, PICK_WALK_KEYS, SLIDER_TOOL_KEYMAPS, UV_KM, _add  # noqa: F401
 from .maya_patches_select import (  # noqa: F401
     SELECT_2D_KEYMAPS, SELECT_CTRL_SHIFT_REMOVED, SELECT_DRAG_KEYMAPS, SELECT_PRIORITY_ITEMS, UV_SHELL_DRAG_KEYMAPS,
-    patch_select_priority, patch_select_through, patch_selection, patch_toolbox_guard, patch_tweak_fallback,
+    patch_drag_select, patch_select_priority, patch_select_through, patch_selection, patch_toolbox_guard, patch_tweak_fallback,
     patch_type_char_pick, patch_uv_shell_hover, patch_uv_shell_select)
 from .maya_patches_view import (  # noqa: F401
     DISPLAY_KEYS, EMULATED_TUMBLE_KEYMAPS, HOTBOX_KEYMAPS, PIXEL_MOVE_KEYS, SMOOTH_KEYS, patch_camera, patch_display,
@@ -114,6 +114,7 @@ PATCHES += (patch_graph_tools,)
 PATCHES += (patch_hypershade_graph,)
 PATCHES += (patch_numpad_digits,)
 PATCHES += (patch_attribute_edit,)
+PATCHES += (patch_drag_select,)
 
 
 def apply(data, blender_keys=()):

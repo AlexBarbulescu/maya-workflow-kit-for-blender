@@ -489,6 +489,10 @@ def maya_views():
                 # Maya has no 3D cursor: hidden; the component pivot edit (D / Insert,
                 # operators/hold.ComponentPivotEdit) shows it while the cursor is the pivot (#59).
                 space.overlay.show_cursor = False
+                # Maya starts with Two Sided Lighting off: faces whose normals point away from the camera stand
+                # out. The kit's Two Sided Lighting off = Blender's Face Orientation overlay (ui/panel_state.py),
+                # which marks only those faces with Blender's default theme (front transparent, back red).
+                space.overlay.show_face_orientation = True
                 # Maya has no redo panel: no Blender "Move" Adjust Last Operation after a manipulator / tool drag
                 # (#155 QA 240 H1-9). Kit option boxes of the "redo" kind open F9's popup
                 # (marking/modal._call screen.redo_last), which doesn't need the HUD region.

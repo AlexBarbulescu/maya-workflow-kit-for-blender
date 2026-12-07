@@ -125,11 +125,10 @@ def shoot(name):
 
 
 def check_points(tag, pts):
-    theme = bpy.context.preferences.themes[0].image_editor
-    sel_rgb = tuple(theme.vertex_select)[:3]
+    sel_rgb = tuple(mod(".ui.uv_points").colour(bpy.context.scene.tool_settings))
     for p in pts:
         cs = block(C["shot"], *uv_px(*p), n=0)
-        check(f"{tag}: selected UV {tuple(round(v, 3) for v in p)} drawn over the border in the selection colour "
+        check(f"{tag}: selected UV {tuple(round(v, 3) for v in p)} drawn over the border in the selected-point colour "
               f"{tuple(round(v, 2) for v in sel_rgb)}: {[tuple(round(v, 2) for v in c) for c in cs]}",
               all(near(c, sel_rgb) for c in cs))
 

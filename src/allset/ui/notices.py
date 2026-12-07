@@ -1143,6 +1143,22 @@ CATEGORIES.update({
         "visibility and custom attributes (no hidden / published / output-only filters)."),
     "Connection Editor/Help/What's New/Highlight What's New": (
         "Release notes", "Blender doesn't highlight new menu items: Help > What's New lists them."),
+    # the Crease Set Editor's menu bar (ui/crease_sets.py)
+    "Crease Set Editor/Edit/Subdivide Base Mesh": (
+        "Subdivision Surface modifier", "Blender subdivides with the Subdivision Surface modifier, which follows the "
+        "edge and vertex creases: apply it to subdivide the base mesh."),
+    **{f"Crease Set Editor/Display/{t} Mesh Subdivision Level": (
+        "Smooth Mesh levels", "Blender sets the subdivision level per mesh: Attribute Editor > Smooth Mesh, or the "
+        "Subdivision Surface modifier's Levels Viewport.") for t in ("Optimal", "Default")},
+    **{f"Crease Set Editor/Display/{t} Crease Color Set": (
+        "Edit Mode crease overlay", "Blender draws creased edges in their own colour in Edit Mode (Overlays > Mesh Edit "
+        "Mode > Creases): no crease colour set is made.") for t in ("Create/Update", "Show/Hide")},
+    "Crease Set Editor/Settings/Crease Level Drag Increment...": (
+        "Crease number field", "The Crease column is a Blender number field: drag it (Ctrl snaps, Shift for fine "
+        "steps) or type a value."),
+    "Crease Set Editor/Settings/Default Crease Set Name...": (
+        "Rename in the table", "The kit names new sets creaseSet1, creaseSet2, ... with no Blender setting for it: "
+        "click a set's name, then click it again to rename it."),
 })
 
 
