@@ -72,7 +72,7 @@ def test_a_quick_stroke_before_the_menu_shows_is_a_flick():
     the list is reached once the menu is drawn (the tests above)."""
     s = _session()
     shell = _row(s, "To Shell")
-    t = _stroke(s, O, shell, 0.0, px=20.0, dt=0.016)
+    t = _stroke(s, O, shell, 0.0, px=17.0, dt=0.016)
     assert len(s.stack) == 1 and _label(s) == "To Shell"
     assert P.mark_time <= t + 0.01 < P.show_delay, t
     res = s.release(*shell, t + 0.01)

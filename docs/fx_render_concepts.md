@@ -6,7 +6,8 @@ works the Maya way while shader values and formulas are Blender's. For FX and re
 operator or open the Blender editor that does the job. The kit does not rebuild nucleus, nCloth, Bifrost, Arnold or
 Maya's render queue.
 
-Every menu item's tooltip names the Blender feature it uses ("Maya: <item> → Blender: …"). Items Blender has nothing
+A menu item's tooltip names the Blender feature it uses ("Maya: <item> → Blender: …", or the Blender command's own
+description). Items Blender has nothing
 for are greyed, and their tooltip (and the Help Line while it shows) says what to use instead.
 
 ## FX works in metre scenes

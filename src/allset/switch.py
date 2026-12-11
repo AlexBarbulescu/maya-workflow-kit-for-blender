@@ -490,6 +490,9 @@ def set_mode(on, layout=True):
         if layout:
             for window, record in kept:
                 switch_keep.add_four_view(record, window)
+            from .switch_layout import remember_workspace
+            for window in _windows()[:1]:
+                remember_workspace(window)       # shown again on the way back (#705)
             for window in _windows():
                 leave_layout(window)
             switch_keep.store([record for _window, record in kept])

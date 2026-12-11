@@ -51,6 +51,7 @@ _state = {
     "addon_count": -1,           # add-on keyconfig item count _keep_first last saw
     "overlay_items": {},         # set_overlay owner -> pointers of its items (also in addon_items)
     "give_pending": False,       # the user's kept Maya key edits still wait for the user keyconfig (user_keys)
+    "link_pending": False,       # the items that move with a Hotkey Editor row still wait for its key (#709 #710)
 }
 
 # set_overlay owner -> [(km name, space, idname, type, value, {modifiers}, {properties})], kept while Maya mode is off
@@ -371,6 +372,8 @@ def _watch():
     _keep_first()
     if _state["give_pending"]:
         _give_maya_edits()
+    if _state["link_pending"]:
+        _sync_linked()
     return WATCH_INTERVAL
 
 
@@ -459,6 +462,21 @@ def _give_maya_edits():
         _user_keys_failed(ex)
 
 
+def _sync_linked():
+    """Maya keys on: a key the user gave a Hotkey Editor row before the items that move with it existed (the UV
+    Editor's component keys, #709 #710) is theirs too (retried by the watch timer until the user keyconfig is
+    built and the kept edits are given)."""
+    if _state["give_pending"]:
+        return
+    try:
+        from ..ui import hotkey_editor
+        if hotkey_editor.sync_linked(bpy.context) is not None:
+            _state["link_pending"] = False
+    except Exception as ex:          # never stop the Maya keys for this
+        _state["link_pending"] = False
+        _user_keys_failed(ex)
+
+
 # --- public ----------------------------------------------------------------------------------------------------
 
 def is_applied():
@@ -483,6 +501,8 @@ def activate():
     _state["applied"] = True
     keep_first_now()
     _give_maya_edits()
+    _state["link_pending"] = True
+    _sync_linked()
     if not bpy.app.timers.is_registered(_watch):
         bpy.app.timers.register(_watch, first_interval=0.0, persistent=True)
 
@@ -498,6 +518,7 @@ def deactivate():
     _restore_addon()
     _state["applied"] = False
     _state["give_pending"] = False
+    _state["link_pending"] = False
     if was_applied:
         _give_blender_edits()
 

@@ -313,3 +313,19 @@ def test_every_recorded_node_has_channel_box_rows():
     names = {p.identifier for p in hist.bl_rna.properties}
     missing = {spec.node: [f for f in spec.fields if f + "_text" not in names] for spec in extrude.SPECS.values()}
     assert not any(missing.values()), {k: v for k, v in missing.items() if v}
+
+
+def test_plane_center_moves_the_plane_along_its_axis_only():
+    """Mirror Plane Center: its value on the mirror axis moves the plane like Offset; the other two don't move it."""
+    _clear()
+    ob = half_cube()
+    mirror()
+    rec = _rec(ob)
+    assert all(rec.params.get(f, 0.0) == 0.0 for f in poly_mirror.CENTER), rec.params
+    assert extrude.set_params(bpy.context, plane_center_x=-0.2) == {'FINISHED'}
+    assert len(ob.data.vertices) == 26 and xs(ob) == [-0.9, -0.2, 0.5], xs(ob)
+    before = sorted(tuple(round(c, 4) for c in p) for p in _points(ob))
+    assert extrude.set_params(bpy.context, plane_center_y=0.7, plane_center_z=-0.3) == {'FINISHED'}
+    assert sorted(tuple(round(c, 4) for c in p) for p in _points(ob)) == before
+    hist = bpy.context.window_manager.allset_history
+    assert [float(getattr(hist, f + "_text")) for f in poly_mirror.CENTER] == [-0.2, 0.7, -0.3]

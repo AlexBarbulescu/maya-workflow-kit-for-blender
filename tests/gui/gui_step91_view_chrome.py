@@ -8,10 +8,11 @@ import tempfile
 from importlib import import_module
 
 import bpy
-from bpy_extras.view3d_utils import location_3d_to_region_2d, region_2d_to_location_3d
+from bpy_extras.view3d_utils import (location_3d_to_region_2d, region_2d_to_location_3d, region_2d_to_origin_3d,
+                                     region_2d_to_vector_3d)
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from sim import MODULE, check, ev, run, step, setup, screenshot, view3d, win, load_maya_layout  # noqa: E402
+from sim import MODULE, check, ev, run, step, setup, screenshot, view3d, win, load_maya_layout, px  # noqa: E402
 
 SHOTS = os.environ.get("ALLSET_GUI_SHOTS", "")
 C = {}
@@ -93,11 +94,14 @@ def s_hud():
         # edge ~190 px left of the press point, ~215 px wide (it goes right when the left has no room); press ~300 px right of
         # the HUD so that column runs over the HUD panel
         # the ring stays at the press point; with no room under it the list goes beside it,
-        # so press ~300 px right of the HUD and the column left of the ring runs over the HUD panel
-        target = (h.x + h.width - region.x + 300, region.height * 0.42)
-        p = region_2d_to_location_3d(region, region.data, target, (0.0, 0.0, 0.0))
-        p.z = 0.0
-        C["place"] = p
+        # so press ~300 px right of the HUD and the column left of the ring runs over the HUD panel; press low (just
+        # above the HUD) so the list, kept inside the region, reaches down over it at any UI scale
+        target = (h.x + h.width - region.x + px(300), h.y - region.y + h.height + px(80))    # px at UI scale 1.25
+        # the view ray through the target meets the ground plane there (the cube stays under the target)
+        o = region_2d_to_origin_3d(region, region.data, target)
+        d = region_2d_to_vector_3d(region, region.data, target)
+        C["place"] = o + d * (-o.z / d.z) if abs(d.z) > 1e-6 else region_2d_to_location_3d(
+            region, region.data, target, (0.0, 0.0, 0.0))
     cube().location = C["place"]
     bpy.context.view_layer.update()
     sp = location_3d_to_region_2d(region, region.data, cube().matrix_world.translation)

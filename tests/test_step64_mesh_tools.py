@@ -206,6 +206,85 @@ def test_target_weld_edges():
     assert bpy.ops.allset.target_weld(object=ob.name, element='EDGE', source=0, target=0) == {'CANCELLED'}
 
 
+def _uv_grid(seam=False):
+    """A flat 3 x 3 quad grid, 3 units wide, UV u = (x + 1.5) / 3, v = (y + 1.5) / 3 (standalone bmesh). ``seam``:
+    the left column's faces are a shell of their own, moved u - 0.25."""
+    b = bmesh.new()
+    vs = {(i, j): b.verts.new(((i - 1.5), (j - 1.5), 0.0)) for i in range(4) for j in range(4)}
+    uv = b.loops.layers.uv.new()
+    for i in range(3):
+        for j in range(3):
+            f = b.faces.new([vs[i, j], vs[i + 1, j], vs[i + 1, j + 1], vs[i, j + 1]])
+            for lp in f.loops:
+                u = (lp.vert.co.x + 1.5) / 3 - (0.25 if seam and i == 0 else 0.0)
+                lp[uv].uv = (u, (lp.vert.co.y + 1.5) / 3)
+    return b, uv, vs
+
+
+def _us(b, uv, co):
+    """{rounded u} of the loops at the vertex at ``co``, per face side (x < co.x: 'L', else 'R')."""
+    v = next(v for v in b.verts if (v.co - Vector(co)).length < 1e-6)
+    out = {}
+    for lp in v.link_loops:
+        side = 'L' if lp.face.calc_center_median().x < v.co.x else 'R'
+        out.setdefault(side, set()).add(round(lp[uv].uv.x, 4))
+    return out
+
+
+def test_target_weld_uvs_like_maya():
+    """Maya Target Weld UVs: Preserve UVs off = the UVs stay, a merged vertex's UVs in a shell both vertices are in
+    become their average; on = the moving vertex's UVs move with it (in every shell), then the same averaging. So
+    Merge To Target + Preserve UVs keeps the target's UV, Center gives the midpoint's UV either way."""
+    a, bco = (-0.5, 0.5, 0), (0.5, 0.5, 0)
+    cases = [('TARGET', False, bco, {'L': {0.5}, 'R': {0.5}}),
+             ('TARGET', True, bco, {'L': {0.6667}, 'R': {0.6667}}),
+             ('CENTER', False, (0, 0.5, 0), {'L': {0.5}, 'R': {0.5}}),
+             ('CENTER', True, (0, 0.5, 0), {'L': {0.5}, 'R': {0.5}})]
+    for merge_to, puv, at, want in cases:
+        b, uv, vs = _uv_grid()
+        mt.weld_vertices(b, [vs[1, 2]], vs[2, 2], merge_to, puv)
+        assert len(b.verts) == 15 and len(b.faces) == 9       # the two quads on the edge become triangles
+        got = _us(b, uv, at)
+        assert got == want, (merge_to, puv, got)
+        b.free()
+    # a UV seam at the moving vertex: the shell the target isn't in keeps its own UV, moved with the vertex when
+    # Preserve UVs is on (by the whole move to the target, half of it to the center)
+    for merge_to, puv, at, left, right in [('TARGET', False, bco, 0.0833, 0.5), ('TARGET', True, bco, 0.4167, 0.6667),
+                                           ('CENTER', False, (0, 0.5, 0), 0.0833, 0.5),
+                                           ('CENTER', True, (0, 0.5, 0), 0.25, 0.5)]:
+        b, uv, vs = _uv_grid(seam=True)
+        a_left = {round(lp[uv].uv.x, 4) for lp in vs[1, 2].link_loops if lp.face.calc_center_median().x < -0.5}
+        mt.weld_vertices(b, [vs[1, 2]], vs[2, 2], merge_to, puv)
+        v = next(v for v in b.verts if (v.co - Vector(at)).length < 1e-6)
+        seam_side = {round(lp[uv].uv.x, 4) for lp in v.link_loops if lp.face.calc_center_median().x < -0.5}
+        rest = {round(lp[uv].uv.x, 4) for lp in v.link_loops if lp.face.calc_center_median().x >= -0.5}
+        assert a_left == {0.0833} and seam_side == {left} and rest == {right}, (merge_to, puv, seam_side, rest)
+        b.free()
+    # vertices with no face in common: the UVs don't merge (on: the moving vertex's UVs still move with it)
+    for puv, want_a in ((False, 0.3333), (True, 1.0)):
+        b, uv, vs = _uv_grid()
+        a_faces = {lp.face for lp in vs[1, 2].link_loops}
+        mt.weld_vertices(b, [vs[1, 2]], vs[3, 2], 'TARGET', puv)
+        v = vs[3, 2]
+        from_a = {round(lp[uv].uv.x, 4) for lp in v.link_loops if lp.face in a_faces}
+        own = {round(lp[uv].uv.x, 4) for lp in v.link_loops if lp.face not in a_faces}
+        assert from_a == {want_a} and own == {1.0}, (puv, from_a, own)
+        b.free()
+
+
+def test_target_weld_edge_center_uvs():
+    """Edge mode = each end pair like a vertex weld: Center puts both pairs half-way with averaged UVs."""
+    b, uv, vs = _uv_grid()
+    src = next(e for e in b.edges if set(e.verts) == {vs[1, 1], vs[1, 2]})
+    dst = next(e for e in b.edges if set(e.verts) == {vs[2, 1], vs[2, 2]})
+    kept = mt.weld_edges(b, src, dst, 'CENTER', True)
+    assert len(kept) == 2
+    for v in kept:
+        assert abs(v.co.x) < 1e-6, v.co
+        assert {round(lp[uv].uv.x, 4) for lp in v.link_loops} == {0.5}
+    b.free()
+
+
 # --- Multi-Cut ---------------------------------------------------------------------------------------
 
 def test_snap_step():
@@ -263,7 +342,7 @@ def test_tools_registered_with_keymaps():
     weld = addon.keymaps.get("3D View Tool: Edit Mesh, Target Weld")
     crease = addon.keymaps.get("3D View Tool: Edit Mesh, Crease Tool")
     assert weld is not None and [(k.idname, k.type, k.value) for k in weld.keymap_items] == [
-        ("allset.target_weld", 'LEFTMOUSE', 'PRESS')]
+        ("allset.target_weld", 'LEFTMOUSE', 'PRESS'), ("allset.target_weld", 'MIDDLEMOUSE', 'PRESS')]  # MMB: center
     assert crease is not None and [(k.idname, k.type, k.value) for k in crease.keymap_items] == [
         ("allset.crease_drag", 'MIDDLEMOUSE', 'PRESS')]
     _cube()

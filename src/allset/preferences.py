@@ -696,6 +696,9 @@ class ALLSET_AddonPreferences(bpy.types.AddonPreferences):
 
     # Shelf: current tab (factory file name or "USER:<name>").
     shelf_current: bpy.props.StringProperty(options={'HIDDEN'})
+    # The Maya workspace (template name) shown when Maya mode was left: the switch back shows it again, like Maya
+    # reopening the last workspace (switch_layout.enter_layout).
+    maya_workspace: bpy.props.StringProperty(options={'HIDDEN'})
 
     # Maya project (operators/project.py): Blender has no projects, so the current
     # project folder and the Recent Projects list live here, like Maya keeps the workspace in its prefs.

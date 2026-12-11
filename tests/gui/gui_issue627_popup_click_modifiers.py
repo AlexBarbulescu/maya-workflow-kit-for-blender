@@ -15,7 +15,7 @@ from importlib import import_module
 import bpy
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from sim import MODULE, check, ev, px, run, setup, step, tap, view3d, win  # noqa: E402
+from sim import MODULE, check, ev, menu_item_row, run, setup, step, tap, view3d, win  # noqa: E402
 
 PATH = "Display/Grid"
 C = {"calls": [], "read": [], "held": {}}
@@ -67,7 +67,8 @@ def popup_click(tag, held):
             bpy.ops.wm.call_menu(name=mod(".ui.menu_sets").menu_idname("mainDisplayMenu"))
 
     def s_hover():
-        C["row"] = (C["x"], C["y"] + px(9))       # Grid opens under the pointer (gui_step162_shelf_add)
+        row = menu_item_row(C["x"], C["y"])       # Grid: the first item under the tear-off line
+        C["row"] = (C["x"], C["y"] if row is None else row)
         ev('MOUSEMOVE', 'NOTHING', x=C["row"][0] - 4, y=C["row"][1])
 
     def s_hover2():

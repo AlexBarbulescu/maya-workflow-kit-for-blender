@@ -9,7 +9,9 @@ next to ``shelves.json``, so it survives kit updates) holds:
 - ``menus``: kit menus the user changed, {menu name: tree}. A changed kit menu is stored whole, but its untouched
   entries are references to the factory entry (type ``"factory"``), so the kit's own later fixes still reach them.
   Deleting the key = Maya's "Restore Default".
-- ``custom``: the user's own marking menus, {name: tree + ``label`` + ``hotkey``}.
+- ``custom``: the user's own marking menus, {name: tree + ``label`` + ``hotkey`` + ``hotbox``}. ``hotbox`` =
+  ``{"zone": "N" | "S" | "E" | "W" | "C", "buttons": [1, 2, 3]}`` (1 = left, 2 = middle, 3 = right) or None: a click
+  with one of those buttons in that hotbox zone opens the menu, like Maya's Settings > Use marking menu in: Hotbox.
 
 tree = ``{"radial": {pos: entry}, "items": [entry | "-"], "options": [labels with an option box]}``
 entry = ``{"label": str, "type": T, ...}`` with T:
@@ -95,6 +97,7 @@ def normalized(data):
             tree = _tree(src)
             tree["label"] = str(src.get("label") or name)
             tree["hotkey"] = _hotkey(src.get("hotkey"))
+            tree["hotbox"] = _hotbox(src.get("hotbox"))
             out["custom"][str(name)] = tree
     return out
 
@@ -129,6 +132,18 @@ def _hotkey(h):
     if not isinstance(h, dict) or not h.get("key"):
         return None
     return {"key": str(h["key"]), **{m: bool(h.get(m)) for m in MODIFIERS}}
+
+
+HOTBOX_ZONES = ("N", "S", "E", "W", "C")
+HOTBOX_BUTTONS = (1, 2, 3)          # left, middle, right
+BUTTON_OF_EVENT = {'LEFTMOUSE': 1, 'MIDDLEMOUSE': 2, 'RIGHTMOUSE': 3}
+
+
+def _hotbox(h):
+    if not isinstance(h, dict) or h.get("zone") not in HOTBOX_ZONES:
+        return None
+    buttons = h.get("buttons") if isinstance(h.get("buttons"), list) else []
+    return {"zone": h["zone"], "buttons": [b for b in HOTBOX_BUTTONS if b in buttons]}
 
 
 def load(path=None):
@@ -634,6 +649,7 @@ def new_custom(label, from_menu=None):
         tree = {"radial": {}, "items": [], "options": []}
     tree["label"] = label
     tree["hotkey"] = None
+    tree["hotbox"] = None
     doc["custom"][name] = tree
     return name
 
@@ -663,6 +679,39 @@ def set_hotkey(name, hotkey):
             if other != name and ot.get("hotkey") == t["hotkey"]:
                 ot["hotkey"] = None
     return True
+
+
+def set_hotbox(name, zone, buttons):
+    """Use custom menu ``name`` in hotbox ``zone`` for mouse ``buttons`` (1 left, 2 middle, 3 right); zone None = not
+    in the hotbox. Each zone button opens one menu: another custom menu that had one of these buttons in this zone
+    loses it. Returns the names of those menus."""
+    custom = document()["custom"]
+    t = custom.get(name)
+    if t is None:
+        return []
+    t["hotbox"] = _hotbox({"zone": zone, "buttons": list(buttons)})
+    taken = []
+    if t["hotbox"] is not None:
+        for other, ot in custom.items():
+            hb = ot.get("hotbox")
+            if other == name or not hb or hb["zone"] != zone:
+                continue
+            kept = [b for b in hb["buttons"] if b not in t["hotbox"]["buttons"]]
+            if kept != hb["buttons"]:
+                hb["buttons"] = kept
+                taken.append(other)
+    return taken
+
+
+def hotbox_menu(zone, button):
+    """The custom menu a ``button`` (1 - 3, or a mouse event type) click in hotbox ``zone`` opens; None = the zone's
+    kit menu (Maya: a zone button without a menu of its own shows the zone's default one)."""
+    button = BUTTON_OF_EVENT.get(button, button)
+    for n, t in document()["custom"].items():
+        hb = t.get("hotbox")
+        if hb and hb["zone"] == zone and button in hb["buttons"]:
+            return n
+    return None
 
 
 def hotkeys():

@@ -228,6 +228,51 @@ def step(fn):
     return fn
 
 
+def window_pixels(rgb=False):
+    """The window read back from a screenshot: grey levels 0-255 (``rgb``: RGB 0-255), ``a[y, x]`` with y up like
+    event coordinates."""
+    import tempfile
+    import numpy as np
+    path = os.path.join(tempfile.gettempdir(), f"allset_gui_pixels_{os.getpid()}.png")
+    screenshot(path)
+    img = bpy.data.images.load(path)
+    w, h = img.size
+    a = np.empty(w * h * 4, dtype=np.float32)
+    img.pixels.foreach_get(a)
+    bpy.data.images.remove(img)
+    a = a.reshape(h, w, 4)[:, :, :3] * 255
+    return a if rgb else a.mean(axis=2)
+
+
+def menu_item_row(x, y, item=1):
+    """The y of a Maya menu's ``item``-th row under its tear-off line (1 = the first item), for an open menu near
+    (x, y): the tear-off line is found in a screenshot as the row of short bright dashes, the items follow one UI unit
+    apart. Where Blender opens a menu against the mouse depends on the UI scale (a long menu is pushed up from the
+    window's bottom), so a fixed offset from the mouse misses the item at another scale. None when no line is seen."""
+    import numpy as np
+    a = window_pixels()
+    h, w = a.shape
+    reach = round(300 * scale())
+    x0, x1 = max(0, x - reach), min(w, x + reach)
+    best = None
+    for yy in range(min(h - 2, y + reach), max(1, y - reach), -1):
+        bright = (a[yy, x0:x1] > 120).astype(np.int8)
+        edges = np.diff(bright)
+        ups, downs = np.flatnonzero(edges == 1), np.flatnonzero(edges == -1)
+        if len(ups) < 6:
+            continue
+        downs = downs[downs > ups[0]][:len(ups)]
+        ups = ups[:len(downs)]
+        lengths, gaps = downs - ups, np.diff(ups)
+        # a dashed line: at least 6 dashes of one length, one period apart (text never repeats like that)
+        if len(gaps) >= 5 and np.ptp(lengths) <= 1 and np.ptp(gaps) <= 1 and gaps.min() > lengths.max():
+            if best is None or abs(yy - y) < abs(best - y):
+                best = yy
+    if best is None:
+        return None
+    return best - round(item * 20 * scale())
+
+
 @bpy.app.handlers.persistent
 def _keep_ui_scale(*_args):
     # Loading a template with --factory-startup reloads factory preferences (ui_scale 1.0).

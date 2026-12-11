@@ -23,9 +23,10 @@ def test_ticks_and_rows():
     assert (y0, y1) == (64 - 9, 64 - 1), "ruler stays at the top at its normal height"
     for name in ("label", "strip", "bookmark"):
         rows = ts.ROWS_BOOKMARKS if name in ("strip", "bookmark") else ts.ROWS
-        normal = ts._rows(name, 32, rows)
+        h = 32 + ts.edge_px(rows)              # the bookmark ruler starts under the rows the top edge takes
+        normal = ts._rows(name, h, rows)
         tall = ts._rows(name, 320, rows)
-        assert tuple(320 - y for y in tall) == tuple(32 - y for y in normal), name
+        assert tuple(320 - y for y in tall) == tuple(h - y for y in normal), name
     # #190, Maya: the current frame number stays at the bottom, ticks keep their bottom end and
     # grow into half the room under the frame numbers
     assert ts._rows("current_label", 320) == ts._rows("current_label", 32) == (8, 16)
@@ -36,10 +37,27 @@ def test_ticks_and_rows():
     y0, y1 = ts._rows("tick", 320, scale=2)
     assert y0 == 8 and abs(y1 - ((320 - 18 + 8) / 2 - 2 * ts.TICK_HALF_PAD)) < 1e-9, (y0, y1)
     y0, y1 = ts._rows("tick", 320, ts.ROWS_BOOKMARKS)
-    assert y0 == 4 and abs(y1 - ((320 - 19 + 4) / 2 - ts.TICK_HALF_PAD)) < 1e-9, (y0, y1)
+    assert y0 == 4 and abs(y1 - ((320 - 4 - 19 + 4) / 2 - ts.TICK_HALF_PAD)) < 1e-9, (y0, y1)
     assert ts._rows("band", 320) == (0, 3), "bottom band stays at the bottom"
     assert ts._rows("tick", 16) == (2, 9.5), "small regions still fit the ruler"
     assert ts.label_digits(-12) == 3 and ts.label_digits(1000) == 4
+
+
+def test_bookmark_strip_under_the_top_edge():
+    """The top rows of the Time Slider never get a click (the border with the area above takes them): with bookmarks
+    the ruler starts under them, so every row of a bookmark's coloured bar takes clicks."""
+    ts = _ts()
+    assert ts.edge_px(ts.ROWS) == 0, "no bookmarks: the ruler keeps the top rows"
+    assert ts.edge_px(ts.ROWS_BOOKMARKS) == 4 and ts.edge_px(ts.ROWS_BOOKMARKS, 1.25) == 5
+    # the kit layout at UI scale 1.0: a 36 px Time Slider = the 32 ruler rows under the 4 edge rows
+    assert ts._rows("strip", 36, ts.ROWS_BOOKMARKS) == (23, 32)
+    assert ts._rows("bookmark", 36, ts.ROWS_BOOKMARKS) == (27, 32)
+    assert ts._rows("label", 36, ts.ROWS_BOOKMARKS) == (13, 21)
+    assert ts._rows("band", 36, ts.ROWS_BOOKMARKS) == (0, 3), "the bottom band stays at the bottom"
+    for h, s in ((36, 1.0), (51, 1.25), (24, 1.0), (200, 2.0)):
+        top = ts._rows("strip", h, ts.ROWS_BOOKMARKS, s)[1]
+        assert top <= h - ts.edge_px(ts.ROWS_BOOKMARKS, s), (h, s, top)
+        assert ts.label_font_size(h, s, ts.ROWS_BOOKMARKS) <= ts.label_font_size(h, s), (h, s)
 
 
 def test_ruler_text_size_does_not_follow_height():

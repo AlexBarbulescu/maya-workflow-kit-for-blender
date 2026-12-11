@@ -55,6 +55,13 @@ def patch_tap_hold_and_pivot(kd):
     kd.remove("Object Mode", "wm.tool_set_by_id", type="D")              # IC:121 annotate
     _add(kd, "Object Mode", "allset.hold", make_event("D"), {"name": "pivot"})
     _add(kd, "Object Mode", "allset.pivot_toggle", make_event("INSERT"))
+    # D held + click/drag draws an annotation in Blender ("Grease Pencil" keymap, handled before "3D View" in a
+    # region): with D held for a pivot edit the click picks the pivot instead, like Maya (#695)
+    items = kd.items("Grease Pencil")
+    annotate_d = [it for it in items if it[0] == "gpencil.annotate" and it[1].get("key_modifier") == "D"]
+    if not annotate_d and patch.STRICT:
+        raise LookupError("Grease Pencil: no gpencil.annotate item with key modifier D")
+    items[:] = [it for it in items if not any(it is a for a in annotate_d)]
     # Pivot picking precedes normal/cursor selection only during custom pivot edit.
     for km in ("3D View", "3D View Tool: Cursor"):
         _add(kd, km, "allset.pivot_pick", make_event("LEFTMOUSE", any=True), first=True)

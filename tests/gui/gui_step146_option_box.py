@@ -12,7 +12,7 @@ from importlib import import_module
 import bpy
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from sim import MODULE, check, ev, px, run, setup, step, tap, view3d, win  # noqa: E402
+from sim import MODULE, check, ev, menu_item_row, px, run, setup, step, tap, view3d, win  # noqa: E402
 
 SHOTS = os.environ.get("ALLSET_GUI_SHOTS", "")
 C = {"calls": []}
@@ -71,11 +71,12 @@ def dark_share(point, half=None):
 
 
 def first_row(menu):
-    """The menu's first item (shots at effective scale 1.25): Display opens mid-viewport with Grid 34 px above the
-    mouse (gui_step143_user grid_box); Key is taller than the window, so Blender pins it to the window top (Set Key
+    """The menu's first item: Display's is found under its tear-off line in a screenshot (sim.menu_item_row); (shots
+    at effective scale 1.25) Key is taller than the window, so Blender pins it to the window top (Set Key
     87 px down); Constrain opens with its tear-off line at the mouse, Parent 23 px under it."""
     if menu == "mainDisplayMenu":
-        return C["x"], C["open"][1] + px(9)   # Maya 2026 Display menu
+        row = menu_item_row(C["x"], C["open"][1])     # Grid: the first item under the tear-off line
+        return C["x"], C["open"][1] if row is None else row
     if menu == "mainKeysMenu":
         return C["x"], win().height - px(87 if C["case"] == "Key/Set Key" else 519)
     return C["x"], C["open"][1] - px(23)

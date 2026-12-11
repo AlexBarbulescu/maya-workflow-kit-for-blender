@@ -12,7 +12,7 @@ from bpy_extras import view3d_utils
 from mathutils import Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from sim import MODULE, check, ev, run, setup, step, view3d, win  # noqa: E402
+from sim import MODULE, check, ev, run, setup, step, view3d, win, window_pixels  # noqa: E402
 
 C = {}
 
@@ -40,12 +40,29 @@ def selected(kind):
 
 
 def face_point(pick):
-    """(index, window x, y) of the middle of the face ``pick(face)`` likes best."""
+    """(index, window x, y) of a point on the face ``pick(face)`` likes best: its middle, else a point between the
+    middle and a corner, the first with no manipulator ring or face edge (light blue) under it in a screenshot and not
+    within a handle's pick distance (a click there is the manipulator's; the rings' size on screen depends on the UI
+    scale)."""
     _area, region = view3d()
+    em = mod(".ui.extrude_manipulator")
+    reach = 16 * (bpy.context.preferences.system.ui_scale or 1.0)
     bm = bmesh.from_edit_mesh(cube().data)
     face = max(bm.faces, key=pick)
-    p = view3d_utils.location_3d_to_region_2d(region, region.data, cube().matrix_world @ face.calc_center_median())
-    return face.index, int(region.x + p.x), int(region.y + p.y)
+    mw = cube().matrix_world
+    mid = face.calc_center_median()
+    a = window_pixels(rgb=True)
+    pts = []
+    for world in [mid] + [mid.lerp(v.co, 0.5) for v in face.verts]:
+        p = view3d_utils.location_3d_to_region_2d(region, region.data, mw @ world)
+        x, y = int(region.x + p.x), int(region.y + p.y)
+        pts.append((x, y))
+        box = a[y - 5:y + 6, x - 5:x + 6]
+        with v3d_ctx():
+            on_handle = em.handles_hit(bpy.context, region, region.data, (p.x, p.y), reach)
+        if not on_handle and not ((box[..., 2] > 200) & (box[..., 1] > 150) & (box[..., 0] < 170)).any():
+            return face.index, x, y
+    return face.index, pts[0][0], pts[0][1]
 
 
 def front(f):          # the side face that faces the view most: the cube's own front face (y = -1, low)

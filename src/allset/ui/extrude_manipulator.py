@@ -15,7 +15,7 @@ from gpu_extras.batch import batch_for_shader
 from mathutils import Euler, Matrix, Vector, geometry
 
 from . import manipulator
-from ..operators import extrude, move_component, units
+from ..operators import extrude, manip_move, move_component, units
 from .in_view_target import _redraw, _scale, _state, arrow_visible, cap_frame, record, target
 
 
@@ -512,6 +512,71 @@ class ALLSET_OT_extrude_drag(bpy.types.Operator):
         o, d = self._ray(context, event)
         return geometry.intersect_line_plane(o, o + d, self._c, normal)
 
+    def _project(self, vec):
+        """``vec`` kept on the dragged handle's axis (an arrow) or plane (a plane handle, the centre square)."""
+        if self._role == 'ARROW':
+            axis = self._axes[self._idx[0]]
+            return axis * vec.dot(axis)
+        n = self._normal.normalized()
+        return vec - n * vec.dot(n)
+
+    def _under_mouse(self, context, event):
+        """World offset that puts the manipulator centre under the mouse, on the handle's axis or plane, or None."""
+        if self._role == 'ARROW':
+            o, d = self._ray(context, event)
+            axis = self._axes[self._idx[0]]
+            hit = geometry.intersect_line_line(self._c, self._c + axis, o, o + d)
+            return None if hit is None else hit[0] - self._c
+        h = self._on_plane(context, event, self._normal)
+        return None if h is None else h - self._c
+
+    def _snap(self, context, event, raw):
+        """The world offset ``raw`` of the manipulator centre snapped as the held X / C / V / J keys or the Status
+        Line snap buttons say, the same way as a Move manipulator drag (operators/manip_move.py): V onto the vertex
+        drawn nearest the mouse, C onto an edge near the mouse, X onto the world grid, J in whole grid steps; each
+        kept on the handle's axis or plane. The polyMirror arrow moves the mirror plane, so it snaps the same way.
+        Step snapping only while J is held: the Move Tool's own Step Snap setting is not the manipulator's."""
+        ts = context.scene.tool_settings
+        mirror_arrow = self._rec.spec.rings is not None and self._fields == (self._rec.spec.arrow,)
+        if not mirror_arrow and not all(f.startswith(("local_translate", "translate")) for f in self._fields):
+            return raw          # a length on the arrow (Smart Bevel Width, vertex Length): no snapping
+        kinds = manip_move.snap_kinds(ts) or set()
+        if "step" in kinds:
+            from ..operators import hold
+            if not hold.step_state(ts, 'TRANSLATE')[0]:
+                kinds.discard("step")
+        if not kinds:
+            return raw
+        region, rv3d = context.region, context.region_data
+        mouse = (event.mouse_region_x, event.mouse_region_y)
+        if "point" in kinds:
+            if self._points is None:
+                self._points = manip_move.snap_geometry(context)
+            hit = manip_move.nearest_on_screen(region, rv3d, self._points, mouse)
+            if hit is not None:
+                return self._project(hit - self._c)
+        if "curve" in kinds:
+            if self._edges is None:
+                self._edges = manip_move.snap_geometry(context, edges=True)
+            hit = manip_move.nearest_edge(region, rv3d, *self._edges, mouse, manip_move.EDGE_SNAP_PX)
+            if hit is not None:
+                point, direction = hit
+                if self._role == 'ARROW':
+                    off = manip_move.axis_meets_line(self._c, self._axes[self._idx[0]], point, direction)
+                else:
+                    off = manip_move.line_meets_plane(self._c, self._normal, point, direction)
+                return off if off is not None else self._project(point - self._c)
+        if not kinds & {"grid", "step"}:
+            return raw
+        step = manip_move.grid_step(context)
+        if step is None:
+            return raw
+        if "grid" in kinds:
+            under = self._under_mouse(context, event)
+            return raw if under is None else manip_move.grid_offset(under, self._c, step, self._project)
+        frame = self._frame3 if self._role != 'FREE' else Matrix.Identity(3)
+        return manip_move.step_offset(raw, self._c, frame, step, ts.use_snap_grid_absolute, self._project)
+
     def _screen_dir(self, context, axis):
         region, rv3d = context.region, context.region_data
         p0 = view3d_utils.location_3d_to_region_2d(region, rv3d, self._c)
@@ -617,6 +682,8 @@ class ALLSET_OT_extrude_drag(bpy.types.Operator):
             if others:
                 self._idx = [AXIS_INDEX[handle_entry(h)[1]] for h in others]
         self._last = {}
+        self._points = self._edges = None
+        self._holds = manip_move.hold_items(context)
         self._button = event.type if event.type in {'LEFTMOUSE', 'MIDDLEMOUSE'} else 'LEFTMOUSE'
         context.window_manager.modal_handler_add(self)
         return {'RUNNING_MODAL'}
@@ -629,12 +696,13 @@ class ALLSET_OT_extrude_drag(bpy.types.Operator):
             t = self._along(context, event, self._axes[i])
             if t is None or self._t0 is None:
                 return dict(self._last)
-            out[self._fields[0]] = round(start[self._fields[0]] + (t - self._t0) / self._k[i] / self._unit, 4)
+            t = self._snap(context, event, self._axes[i] * (t - self._t0)).dot(self._axes[i])
+            out[self._fields[0]] = round(start[self._fields[0]] + t / self._k[i] / self._unit, 4)
         elif self._role in ('PLANE', 'FREE'):
             h = self._on_plane(context, event, self._normal)
             if h is None or self._h0 is None:
                 return dict(self._last)
-            d = h - self._h0
+            d = self._snap(context, event, h - self._h0)
             for field, i in zip(self._fields, self._idx or range(3)):
                 out[field] = round(start[field] + d.dot(self._axes[i]) / self._k[i] / self._unit, 4)
         elif self._role == 'PLANE_RING':        # along the ring's tangent at the pressed point
@@ -663,17 +731,23 @@ class ALLSET_OT_extrude_drag(bpy.types.Operator):
         self._last = out
         return dict(out)
 
+    def _update(self, context, event):
+        params = dict(self._rec.params, **self.values(context, event))
+        try:
+            extrude.preview(self._ob, self._rec, params, self._unit)
+        except ValueError:
+            return          # values the node can't build (the mesh is left as it was): keep the last preview
+        from .in_view import rows
+        shown = rows(self._rec)
+        if self._fields[0] in shown:
+            _state["hot"] = shown.index(self._fields[0])
+        _redraw(context)
+
     def modal(self, context, event):
         if event.type in {'MOUSEMOVE', 'INBETWEEN_MOUSEMOVE'}:
             mouse = Vector((event.mouse_region_x, event.mouse_region_y))
             self._moved = self._moved or (mouse - self._mouse0).length > CLICK_PX * (_scale() or 1.0)
-            params = dict(self._rec.params, **self.values(context, event))
-            extrude.preview(self._ob, self._rec, params, self._unit)
-            from .in_view import rows
-            shown = rows(self._rec)
-            if self._fields[0] in shown:
-                _state["hot"] = shown.index(self._fields[0])
-            _redraw(context)
+            self._update(context, event)
             return {'RUNNING_MODAL'}
         if event.type in {'ESC', 'RIGHTMOUSE'} and event.value == 'PRESS':
             extrude.preview(self._ob, self._rec, {k: self._start[k] for k in self._rec.params}, self._unit)
@@ -686,13 +760,29 @@ class ALLSET_OT_extrude_drag(bpy.types.Operator):
                 changes = {}        # a click on a ring changes no value
                 if self._role == 'VIEW_RING':       # it shows / hides the rotate rings
                     tc_state(self._rec)["rings"] = not self._rings_before
-            if changes:
-                extrude.set_params(context, **changes)
-            else:
+            # values the node can't build (warned) go back to the press values like a click
+            if not changes or 'FINISHED' not in extrude.set_params(context, **changes):
                 extrude.preview(self._ob, self._rec, {k: self._start[k] for k in self._rec.params}, self._unit)
                 self._rec.live = False
             _redraw(context)
             return {'FINISHED'}
+        if self._role in ('ARROW', 'PLANE', 'FREE'):
+            # X / C / V / J pressed or let go of during the drag snap it from then on, like a Move drag
+            if event.value == 'RELEASE':
+                name = manip_move.hold_for(self._holds, event, release=True)
+                if name is not None:
+                    from ..operators import hold
+                    hold.end(context.scene.tool_settings, name)
+                    self._update(context, event)
+                    return {'PASS_THROUGH'}
+            elif event.value == 'PRESS' and not event.is_repeat:
+                name = manip_move.hold_for(self._holds, event)
+                if name is not None:
+                    try:
+                        bpy.ops.allset.hold('INVOKE_DEFAULT', name=name)
+                    except RuntimeError:
+                        pass
+                    self._update(context, event)
         return {'RUNNING_MODAL'}
 
 

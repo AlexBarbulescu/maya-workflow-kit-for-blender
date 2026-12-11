@@ -3234,7 +3234,7 @@ def _m64_3_center():
             if hasattr(mod("ui.mesh_tools"), "draw_target_weld_settings") else None
     C["weld_ui"] = rec.out
     check(f"[M64-3] Tool Settings: Merge To Target / Center, Preserve UVs ({s.weld_merge_to}, {s.weld_preserve_uvs})",
-          s.weld_merge_to == 'TARGET' and s.weld_preserve_uvs
+          s.weld_merge_to == 'TARGET' and not s.weld_preserve_uvs
           and {"TARGET", "CENTER"} <= {i.identifier for i in s.bl_rna.properties["weld_merge_to"].enum_items})
     s.weld_merge_to = 'CENTER'
     ob = OB()

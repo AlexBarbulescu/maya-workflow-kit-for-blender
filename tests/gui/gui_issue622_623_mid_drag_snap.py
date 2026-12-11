@@ -177,12 +177,21 @@ def case(name, button='LEFTMOUSE', handle='X', component=False, keys=None, befor
             ev('MOUSEMOVE', 'NOTHING', x=int(q.x), y=int(q.y))
         return move
 
+    def past_threshold(i):
+        """Whether move ``i`` is past Blender's drag threshold from the press point (as many pixels as the
+        window gives the drag: on a small window the first moves can still be inside it)."""
+        if i < 2:
+            return False
+        q = C["p"] + (C["to"] - C["p"]) * (i / STEPS)
+        limit = bpy.context.preferences.inputs.drag_threshold_mouse * bpy.context.preferences.system.ui_scale
+        return max(abs(int(q.x) - int(C["p"].x)), abs(int(q.y) - int(C["p"].y))) > limit
+
     def look(i):
         def check_step():
             ops = running()
             if i == 6 and SHOTS:
                 screenshot(os.path.join(SHOTS, f"gui_issue622_{name}.png"))
-            if i >= 2:      # (an LMB drag starts past the drag threshold)
+            if past_threshold(i):       # (a drag starts once the mouse is past the drag threshold)
                 check(f"{name} @{i}: the kit drag runs, Blender's move (its axis line) does not ({ops})",
                       "ALLSET_OT_manip_move" in ops and not any(o.startswith("TRANSFORM_OT_") for o in ops))
             if i in want:

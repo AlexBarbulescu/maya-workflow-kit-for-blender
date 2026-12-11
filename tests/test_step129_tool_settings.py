@@ -214,10 +214,10 @@ def test_target_weld_and_crease_bind_kit_settings():
     owners = {(kw["_args"][0].bl_rna.identifier, kw["_args"][1]) for k, _t, kw in rec.log
               if k == "prop" and len(kw["_args"]) > 1}
     assert ("ALLSET_PG_mesh_tools", "crease_mode") in owners
-    s.weld_merge_to, s.weld_preserve_uvs, s.crease_mode = 'CENTER', False, 'RELATIVE'
+    s.weld_merge_to, s.weld_preserve_uvs, s.crease_mode = 'CENTER', True, 'RELATIVE'
     ts_mod.reset_kind_defaults(bpy.context, 'TARGET_WELD')
     ts_mod.reset_kind_defaults(bpy.context, 'CREASE')
-    assert (s.weld_merge_to, s.weld_preserve_uvs, s.crease_mode) == ('TARGET', True, 'ABSOLUTE')
+    assert (s.weld_merge_to, s.weld_preserve_uvs, s.crease_mode) == ('TARGET', False, 'ABSOLUTE')
 
 
 def test_quad_draw_rows_are_live():

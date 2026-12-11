@@ -109,6 +109,13 @@ def enabled(space):
             and space.overlay.show_grid_background)
 
 
+def snap_px(pts, width):
+    """Line points (region px) on whole pixels for a ``width`` px line: an odd width on pixel centres, an even one on
+    pixel edges, so a 1 px grid line covers one pixel row, not half of two (pure rule)."""
+    w = max(1, round(width))
+    return np.floor(pts) + 0.5 if w % 2 else np.round(pts)
+
+
 def _lines(region, seg, p0, scale, rgba, width):
     if not len(seg):
         return
@@ -116,7 +123,7 @@ def _lines(region, seg, p0, scale, rgba, width):
     shader.uniform_float("viewportSize", (region.width, region.height))
     shader.uniform_float("lineWidth", width)
     shader.uniform_float("color", rgba)
-    pts = (seg.reshape(-1, 2) * scale + p0).astype(np.float32)
+    pts = snap_px(seg.reshape(-1, 2) * scale + p0, width).astype(np.float32)
     batch_for_shader(shader, 'LINES', {"pos": pts.tolist()}).draw(shader)
 
 
@@ -160,12 +167,13 @@ def _draw():
         if not enabled(context.space_data):
             return
         v2d = region.view2d
-        p0 = np.array(v2d.view_to_region(0.0, 0.0, clip=False), dtype=np.float64)
-        p1 = np.array(v2d.view_to_region(1.0, 1.0, clip=False), dtype=np.float64)
-        scale = p1 - p0
-        if scale[0] <= 0.0 or scale[1] <= 0.0:
-            return
+        # region_to_view gives floats (view_to_region whole pixels, whose rounding moves far lines off their UV)
         view = (*v2d.region_to_view(0, 0), *v2d.region_to_view(region.width, region.height))
+        span = np.array((view[2] - view[0], view[3] - view[1]), dtype=np.float64)
+        if span[0] <= 0.0 or span[1] <= 0.0:
+            return
+        scale = np.array((region.width, region.height), dtype=np.float64) / span
+        p0 = -np.array(view[:2], dtype=np.float64) * scale
         ui = context.preferences.system.ui_scale or 1.0
         seg = segments(view, scale, FINE_MIN_PX * ui)
         gpu.state.blend_set('ALPHA')

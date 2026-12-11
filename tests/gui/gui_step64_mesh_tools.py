@@ -1,5 +1,6 @@
 """In a real UI (Maya modeling workflow): Shift+RMB N = Target Weld Tool ->
-F9 vertex mode -> drag a vertex onto its neighbour -> 8 -> 7 vertices at the target; Ctrl+Z; Ctrl+Shift+X Multi-Cut ->
+F9 vertex mode -> drag a vertex onto its neighbour -> 8 -> 7 vertices at the target; Ctrl+Z; MMB drag -> merged
+half-way; Ctrl+Z; Ctrl+Shift+X Multi-Cut ->
 Ctrl+click on an edge -> an edge loop where clicked; Shift+click -> the cut starts at the Snap Step point; Crease
 Tool -> MMB drag right -> creased edges, 3 = smooth preview (screenshots)."""
 
@@ -149,6 +150,44 @@ def s_welded():
 def s_undone():
     n = len(bm().verts)
     check(f"Ctrl+Z after the weld: back to {n} vertices", n == C["n0"])
+    b = bm()
+    for v in b.verts:          # an unselected source vertex: only it goes
+        v.select = False
+    b.select_flush(False)
+    bmesh.update_edit_mesh(cube().data)
+    ev('MOUSEMOVE', 'NOTHING', x=C["p0"][0], y=C["p0"][1])
+    ev('MIDDLEMOUSE', 'PRESS', x=C["p0"][0], y=C["p0"][1])
+
+
+@step
+def s_mmb_drag():
+    (x0, y0), (x1, y1) = C["p0"], C["p1"]
+    for i in range(1, 9):
+        ev('MOUSEMOVE', 'NOTHING', x=x0 + (x1 - x0) * i // 8, y=y0 + (y1 - y0) * i // 8)
+
+
+@step
+def s_mmb_release():
+    ev('MIDDLEMOUSE', 'RELEASE', x=C["p1"][0], y=C["p1"][1])
+
+
+@step
+def s_mmb_welded():
+    b = bm()
+    n = len(b.verts)
+    mid = (C["src"] + C["dst"]) / 2
+    at_mid = any((v.co - mid).length < 1e-5 for v in b.verts)
+    check(f"MMB drag (Maya: merge to center, Merge To still Target): {C['n0']} -> {n} vertices, merged half-way",
+          n == C["n0"] - 1 and at_mid and mt().settings(bpy.context).weld_merge_to == 'TARGET')
+    ev('MOUSEMOVE', 'NOTHING', x=C["x"], y=C["y"])
+    ev('Z', 'PRESS', ctrl=True)
+    ev('Z', 'RELEASE', ctrl=True)
+
+
+@step
+def s_mmb_undone():
+    n = len(bm().verts)
+    check(f"Ctrl+Z after the MMB weld: back to {n} vertices", n == C["n0"])
     ev('X', 'PRESS', ctrl=True, shift=True)
     ev('X', 'RELEASE', ctrl=True, shift=True)
 

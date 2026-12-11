@@ -54,7 +54,7 @@ from . import time_slider_bookmarks
 from .time_slider_ruler import (MAYA_RULER_H, ROWS, ROWS_BOOKMARKS, RULER_BG, RULER_CURRENT,  # noqa: F401
                                 RULER_FONT_SIZE, RULER_LABEL, STEP_DEVIATIONS, STEP_MATCHES, TICK_HALF_PAD, _TRIS,
                                 _draw_blue_pencil, _draw_ruler, _rows, _themed, _tris_batch, blue_pencil_marks,
-                                label_digits, ruler_ticks, tick_step)
+                                edge_px, label_digits, label_font_size, ruler_k, ruler_ticks, tick_step)
 
 
 # Blender 5.x: the Timeline is a Dope Sheet mode; compat names the header classes.

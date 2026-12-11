@@ -106,12 +106,29 @@ def s_targets():
     P = np.array([s[0] for s in seg])
     Q = np.array([s[1] for s in seg])
 
-    def line_dist(pt):
+    def seg_dist(pt, P, Q):
+        if not len(P):
+            return float("inf")
         d = Q - P
         t = np.clip(((pt - P) * d).sum(1) / np.maximum((d * d).sum(1), 1e-9), 0, 1)
         return float(np.linalg.norm(pt - (P + t[:, None] * d), axis=1).min())
+
+    def line_dist(pt):
+        return seg_dist(pt, P, Q)
+    # the screen lines of every shown control widget (a point near another widget picks that control)
+    widgets = {}
+    for pb in rg.pose.bones:
+        if pb.custom_shape is None or pb.bone.hide:
+            continue
+        wa, wb = cs.shape_segments(rg, pb, dg)
+        pts = [(location_3d_to_region_2d(r, rv3d, A), location_3d_to_region_2d(r, rv3d, B)) for A, B in zip(wa, wb)]
+        pts = [(a, b) for a, b in pts if a is not None and b is not None]
+        widgets[pb.name] = (np.array([a for a, _b in pts]).reshape(-1, 2), np.array([b for _a, b in pts]).reshape(-1, 2))
     for name in ("torso", "hips", "head", "root", "hand_ik.L"):
         pb = rg.pose.bones[name]
+        others = [w for n, w in widgets.items() if n != name]
+        OP = np.concatenate([w[0] for w in others]) if others else np.zeros((0, 2))
+        OQ = np.concatenate([w[1] for w in others]) if others else np.zeros((0, 2))
         sa, sb = cs.shape_segments(rg, pb, dg)
         best = None
         for A, B in zip(sa, sb):
@@ -123,7 +140,7 @@ def s_targets():
             if np.linalg.norm(tang) < 1:
                 continue
             tang /= np.linalg.norm(tang)
-            dl = line_dist(np.array(s))
+            dl = min(line_dist(np.array(s)), seg_dist(np.array(s), OP, OQ))
             if best is None or dl > best[0]:
                 best = (dl, np.array(s), np.array((-tang[1], tang[0])))
         if best is not None:

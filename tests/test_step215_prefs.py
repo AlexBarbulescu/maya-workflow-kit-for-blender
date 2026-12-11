@@ -105,3 +105,33 @@ def test_disable_removes_window_props():
     assert not hasattr(bpy.types, "ALLSET_OT_maya_preferences")
     kit.enable()
     assert hasattr(bpy.types.WindowManager, "allset_prefs_category")
+
+
+def test_linear_unit_saved_in_the_window_keeps_the_grid_numbers():
+    """#703: Linear changed in the Preferences window and saved keeps the grid's numbers (12 / 5 in metres, the grid
+    grows with the unit); Cancel and a unit set by a file leave the grid's size alone."""
+    mp = m("ui.maya_prefs")
+    owd = m("operators.option_windows_display")
+    ow = m("operators.option_windows")
+    scene = bpy.context.scene
+    scene.unit_settings.system = 'METRIC'
+    scene.unit_settings.length_unit = 'CENTIMETERS'
+    ow.store(owd.KEY, None)
+    g = owd.grid_settings()
+    assert (g["size"], g["spacing"]) == (12.0, 5.0)
+    mp.take_snapshot(bpy.context)
+    scene.unit_settings.length_unit = 'METERS'
+    assert bpy.ops.allset.prefs_cancel() == {'FINISHED'}
+    assert scene.unit_settings.length_unit == 'CENTIMETERS'
+    g = owd.grid_settings()
+    assert (g["size"], g["spacing"]) == (12.0, 5.0), g
+    mp.take_snapshot(bpy.context)
+    scene.unit_settings.length_unit = 'METERS'
+    assert bpy.ops.allset.prefs_save() == {'FINISHED'}
+    g = owd.grid_settings()
+    assert abs(g["size"] - 1200.0) < 1e-6 and abs(g["spacing"] - 500.0) < 1e-6, g      # centimetres
+    assert abs(owd._cm_shown() * g["size"] - 12.0) < 1e-6                              # the window reads 12
+    scene.unit_settings.length_unit = 'CENTIMETERS'                                    # a file's unit: no change
+    g = owd.grid_settings()
+    assert abs(g["size"] - 1200.0) < 1e-6
+    ow.store(owd.KEY, None)

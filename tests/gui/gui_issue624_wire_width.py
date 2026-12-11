@@ -173,8 +173,10 @@ def s_edge_selected():
     C["edges"] = [e for e in edges if e[2] in C["picked"]]
     w = widths(px, C["edges"], EDGE_SEL)
     pixel = C["pixel"]
+    # a sample where the line crosses between two pixel rows reads one pixel wider (as in the hilite check above)
     check(f"edge mode: selected edges {len(w)}/{len(C['picked'])} drawn {sorted({n for n, _d in w})} px wide "
-          f"(line pixel size {pixel})", len(w) >= 3 and all(n <= pixel for n, _d in w))
+          f"(line pixel size {pixel})", len(w) >= 3 and all(n <= pixel + 1 for n, _d in w)
+          and sum(n > pixel for n, _d in w) <= 1)
     C["edges"] = edges
     area, region = view3d()
     with bpy.context.temp_override(window=win(), area=area, region=region):

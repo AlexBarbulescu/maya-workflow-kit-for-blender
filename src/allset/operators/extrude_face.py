@@ -162,11 +162,14 @@ def _region(bm, faces, keep=False):
     return caps
 
 
-def extrude_topology(bm, faces, divisions=1, together=True, direction=WORLD_X, fallback=MAYA_Z, keep_bottom=False):
+def extrude_topology(bm, faces, divisions=1, together=True, direction=WORLD_X, fallback=MAYA_Z, keep_bottom=False,
+                     ids=None):
     """Zero-length extrusion of ``faces``, ``divisions`` times. Returns (caps, levels, vectors) where
     levels[k-1] maps a vertex key to the level-k vertex (level ``divisions`` = the caps). The extrusion of the whole
     mesh keeps the old faces as its bottom; ``keep_bottom``: so do faces with no neighbours (Maya's extrusion along
-    a curve)."""
+    a curve). ``ids``: an int vertex layer holding each vertex's index + 1 (bmesh copies it to the new vertices),
+    added before ``faces`` were collected; with it the new vertices are matched by identity, not position, so
+    selected vertices at the same place each keep their own copy (#713)."""
     bm.verts.index_update()
     bm.faces.index_update()
     faces = [f for f in faces if f.is_valid]
@@ -196,8 +199,8 @@ def extrude_topology(bm, faces, divisions=1, together=True, direction=WORLD_X, f
         if together:
             for f in caps:
                 for v in f.verts:
-                    k = by_co.get(_key(v.co))
-                    if k is not None:
+                    k = v[ids] - 1 if ids is not None else by_co.get(_key(v.co))
+                    if k in vectors:
                         found[k] = v
         else:
             # extrude_discrete_faces / later regions keep the face order; match vertices by position per face
@@ -379,11 +382,13 @@ def extrude(bm, faces, thickness=0.0, local_translate_z=0.0, offset=0.0, divisio
     picked = sorted({f.index for f in faces if f.is_valid})
     plan = maya_plan(bm, picked, divisions, keep_faces_together)
     src = bm.verts.layers.int.new(".allset_extrude_src")     # added before elements are collected again
+    bm.verts.index_update()
     for v in bm.verts:
         v[src] = v.index + 1
     bm.faces.ensure_lookup_table()
     faces = [bm.faces[i] for i in picked]
-    caps, levels, vectors = extrude_topology(bm, faces, divisions, keep_faces_together, direction, fallback)
+    caps, levels, vectors = extrude_topology(bm, faces, divisions, keep_faces_together, direction, fallback,
+                                             ids=src)
     # an inner vertex of a middle level is gone once the next level is extruded (Maya has only the cap's)
     levels = [{key: v for key, v in found.items() if v.is_valid} for found in levels]
     moved = moved_vertices(levels, vectors, unit)

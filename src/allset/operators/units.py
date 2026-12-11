@@ -71,13 +71,54 @@ def grid_scale(scene=None):
     scale_length`` BU = ``grid_scale`` m. The Maya grid stays in centimetres whatever the linear unit
     (``cm_unit``), so the step is 1 cm in a metre scene too. In an imperial scene Blender counts the steps in feet
     (``grid_scale`` ft), so the scale is a centimetre in feet there.
+
+    The finest step is the Maya grid's finest line (Grid lines every / Subdivisions, 1 cm by default), so grid
+    snapping lands on the lines the view draws also after Grid Options or the Preferences' Linear unit changed them,
+    like Maya (#718).
     """
     us = (scene or bpy.context.scene).unit_settings
+    cell = grid_cell_cm()
     if us.system == 'NONE':
-        return 1.0
+        return cell
     if us.system == 'IMPERIAL':
-        return _LENGTH_M['CENTIMETERS'] / _LENGTH_M['FEET']
-    return _LENGTH_M['CENTIMETERS']
+        return cell * _LENGTH_M['CENTIMETERS'] / _LENGTH_M['FEET']
+    return cell * _LENGTH_M['CENTIMETERS']
+
+
+def grid_cell_cm():
+    """The Maya grid's finest step in centimetres: Grid lines every / Subdivisions of Grid Options (1 by default)."""
+    try:
+        from . import option_windows_display
+        g = option_windows_display.grid_settings()
+        return max(float(g["spacing"]) / max(1, int(g["divisions"])), 1e-6)
+    except (ImportError, KeyError, AttributeError, TypeError, ValueError):
+        return 1.0
+
+
+def sync_grid(scene=None):
+    """Blender's grid step (what grid snapping uses) back on the Maya grid's finest lines in the kit's 3D views
+    (Blender's floor and ortho grid off), after the scene units or the Grid Options changed (#718)."""
+    scene = scene or bpy.context.scene
+    if scene is None:
+        return
+    value = grid_scale(scene)
+    for space in _views():
+        ov = space.overlay
+        if not ov.show_floor and not ov.show_ortho_grid and abs(ov.grid_scale - value) > 1e-9 * max(1.0, value):
+            ov.grid_scale = value
+
+
+_MSG = object()
+
+
+def _on_unit_change(*_args):
+    sync_grid()
+
+
+def _watch_units():
+    bpy.msgbus.clear_by_owner(_MSG)
+    for prop in ("system", "length_unit", "scale_length"):
+        bpy.msgbus.subscribe_rna(key=(bpy.types.UnitSettings, prop), owner=_MSG, args=(), notify=_on_unit_change)
 
 
 def clip(scene=None):
@@ -175,14 +216,18 @@ def _enabled():
 
 @persistent
 def _on_load_post(_dummy):
+    _watch_units()          # a file load clears msgbus subscriptions
     if _enabled() and not bpy.data.filepath:
         apply_file(rescale_views=True)
+    sync_grid()             # the Grid Options are the user's, not the file's
 
 
 def register_handler():
     bpy.app.handlers.load_post.append(_on_load_post)
+    _watch_units()
 
 
 def unregister_handler():
     if _on_load_post in bpy.app.handlers.load_post:
         bpy.app.handlers.load_post.remove(_on_load_post)
+    bpy.msgbus.clear_by_owner(_MSG)

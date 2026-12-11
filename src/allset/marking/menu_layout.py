@@ -25,7 +25,7 @@ class Params:
     radius = 55.0          # centre -> radial item anchor
     dead = 12.0            # no direction inside this (= Blender pie_menu_threshold): click mode, back-out, marks
     pick_dead = 10.0       # this near the centre or nearer nothing is highlighted or picked
-    item_h = 22.0          # list rows
+    item_h = 20.0          # list rows (dividers: list_gap / 2 = 5)
     pad = 8.0              # text padding inside a list row / hotbox label
     opt_w = 16.0           # option box square
     list_gap = 10.0

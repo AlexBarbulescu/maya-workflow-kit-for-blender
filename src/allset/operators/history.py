@@ -152,6 +152,7 @@ def _bake(context, ob, keep, share=False):
         if not mesh_maya.bool_users(operand):
             mesh_maya.delete_bool_input(operand)
     ob.data = mesh  # the evaluated copy has no shape keys: the mix is baked in
+    mesh_maya.harden_cut_edges(mesh)
     for other in sharers:
         for md in [m for m in other.modifiers if m.name in removed_names]:
             other.modifiers.remove(md)

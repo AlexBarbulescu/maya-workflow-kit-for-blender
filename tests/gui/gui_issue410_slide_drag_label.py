@@ -13,7 +13,7 @@ from bpy_extras.view3d_utils import location_3d_to_region_2d
 from mathutils import Quaternion, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from sim import check, ev, px, run, screenshot, setup, step, view3d, win, MODULE  # noqa: E402
+from sim import check, ev, px, run, scale, screenshot, setup, step, view3d, win, MODULE  # noqa: E402
 
 C = {}
 SHOTS = os.environ.get('ALLSET_GUI_SHOTS') or tempfile.mkdtemp(prefix='allset_410_')
@@ -129,13 +129,19 @@ def s_held():
     C['a'] = Vector((x, y + 30))
 
 
+
+def LABEL_PX():
+    """Bright pixels the label adds at least: 60 at UI scale 1.25; the text's area goes with the scale squared."""
+    return round(60 * (scale() / 1.25) ** 2)
+
+
 @step
 def s_drag():
     ops = running()
     check(f"the drag is a slide ({ops})", any('slide' in o.lower() for o in ops))
     shown = bright_under_mouse('drag')
     check("during the slide drag the slide label stays on", hint_on())
-    check(f"... drawn under the mouse ({C['plain']} -> {shown} bright pixels)", shown >= C['plain'] + 60)
+    check(f"... drawn under the mouse ({C['plain']} -> {shown} bright pixels)", shown >= C['plain'] + LABEL_PX())
     x, y = int(C['a'].x), int(C['a'].y)
     ev('MOUSEMOVE', 'NOTHING', x=x + 20, y=y + 15, ctrl=True, shift=True)
     C['a'] = Vector((x + 20, y + 15))
@@ -149,7 +155,7 @@ def s_follow():
     check(f"... and follows the mouse ({pos} ~ {want})", hint_on() and abs(pos[0] - want[0]) <= 2
           and abs(pos[1] - want[1]) <= 2)
     shown = bright_under_mouse('follow')
-    check(f"... drawn at the new mouse position ({shown} bright pixels)", shown >= C['plain'] + 60)
+    check(f"... drawn at the new mouse position ({shown} bright pixels)", shown >= C['plain'] + LABEL_PX())
     ev('LEFTMOUSE', 'RELEASE', x=int(C['a'].x), y=int(C['a'].y), ctrl=True, shift=True)
 
 

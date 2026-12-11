@@ -161,7 +161,8 @@ def test_frame_is_maya_local():
 def _fake(role, fields, idx, **kw):
     f = SimpleNamespace(_role=role, _fields=fields, _idx=idx, _axes=[Vector((1, 0, 0)), Vector((0, 1, 0)),
                         Vector((0, 0, 1))], _k=(1.0, 2.0, 1.0), _unit=0.01, _start=dict(ex.DEFAULTS), _last={},
-                        _mouse0=Vector((100, 100)), _sdir=Vector((0.6, 0.8)))
+                        _mouse0=Vector((100, 100)), _sdir=Vector((0.6, 0.8)),
+                        _snap=lambda c, e, raw: raw)
     f.__dict__.update(kw)
     return f
 

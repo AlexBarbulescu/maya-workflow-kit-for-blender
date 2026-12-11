@@ -9,6 +9,7 @@ Alt+D = SelectNone (object selection mode, selection cleared); Ctrl+B = BevelPol
 import bmesh
 import bpy
 
+from .. import compat
 from .. import results
 from .. import undo_steps
 
@@ -80,6 +81,8 @@ def _bevel_props():
         "merge_vertex_tolerance": FloatProperty(name="Merge Vertex Tolerance", default=0.0001, min=0.0,
                                                 options={'SKIP_SAVE'},
                                                 description="How close vertices merge (Maya units)"),
+        "force_parallel": BoolProperty(name="Force Parallel", default=False, options={'SKIP_SAVE'},
+                                       description="The sides of each new band run parallel to the bevelled edge"),
     }
 
 
@@ -237,6 +240,7 @@ def select_only(bm, target, elements):
     for el in elements:
         el.select_set(True)
     bm.select_flush_mode()
+    compat.uv_sync_from_mesh(bm)     # with UV Sync on, the UV Editor shows the same selection (#702)
 
 
 @undo_steps.no_redo_panel      # no Adjust Last Operation (Maya has none)

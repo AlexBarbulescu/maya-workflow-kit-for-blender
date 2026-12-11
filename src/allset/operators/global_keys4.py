@@ -37,16 +37,21 @@ def cut_targets(selected):
 
 
 class ALLSET_OT_cut(bpy.types.Operator):
-    """Cut the selected objects (Maya Ctrl+X): copy them to the clipboard, then delete them. Ctrl+V pastes them back"""
+    """Cut the selected objects (Maya Ctrl+X): copy them to the clipboard, then delete them. Ctrl+V pastes them back.
+    In mesh edit mode: copy the mesh, then delete the selected faces / edges / vertices like the Delete key"""
     bl_idname = "allset.cut"
     bl_label = "Cut"
     bl_options = {'REGISTER', 'UNDO'}
 
     @classmethod
     def poll(cls, context):
+        if context.mode == 'EDIT_MESH':
+            return True
         return context.mode == 'OBJECT' and bool(context.selected_objects)
 
     def execute(self, context):
+        if context.mode == 'EDIT_MESH':
+            return self._cut_components(context)
         targets = cut_targets(context.selected_objects)
         for ob in targets:
             try:
@@ -63,6 +68,16 @@ class ALLSET_OT_cut(bpy.types.Operator):
         bpy.data.batch_remove([d for d in datas if d.users == 0])
         results.result(self, f"Cut {len(names)} object(s)")
         return {'FINISHED'}
+
+    def _cut_components(self, context):
+        """Maya cuts a component selection as: copy the mesh it belongs to, delete the components."""
+        obs = [ob for ob in context.objects_in_mode_unique_data if ob.type == 'MESH']
+        for ob in obs:
+            ob.update_from_editmode()
+        if obs:
+            with context.temp_override(selected_objects=obs):
+                bpy.ops.view3d.copybuffer()
+        return bpy.ops.allset.delete_components()
 
 
 PASTE_PREFIX = "pasted__"

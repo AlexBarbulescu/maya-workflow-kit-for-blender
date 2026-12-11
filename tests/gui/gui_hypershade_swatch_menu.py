@@ -128,7 +128,7 @@ def find_swatch(name, key):
             names = sorted((m.name for m in bpy.data.materials), key=str.lower)
             cols = min(len(names), max(1, min(24, int(region.width // cell))))
             index = names.index(name)
-            state["x"] = region.x + int(region.width / cols * (index % cols + 0.5))
+            state["x"] = region.x + int(region.width / cols * (index % cols) + 18 * s)   # names start at the left
             state["y"] = region.y + region.height - 4
             C[key] = None
         else:
@@ -161,8 +161,13 @@ def s_rmb():
     if btn is None:
         sim._steps.clear()
         return
-    w = C["w"]
-    w.event_simulate(type='MOUSEMOVE', value='NOTHING', x=btn[0], y=btn[1])
+    C["w"].event_simulate(type='MOUSEMOVE', value='NOTHING', x=btn[0], y=btn[1])
+
+
+@step
+def s_rmb_press():
+    # a tick after the move, once the name button is the hovered one (a press in the same tick can come first)
+    btn, w = C["btn"], C["w"]
     w.event_simulate(type='RIGHTMOUSE', value='PRESS', x=btn[0], y=btn[1])
     w.event_simulate(type='RIGHTMOUSE', value='RELEASE', x=btn[0], y=btn[1])
 

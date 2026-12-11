@@ -23,7 +23,7 @@ Maya 2026's rule, in the order it runs:
 7. Root: the start joint's own rotation from the table state is dropped (back to its preferred angle). The whole chain
    then turns about the start joint: first the shortest turn that points the end at the goal, then about that line so
    the chain's plane normal (from the rest pose: the in-between joint with the largest |p × d|; a straight chain: the
-   world axis of d's smallest component made perpendicular to d) lines up with pole vector × goal direction, plus twist.
+   start joint's axis of d's smallest component made perpendicular to d) lines up with pole vector × goal direction, plus twist.
 
 BFGS: identity start Hessian, the standard inverse update, restart (H = I) when s·y ≤ 0 or the objective drops by
 ≤ tol / 80, at most min(20, n) restarts and 150 iterations; it stops at f < tol, |g| < √tol / 10 or a slope near zero.
@@ -43,6 +43,18 @@ MIN_STEP = 1e-6
 MAX_ITER = 150
 ORDERS = ("xyz", "yzx", "zxy", "xzy", "yxz", "zyx")      # Maya rotateOrder 0 .. 5
 _AXIS = {"x": 0, "y": 1, "z": 2}
+FLAT = 1e-6         # a component of a straight chain's direction below FLAT x its length counts as 0 (float32 noise)
+
+
+def fallback_axis(d):
+    """Index of the axis a straight chain along ``d`` (3 numbers, the start joint's axes) takes its plane from: the
+    smallest |component|, of equal ones the later (Z before Y before X). Components below ``FLAT`` of the length are 0,
+    so a chain drawn along an axis always takes the same one and the default pole vector and the solve agree."""
+    cut = FLAT * math.sqrt(sum(float(c) * float(c) for c in d))
+    ax, ay, az = (abs(float(c)) if abs(float(c)) > cut else 0.0 for c in d)
+    if az <= ay:
+        return 0 if az > ax else 2
+    return 1 if ay <= ax else 0
 
 
 def axis_rotation(axis, angle):
@@ -457,7 +469,7 @@ class Solver:
 def chain_normal(points):
     """The chain plane's normal at rest: p × d of the in-between joint with the largest |p × d|² (a joint replaces
     the current best only when larger by 1e-10; the first needs 1e-10); a straight chain: |d|²·e_k − d_k·d with k the
-    axis of d's smallest component."""
+    axis ``fallback_axis`` picks."""
     points = [np.asarray(q, float) for q in points]
     r = points[0]
     d = points[-1] - r
@@ -469,7 +481,9 @@ def chain_normal(points):
             best, best2 = c, c2
     if best is not None:
         return best
-    k = int(np.argmin(np.abs(d)))
+    # the same axis as the default pole vector (ik_rp.straight_fallback): the solve plane holds the default pole
+    # vector, so the chain doesn't roll about itself when it turns (#708)
+    k = fallback_axis(d)
     e = np.zeros(3)
     e[k] = 1.0
     return float(d @ d) * e - d[k] * d

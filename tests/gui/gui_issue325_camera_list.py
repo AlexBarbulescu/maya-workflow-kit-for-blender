@@ -46,22 +46,24 @@ def s_scene():
 
 def sweep():
     """Left to right along the tool header's middle, 3 px a tick, until Lock Camera: the x of the camera icon and
-    of Lock Camera (the first buttons of the toolbar)."""
+    of Lock Camera (the first buttons of the toolbar). The sweep goes by the header's own x, read each tick: the
+    header still moves while the layout settles after loading."""
     state = {}
 
     def look():
         area, region = header()
         if not state:
-            state["x"] = region.x + 2
+            state["x"] = 2
         else:
             _path, cmd = button_under_mouse(area, region)
             for key, name in (("cam_btn", "SELECT_CAMERA"), ("lock_btn", "CAMERA_LOCK")):
                 if name in cmd and key not in C:
-                    C[key] = (state["x"] + 3, region.y + region.height // 2)    # a little inside the button
+                    C[key] = (state["at"] + 3, region.y + region.height // 2)    # a little inside the button
             state["x"] += 3
-            if "lock_btn" in C or state["x"] > region.x + region.width // 2:
+            if "lock_btn" in C or state["x"] > region.width // 2:
                 return
-        ev('MOUSEMOVE', 'NOTHING', x=state["x"], y=region.y + region.height // 2)
+        state["at"] = region.x + state["x"]
+        ev('MOUSEMOVE', 'NOTHING', x=state["at"], y=region.y + region.height // 2)
         sim._steps.insert(0, look)
     return look
 

@@ -34,6 +34,21 @@ ROWS = {"label": (1, 8), "tick": (13, 27), "current_label": (16, 23), "band": (2
 ROWS_BOOKMARKS = {"label": (11, 18), "tick": (23, 27), "current_label": (19, 26), "band": (29, 31),
                   "strip": (0, 8), "bookmark": (0, 4)}
 BOOKMARK_STRIP = (0x45 / 255, 0x45 / 255, 0x45 / 255, 1.0)
+# A click in the top rows of the Time Slider never reaches it: the border with the area above takes it (4 rows at UI
+# scale 1.0). With bookmarks the ruler starts under them, so the whole coloured bar takes clicks; the room is there
+# in the kit layout at UI scale 1.0 (a 36 px Time Slider over the 32 ruler rows).
+EDGE_ROWS = 4.0
+
+
+def edge_px(rows, scale=1.0):
+    """Rows kept free under the top edge: ``EDGE_ROWS`` UI-scaled (whole px) with the bookmark strip, else none."""
+    import math
+    return math.ceil(EDGE_ROWS * scale) if rows is ROWS_BOOKMARKS else 0
+
+
+def ruler_k(h, rows=None, scale=1.0):
+    """Px per Maya ruler row in a region ``h`` px tall: the UI scale, less in a ruler shorter than Maya's."""
+    return min((h - edge_px(rows, scale)) / MAYA_RULER_H, scale)
 
 
 def _themed(color, field):
@@ -96,10 +111,10 @@ def ruler_ticks(step, lo, hi):
 TICK_HALF_PAD = 2.33
 
 
-def label_font_size(h, scale=1.0):
+def label_font_size(h, scale=1.0, rows=None):
     """BLF size of the frame numbers in a ruler ``h`` px tall: the UI-scaled size, smaller in a ruler shorter than
     Maya's at this scale, like its rows (``_rows``), so the numbers never stand out of the ruler (#292)."""
-    return RULER_FONT_SIZE * min(h / MAYA_RULER_H, scale)
+    return RULER_FONT_SIZE * ruler_k(h, rows, scale)
 
 
 def _rows(name, h, rows=None, scale=1.0):
@@ -108,7 +123,8 @@ def _rows(name, h, rows=None, scale=1.0):
     ticks grow Maya's way (``TICK_HALF_PAD``)."""
     rows = rows or ROWS
     top, bottom = rows[name]
-    k = min(h / MAYA_RULER_H, scale)
+    k = ruler_k(h, rows, scale)
+    h -= edge_px(rows, scale)          # the rows under the top edge stay empty
     if name == "tick":
         y0 = (MAYA_RULER_H - bottom - 1) * k                     # the bottom end, above the band
         normal = (bottom + 1 - top) * k
@@ -191,7 +207,7 @@ def _draw_ruler(context, region):
     # labels: 2 px + a fifth of a frame right of the tick
     l0, _l1 = _rows("label", h, rows, s)
     # The same UI-scaled font is used for the current-frame number.
-    call(blf.size, 0, label_font_size(h, s))
+    call(blf.size, 0, label_font_size(h, s, rows))
     off = 2 * s + 0.2 * pxf
     call(blf.color, 0, *_themed(RULER_LABEL, "text"))
     for f, x in lefts.items():
@@ -230,7 +246,7 @@ def _draw_blue_pencil(context, region):
     s = context.preferences.system.ui_scale or 1.0
     rows = ROWS_BOOKMARKS if bookmarks.shown(context) else ROWS
     y0 = _rows("tick", region.height, rows, s)[0]
-    k = min(region.height / MAYA_RULER_H, s)
+    k = ruler_k(region.height, rows, s)
     tris = blue_pencil_marks(region, frames, y0, k)
     if not tris:
         return

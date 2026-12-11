@@ -1,5 +1,5 @@
-"""In the Maya Workflow Kit layout (1600 px window): the Poly Modeling shelf wraps into a second row at UI
-scale 1.25, the wheel over the icons / the scroll bar's arrow shows it (the last button is reachable and runs), and a
+"""In the Maya Workflow Kit layout (a 1280 px window): the Poly Modeling shelf wraps into a second row at UI
+scale 1.0 (and above), the wheel over the icons / the scroll bar's arrow shows it (the last button is reachable and runs), and a
 double-click on Polygon Cube makes one cube and opens Polygon Cube Options. Shots with ``--shots``."""
 
 import os
@@ -11,6 +11,7 @@ import bpy
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from sim import MODULE, check, ev, load_maya_layout, run, scale, screenshot, setup, step, win  # noqa: E402
 
+GUI_GEOMETRY = "0 0 1280 900"     # narrow enough that the shelf wraps at UI scale 1.0
 SHOTS = os.environ.get("ALLSET_GUI_SHOTS", "")
 C = {}
 shelf = import_module(f"{MODULE}.ui.shelf")

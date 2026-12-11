@@ -27,7 +27,8 @@ re-creates Maya's behaviour in its own code, and keeping it that way protects bo
 
 - Building and running the tests: see [Development](README.md#development) in the README. In short,
   `python tests/run.py` builds the extension and runs the headless tests in a sandbox, without touching your own
-  Blender settings (set `BLENDER` to your Blender executable if it isn't in the default Windows location). A few
+  Blender settings (set `BLENDER` to your Blender executable; without it the tools look for a portable
+  5.2 build in a fixed folder, see `DEFAULT_BLENDER` in `tools/build.py`). A few
   tests that need maintainer-only data or tools are skipped.
 - Looking for a place to start:
   [good first issue](https://github.com/5hyuns/maya-workflow-kit-for-blender/labels/good%20first%20issue) and

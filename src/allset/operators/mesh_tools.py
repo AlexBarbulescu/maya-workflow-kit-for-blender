@@ -46,8 +46,9 @@ CREASE_MODES = (('ABSOLUTE', "Absolute", "Every selected component gets the same
 class ALLSET_PG_mesh_tools(bpy.types.PropertyGroup):
     weld_merge_to: EnumProperty(name="Merge To", default='TARGET', items=MERGE_TO)
     weld_preserve_uvs: BoolProperty(
-        name="Preserve UVs", default=True,
-        description="The merged vertex keeps the target vertex's UVs")
+        name="Preserve UVs", default=False,
+        description="The UVs move with the welded vertices, so the texture doesn't stretch (off: the UVs stay, "
+                    "and a merged vertex takes the average of their UVs)")
     crease_mode: EnumProperty(name="Mode", default='ABSOLUTE', items=CREASE_MODES)
     snap_step: IntProperty(
         name="Snap Step %", default=MAYA_SNAP_STEP, min=1, max=100,
@@ -226,8 +227,80 @@ def snap_factor(t, step_percent, inner=False):
 
 # --- Target Weld -----------------------------------------------------------------------------------
 
-def weld_vertices(bm, sources, target, merge_to='TARGET', preserve_uvs=True):
-    """Merge ``sources`` into ``target`` (bmesh). Returns the remaining vertex (``target``) or None."""
+def _uv_groups(v, uv):
+    """The vertex's loops grouped by UV (one group per UV shell the vertex is in)."""
+    groups = {}
+    for loop in v.link_loops:
+        key = tuple(round(c, 6) for c in loop[uv].uv)
+        groups.setdefault(key, []).append(loop)
+    return list(groups.values())
+
+
+def _uv_shift(loop, uv, d):
+    """UV change of ``loop``'s corner when its vertex moves by ``d`` (the face's own 3D -> UV mapping there)."""
+    v = loop.vert
+    nxt, prv = loop.link_loop_next, loop.link_loop_prev
+    e1, e2 = nxt.vert.co - v.co, prv.vert.co - v.co
+    a11, a12, a22 = e1.dot(e1), e1.dot(e2), e2.dot(e2)
+    det = a11 * a22 - a12 * a12
+    if abs(det) < 1e-12:
+        return None
+    b1, b2 = d.dot(e1), d.dot(e2)
+    s = (b1 * a22 - b2 * a12) / det
+    t = (b2 * a11 - b1 * a12) / det
+    base = loop[uv].uv
+    return (nxt[uv].uv - base) * s + (prv[uv].uv - base) * t
+
+
+def _weld_uvs(group, co, uv, preserve_uvs):
+    """UVs of a Target Weld, like Maya: Preserve UVs slides each moving vertex's UVs with it (in every shell it is
+    in); then the UVs of the vertices in a shell they share a face in become their average. A vertex's UVs in a
+    shell the others aren't in stay its own."""
+    groups = []                                   # (vertex, loops of one UV)
+    moves = []                                    # (loops, UV shift): all read before any UV changes
+    for v in group:
+        d = co - v.co
+        for loops in _uv_groups(v, uv):
+            if preserve_uvs and d.length > 1e-12:
+                shifts = [s for s in (_uv_shift(lp, uv, d) for lp in loops) if s is not None]
+                if shifts:
+                    moves.append((loops, sum(shifts, Vector((0.0, 0.0))) / len(shifts)))
+            groups.append((v, loops))
+    for loops, shift in moves:
+        for lp in loops:
+            lp[uv].uv += shift
+    # groups of different vertices in one face are in one shell there: their UVs merge
+    parent = list(range(len(groups)))
+
+    def root(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    face_groups = {}
+    for i, (_v, loops) in enumerate(groups):
+        for lp in loops:
+            face_groups.setdefault(lp.face, []).append(i)
+    for members in face_groups.values():
+        for j in members[1:]:
+            if groups[j][0] is not groups[members[0]][0]:
+                parent[root(j)] = root(members[0])
+    shells = {}
+    for i in range(len(groups)):
+        shells.setdefault(root(i), []).append(i)
+    for members in shells.values():
+        if len(members) < 2:
+            continue
+        avg = sum((Vector(groups[i][1][0][uv].uv) for i in members), Vector((0.0, 0.0))) / len(members)
+        for i in members:
+            for lp in groups[i][1]:
+                lp[uv].uv = avg
+
+
+def weld_vertices(bm, sources, target, merge_to='TARGET', preserve_uvs=False):
+    """Merge ``sources`` into ``target`` (bmesh): at the target, or (``CENTER``) at their average. Returns the
+    remaining vertex (``target``) or None."""
     sources = [v for v in dict.fromkeys(sources) if v is not target and v.is_valid]
     if not sources or not target.is_valid:
         return None
@@ -236,14 +309,13 @@ def weld_vertices(bm, sources, target, merge_to='TARGET', preserve_uvs=True):
         co = sum((v.co for v in group), Vector()) / len(group)
     else:
         co = target.co.copy()
-    if preserve_uvs:
-        from .. import compat
-        compat.pointmerge_facedata(bm, group, target)
+    for uv in bm.loops.layers.uv.values():
+        _weld_uvs(group, co, uv, preserve_uvs)
     bmesh.ops.pointmerge(bm, verts=group, merge_co=co)
     return target if target.is_valid else None
 
 
-def weld_edges(bm, source, target, merge_to='TARGET', preserve_uvs=True):
+def weld_edges(bm, source, target, merge_to='TARGET', preserve_uvs=False):
     """Merge edge ``source`` onto edge ``target``: each end goes to the target end it pairs with (the shared
     vertex stays; otherwise the pairing with the shorter total distance). Returns the remaining vertices."""
     if source is target:
@@ -262,17 +334,12 @@ def weld_edges(bm, source, target, merge_to='TARGET', preserve_uvs=True):
         pairs = [(a, c), (b, d)] if straight <= crossed else [(a, d), (b, c)]
     kept = []
     for src, dst in pairs:
-        if merge_to == 'CENTER':
-            mid = (src.co + dst.co) / 2
-            weld_vertices(bm, [src], dst, 'TARGET', preserve_uvs)
-            dst.co = mid
-        else:
-            weld_vertices(bm, [src], dst, 'TARGET', preserve_uvs)
+        weld_vertices(bm, [src], dst, merge_to, preserve_uvs)
         kept.append(dst)
     return kept
 
 
-def weld(bm, kind, source_index, target_index, merge_to='TARGET', preserve_uvs=True):
+def weld(bm, kind, source_index, target_index, merge_to='TARGET', preserve_uvs=False):
     """Target Weld on ``bm`` by element indices. A selected source vertex brings every selected vertex."""
     seq = bm.verts if kind == 'VERT' else bm.edges
     seq.ensure_lookup_table()
@@ -295,8 +362,8 @@ def weld(bm, kind, source_index, target_index, merge_to='TARGET', preserve_uvs=T
 
 
 class ALLSET_OT_target_weld(bpy.types.Operator):
-    """Drag a vertex or edge onto the target to merge them (Maya Target Weld). A selected vertex takes every
-    selected vertex with it"""
+    """Drag a vertex or edge onto the target to merge them (Maya Target Weld); a middle-button drag merges them
+    half-way. A selected vertex takes every selected vertex with it"""
     bl_idname = "allset.target_weld"
     bl_label = "Target Weld"
     bl_options = {'UNDO'}
@@ -307,7 +374,7 @@ class ALLSET_OT_target_weld(bpy.types.Operator):
     source: IntProperty(name="Source", default=-1, options={'SKIP_SAVE', 'HIDDEN'})
     target: IntProperty(name="Target", default=-1, options={'SKIP_SAVE', 'HIDDEN'})
     merge_to: EnumProperty(name="Merge To", items=MERGE_TO, default='TARGET')
-    preserve_uvs: BoolProperty(name="Preserve UVs", default=True)
+    preserve_uvs: BoolProperty(name="Preserve UVs", default=False)
 
     @classmethod
     def poll(cls, context):
@@ -341,7 +408,9 @@ class ALLSET_OT_target_weld(bpy.types.Operator):
             return {'PASS_THROUGH'}     # the tool's select fallback gets the press
         s = settings(context)
         self.object, self.source = ob.name, index
-        self.merge_to, self.preserve_uvs = s.weld_merge_to, s.weld_preserve_uvs
+        # Maya: a middle-button drag always merges to the center
+        self.merge_to = 'CENTER' if event.type == 'MIDDLEMOUSE' else s.weld_merge_to
+        self.preserve_uvs = s.weld_preserve_uvs
         self._view, self._radius, self._button = view, radius, event.type
         self._visible = visible
         self._mouse, self._hover = mouse, -1

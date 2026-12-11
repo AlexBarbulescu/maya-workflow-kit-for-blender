@@ -228,16 +228,7 @@ class ALLSET_OT_hs_edit(bpy.types.Operator):
             n = len(doomed)
             results.result(self, f"Deleted {n} material{'s' if n != 1 else ''}")
         elif act == "SELECT_OBJECTS":
-            for o in context.selected_objects:
-                o.select_set(False)
-            hits = [o for o in context.scene.objects if any(s.material == cur for s in o.material_slots)]
-            for o in hits:
-                try:
-                    o.select_set(True)
-                except RuntimeError:
-                    pass
-            if hits:
-                context.view_layer.objects.active = hits[0]
+            material_ops.select_users(context, cur)
         elif act == "FROM_OBJECT":
             ob = context.active_object
             if ob is None or ob.active_material is None:

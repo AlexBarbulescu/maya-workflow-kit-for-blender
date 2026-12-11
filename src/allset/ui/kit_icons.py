@@ -431,6 +431,32 @@ def le_new_selected(p):
     p.circle(11.5, 4.5, 3.5, TEAL)
 
 
+# Layer Editor row colour swatch: an empty box crossed from bottom-left to top-right when the layer has no
+# colour, a box filled with the layer's colour otherwise (colours = the theme's collection colour tags)
+_TAG_FALLBACK = ((0.88, 0.34, 0.32), (0.94, 0.62, 0.30), (0.93, 0.86, 0.36), (0.45, 0.76, 0.35),
+                 (0.32, 0.56, 0.90), (0.62, 0.42, 0.86), (0.86, 0.45, 0.72), (0.55, 0.42, 0.33))
+
+
+def tag_colour(i):
+    """RGB of collection colour tag ``i`` (1-8) in the current theme."""
+    try:
+        import bpy
+        return tuple(bpy.context.preferences.themes[0].collection_color[i - 1].color)
+    except (AttributeError, IndexError, ImportError):
+        return _TAG_FALLBACK[i - 1]
+
+
+def le_swatch_none(p):
+    p.frame(2, 2, 14, 14, 1, LIGHT)
+    p.line(2.5, 13.5, 13.5, 2.5, 1, LIGHT)
+
+
+def _le_swatch(i):
+    def draw(p):
+        p.rect(2, 2, 14, 14, tag_colour(i))
+    return draw
+
+
 # --- Outliner rows the kit draws (16 grid; Maya out_objectSet / out_camera) ------------------------------------
 
 def o_set(p):
@@ -456,6 +482,8 @@ GLYPHS = {
     # Layer Editor toolbar
     "layer:UP": (le_up, SMALL_BASE), "layer:DOWN": (le_down, SMALL_BASE),
     "layer:NEW_EMPTY": (le_new_empty, SMALL_BASE), "layer:NEW_SELECTED": (le_new_selected, SMALL_BASE),
+    "swatch:NONE": (le_swatch_none, SMALL_BASE),
+    **{f"swatch:COLOR_{i:02d}": (_le_swatch(i), SMALL_BASE) for i in range(1, 9)},
     # Outliner rows
     "outliner:SET": (o_set, SMALL_BASE), "outliner:CAMERA": (o_camera, SMALL_BASE),
 }
@@ -470,6 +498,8 @@ MAYA = {
     "layer:UP": "Move layer up (moveLayerUp)", "layer:DOWN": "Move layer down (moveLayerDown)",
     "layer:NEW_EMPTY": "Create Empty Layer (newLayerEmpty)",
     "layer:NEW_SELECTED": "Create Layer from Selected (newLayerSelected)",
+    "swatch:NONE": "Display layer without a colour",
+    **{f"swatch:COLOR_{i:02d}": "Display layer colour" for i in range(1, 9)},
     "outliner:SET": "objectSet (out_objectSet)", "outliner:CAMERA": "camera (out_camera)",
 }
 

@@ -106,15 +106,55 @@ def _fit_views(ws, scene, saved_unit=0.01):
                         rv3d.view_distance *= ratio
 
 
+def remembered_workspace():
+    """The Maya workspace to open: the one shown when Maya mode was left (``remember_workspace``), else Maya
+    Classic."""
+    from . import preferences
+    from .ui.workspaces import IN_TEMPLATE
+    try:
+        name = preferences.get().maya_workspace
+    except (KeyError, AttributeError):
+        name = ""
+    return name if name in IN_TEMPLATE else TEMPLATE_WORKSPACE
+
+
+def remember_workspace(window):
+    """Keep the Maya workspace ``window`` shows for the next switch to Maya (a saved workspace of the user's: Maya
+    Classic)."""
+    from . import preferences
+    if window is None or not is_maya_workspace(window.workspace):
+        return
+    name = template_of(window.workspace) or TEMPLATE_WORKSPACE
+    try:
+        prefs = preferences.get()
+    except KeyError:
+        return
+    if prefs.maya_workspace != name:
+        prefs.maya_workspace = name
+
+
+def _workspace_settings(ws):
+    """The menu set and dock tab of a Maya workspace other than Maya Classic, like choosing it in the Workspace
+    menu."""
+    from . import switch
+    if not switch._registered[0]:
+        return
+    from .ui import workspaces
+    workspaces.apply_settings(bpy.context, ws)
+
+
 def enter_layout(window):
-    """Append and activate the Maya layout workspace in ``window`` (unless it already is one)."""
+    """Append and activate the Maya layout workspace in ``window`` (unless it already is one): the Maya workspace
+    shown when Maya mode was left, else Maya Classic."""
     if window is None:
         return None
     forget_copies()
     if is_maya_workspace(window.workspace):
         return None
+    want = remembered_workspace()
     own = [ws for ws in bpy.data.workspaces if PREV_KEY not in ws and is_maya_workspace(ws)]
-    own.sort(key=lambda ws: template_of(ws) != TEMPLATE_WORKSPACE)     # Maya Classic first
+    # the remembered one first, then Maya Classic
+    own.sort(key=lambda ws: (template_of(ws) != want, template_of(ws) != TEMPLATE_WORKSPACE))
     own = own[0] if own else None
     if own is not None:
         # the file's own Maya layout (a Maya Workflow Kit template file left by a switch to Blender): back to it,
@@ -124,14 +164,22 @@ def enter_layout(window):
         _prepare_layout(window, own)
         keep_panels(window, own, window.workspace, fresh=False)
         window.workspace = own
+        if template_of(own) != TEMPLATE_WORKSPACE:
+            _workspace_settings(own)
         return own
     shown = window.workspace
     prev = shown.name
-    ws = append_workspace(window, TEMPLATE_WORKSPACE)
+    ws = append_workspace(window, want)
+    if ws is None and want != TEMPLATE_WORKSPACE:
+        want = TEMPLATE_WORKSPACE
+        ws = append_workspace(window, want)
     if ws is None:
         return None
     ws[PREV_KEY] = prev
-    ws.name = WORKSPACE
+    if want == TEMPLATE_WORKSPACE:
+        ws.name = WORKSPACE
+    else:
+        _workspace_settings(ws)
     _prepare_layout(window, ws, fresh=True)
     keep_panels(window, ws, shown, fresh=True)
     return ws
@@ -293,12 +341,28 @@ def _delete_workspace(window, name, added):
     ws = bpy.data.workspaces.get(name)
     # workspace.delete removes the window's active workspace whatever the override says: remove the
     # left one as data once no window shows it (4.5 and 5.1 GUI)
-    if ws is not None and all(w.workspace != ws for w in _windows()):
+    removed = ws is not None and all(w.workspace != ws for w in _windows())
+    used = _masks_in_use(skip=ws if removed else None)
+    if removed:
         bpy.data.batch_remove(ids=[ws])
     for mask_name in added:                  # masks the switch loaded go too: the file is as before
         mask = bpy.data.masks.get(mask_name)
-        if mask is not None:
+        # not while a workspace that stays (shown in another window, another Maya workspace) still has its Status
+        # Line / Shelf rows on them: those rows would become plain Image Editors (#705)
+        if mask is not None and mask.as_pointer() not in used:
             bpy.data.masks.remove(mask)
+
+
+def _masks_in_use(skip=None):
+    """Pointers of the masks an Image Editor of a workspace's screen shows (workspace ``skip`` left out)."""
+    out = set()
+    for screen in (s for w in bpy.data.workspaces if w != skip for s in w.screens):
+        for area in screen.areas:
+            for space in area.spaces:
+                mask = getattr(space, "mask", None) if space.type == 'IMAGE_EDITOR' else None
+                if mask is not None:
+                    out.add(mask.as_pointer())
+    return out
 
 
 def drop_workspace(window, ws):

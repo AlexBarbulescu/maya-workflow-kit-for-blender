@@ -274,8 +274,9 @@ class ALLSET_OT_mm_engine(bpy.types.Operator):
         region = context.region
         if self.menu not in mm.MENUS or region is None or region.type != 'WINDOW':
             return {'CANCELLED'}
-        if draw.ACTIVE:  # another menu/hotbox is up: never stack two
-            return {'CANCELLED'}
+        under = _HOTBOX_UNDER[0]
+        if draw.ACTIVE and not (under is not None and draw.ACTIVE.get("hotbox") is under):
+            return {'CANCELLED'}  # another menu/hotbox is up: never stack two (the hotbox's own zone menu is fine)
         origin = tuple(self.origin) if self.origin[0] >= 0 else (event.mouse_region_x, event.mouse_region_y)
         menu = mm.MENUS[self.menu]
         target = getattr(context.window_manager, "allset_mm_target", "") or             (context.active_object.name if context.active_object else "")
@@ -306,8 +307,12 @@ class ALLSET_OT_mm_engine(bpy.types.Operator):
         self._shown = False
         self._pending = None   # (button, result): click-mode pick waiting for the release
         draw.activate(context.window, region, session=self._session)
+        if under is not None:
+            draw.ACTIVE["hotbox"] = under
+            draw.ACTIVE["hover"] = None
         self._timer = context.window_manager.event_timer_add(_TIMER, window=context.window)
         context.window_manager.modal_handler_add(self)
+        _ENGINE_LIVE[0] = True
         draw.redraw()
         return {'RUNNING_MODAL'}
 
@@ -325,8 +330,9 @@ class ALLSET_OT_mm_engine(bpy.types.Operator):
         if getattr(self, "_timer", None) is not None:
             context.window_manager.event_timer_remove(self._timer)
             self._timer = None
+        _ENGINE_LIVE[0] = False
         draw.redraw()
-        draw.ACTIVE.clear()
+        _clear_engine_draw()
 
     def _finish(self, context, result):
         self._cleanup(context)
@@ -374,7 +380,7 @@ class ALLSET_OT_mm_engine(bpy.types.Operator):
                 if res is not None and res[0] == "RUN":
                     self._pending, res = (event.type, res), None
                     draw.redraw()
-                    draw.ACTIVE.clear()   # the menu goes away now; the item runs on release
+                    _clear_engine_draw()   # the menu goes away now; the item runs on release
                 draw.redraw()
             elif event.type == 'ESC' and event.value == 'PRESS':
                 res = s.escape()      # an open submenu closes first; the whole menu at the top level
@@ -497,6 +503,16 @@ def pane_tap_later(context):
 
 
 _LAST_HOLD_END = [None]   # monotonic time the last hotbox hold ended (hotbox_engine.restart_too_soon)
+_ENGINE_LIVE = [False]    # a marking menu (ALLSET_OT_mm_engine) is running
+_HOTBOX_UNDER = [None]    # the hotbox layout drawn under a zone's marking menu (Maya keeps the hotbox up, #707)
+
+
+def _clear_engine_draw():
+    """The marking menu stops drawing; a hotbox under it stays."""
+    if _HOTBOX_UNDER[0] is not None and "hotbox" in draw.ACTIVE:
+        draw.ACTIVE.pop("session", None)
+    else:
+        draw.ACTIVE.clear()
 
 
 class ALLSET_OT_hotbox(bpy.types.Operator):
@@ -519,23 +535,59 @@ class ALLSET_OT_hotbox(bpy.types.Operator):
         self._hold = engine.HoldKey(now)
         self._clicked = False
         self._pressed = None          # (menu key, press point, button) of a press on a menu name
+        self._waiting = False         # a menu opened from the hotbox is up (#707)
+        self._timer = None
+        self._show(context, region, (event.mouse_region_x, event.mouse_region_y), hover=None)
+        context.window_manager.modal_handler_add(self)
+        return {'RUNNING_MODAL'}
+
+    def _show(self, context, region, center, hover):
+        prefs = _prefs(context)
         self._region = region
-        center = (event.mouse_region_x, event.mouse_region_y)
         above, sides, below = hotbox_rows(context)
         self._layout = engine.HotboxLayout(above, center, draw.measure, style=prefs.hotbox_style,
                                            scale=draw.ui_scale(), bounds=draw.window_bounds(context.window, region),
                                            below=below, side=sides, title=PRODUCT)
-        draw.activate(context.window, region, hotbox=self._layout, hover=None)
-        self._timer = context.window_manager.event_timer_add(_TIMER, window=context.window)
-        context.window_manager.modal_handler_add(self)
+        draw.activate(context.window, region, hotbox=self._layout, hover=hover)
+        if self._timer is None:
+            self._timer = context.window_manager.event_timer_add(_TIMER, window=context.window)
+        draw.redraw()
+
+    def _wait_menu(self, context):
+        """A menu opened from the hotbox (a menu name's dropdown or a zone's marking menu) takes over; the hotbox
+        operator stays to bring the hotbox back when that menu closes with the key still held, like Maya (#707)."""
+        self._waiting = True
+        self._pressed = None
+        _HOTBOX_UNDER[0] = self._layout       # Maya keeps the whole hotbox drawn under the menu
+        draw.ACTIVE["hover"] = None
         draw.redraw()
         return {'RUNNING_MODAL'}
+
+    def _after_menu(self, context, event):
+        """The first event after the menu opened from the hotbox: Blender's popup menus take every event while they
+        are open, and a marking menu runs its own operator, so this one hears again once that menu is gone."""
+        if _ENGINE_LIVE[0] or "session" in draw.ACTIVE:
+            return {'PASS_THROUGH'}
+        _HOTBOX_UNDER[0] = None
+        region = context.region
+        if keystate.is_down(self._key) and region is not None and region.type == 'WINDOW':
+            self._waiting = False
+            self._hold = engine.HoldKey(time.monotonic())
+            if region != self._region or draw.ACTIVE.get("hotbox") is not self._layout:
+                # the menu's command changed the editors (or ended the drawing): a new hotbox at the pointer
+                self._show(context, region, (event.mouse_region_x, event.mouse_region_y), hover=None)
+            draw.ACTIVE["hover"] = self._layout.label_at(event.mouse_region_x, event.mouse_region_y)
+            draw.redraw()
+            return {'RUNNING_MODAL'}
+        self._cleanup(context)
+        return {'FINISHED', 'PASS_THROUGH'}
 
     def _cleanup(self, context):
         if self._timer is not None:
             context.window_manager.event_timer_remove(self._timer)
             self._timer = None
         _LAST_HOLD_END[0] = time.monotonic()
+        _HOTBOX_UNDER[0] = None
         draw.redraw()
         draw.ACTIVE.clear()
 
@@ -548,17 +600,19 @@ class ALLSET_OT_hotbox(bpy.types.Operator):
 
     def _open_pressed(self, context, event):
         key = self._pressed[0]
-        self._cleanup(context)
+        self._wait_menu(context)
         # the menu opens at the pointer: note where, for its option boxes (ui/option_click.py)
         from ..ui import option_click
         option_click.note_called(context, getattr(getattr(bpy.types, key, None), "bl_label", key), event.mouse_x)
         self._open_label(key)
-        return {'FINISHED'}
+        return {'RUNNING_MODAL'}
 
     def modal(self, context, event):
         try:
             x, y = event.mouse_region_x, event.mouse_region_y
             now = time.monotonic()
+            if self._waiting:
+                return self._after_menu(context, event)
             if event.type == self._key:
                 # a RELEASE ends the hold only if no PRESS follows within the grace (repeats sent as pairs, #174)
                 if event.value == 'RELEASE':
@@ -593,9 +647,15 @@ class ALLSET_OT_hotbox(bpy.types.Operator):
                     return {'RUNNING_MODAL'}
                 zone = self._layout.zone(x, y)
                 if zone is not None:
-                    self._cleanup(context)  # the zone's marking menu takes over
-                    open_menu(mm.HOTBOX_ZONES[zone].name, event.type, (x, y))
-                    return {'FINISHED'}
+                    self._wait_menu(context)  # the zone's marking menu takes over
+                    # Maya: each zone has a menu per mouse button; one the user didn't set is the zone's own (#706)
+                    from . import user_menus
+                    name = user_menus.hotbox_menu(zone, event.type) or mm.HOTBOX_ZONES[zone].name
+                    if 'RUNNING_MODAL' not in open_menu(name, event.type, (x, y)):
+                        _HOTBOX_UNDER[0] = None
+                        self._cleanup(context)
+                        return {'FINISHED'}
+                    return {'RUNNING_MODAL'}
                 return {'RUNNING_MODAL'}
             if event.type == 'ESC' and event.value == 'PRESS' or event.type == 'WINDOW_DEACTIVATE':
                 self._cleanup(context)

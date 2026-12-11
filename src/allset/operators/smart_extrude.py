@@ -13,9 +13,9 @@ import bmesh
 import bpy
 from bpy_extras import view3d_utils
 from mathutils import Euler, Matrix, Vector
-from mathutils.geometry import intersect_line_plane
+from mathutils.geometry import intersect_line_line, intersect_line_plane
 
-from . import extrude, hold, pivot, smart_geometry, units
+from . import extrude, hold, manip_move, pivot, smart_geometry, units
 from .. import compat, undo_steps
 
 TOOL = "allset.smart_extrude_tool"
@@ -382,6 +382,8 @@ class ALLSET_OT_smart_extrude_drag(_Props, bpy.types.Operator):
             self._precision = event.shift
         value = self._precision_anchor + (value-self._precision_raw)*(.1 if self._precision else 1.)
         self._precision_value = value
+        if self.kind == 'TRANSLATE' and not self._text:
+            value = self._snapped(context, event, value)
         if self._step_held or (self._baseline_step != event.ctrl):
             increment = context.tool_settings.snap_angle_increment_3d if self.kind == 'ROTATE' else .1 if self.kind == 'SCALE' else 1.
             if increment > 1e-9:
@@ -393,6 +395,42 @@ class ALLSET_OT_smart_extrude_drag(_Props, bpy.types.Operator):
                     value = math.radians(value)
             except ValueError:
                 pass
+        return value
+
+    def _snapped(self, context, event, value):
+        """A move ``value`` snapped like a Move manipulator drag along the handle's axis: V onto the vertex drawn
+        nearest the mouse, C onto an edge near the mouse, X onto the world grid point nearest the mouse (Status
+        Line snap buttons or the keys held). J's whole steps are applied after this, as before."""
+        kinds = (manip_move.snap_kinds(context.tool_settings) or set()) - {"step"}
+        if not kinds:
+            return value
+        region, rv3d = context.region, context.region_data
+        mouse = (event.mouse_region_x, event.mouse_region_y)
+        centre, axis, unit = self._drag_centre, self._drag_axes.col[self.axis].normalized(), self._session.unit
+
+        def along(offset):
+            return offset.dot(axis) / unit
+
+        if "point" in kinds:
+            if self._snap_points is None:
+                self._snap_points = manip_move.snap_geometry(context)
+            hit = manip_move.nearest_on_screen(region, rv3d, self._snap_points, mouse)
+            if hit is not None:
+                return along(hit - centre)
+        if "curve" in kinds:
+            if self._snap_edges is None:
+                self._snap_edges = manip_move.snap_geometry(context, edges=True)
+            hit = manip_move.nearest_edge(region, rv3d, *self._snap_edges, mouse, manip_move.EDGE_SNAP_PX)
+            if hit is not None:
+                off = manip_move.axis_meets_line(centre, axis, *hit)
+                return along(off if off is not None else hit[0] - centre)
+        if "grid" in kinds:
+            step = manip_move.grid_step(context)
+            origin = view3d_utils.region_2d_to_origin_3d(region, rv3d, mouse)
+            direction = view3d_utils.region_2d_to_vector_3d(region, rv3d, mouse)
+            hit = intersect_line_line(centre, centre + axis, origin, origin + direction)
+            if step is not None and hit is not None:
+                return along(manip_move.grid_offset(hit[0] - centre, centre, step, lambda v: axis * v.dot(axis)))
         return value
 
     def _vector(self, context, event):
@@ -506,7 +544,11 @@ class ALLSET_OT_smart_extrude_drag(_Props, bpy.types.Operator):
         self._precision = event.shift
         self._precision_raw = self._precision_anchor = self._precision_value = 1. if self.kind == 'SCALE' else 0.
         self._text, self._error = '', None
+        self._snap_points = self._snap_edges = None
+        self._holds = manip_move.hold_items(context)
         self._step_held, self._baseline_step = hold.step_state(context.tool_settings, 'RESIZE' if self.kind == 'SCALE' else self.kind)
+        if self.kind == 'TRANSLATE':
+            self._baseline_step = False     # a move steps only while J is held, not by the Move Tool's Step Snap
         self._last_time, self._interval, self._pending = 0., FRAME_INTERVAL, False
         self._timer = context.window_manager.event_timer_add(FRAME_INTERVAL, window=context.window)
         DRAG = self
@@ -526,6 +568,19 @@ class ALLSET_OT_smart_extrude_drag(_Props, bpy.types.Operator):
             self._step_held = event.value == 'PRESS'
             self._update(context, event)
         elif event.type in {'LEFT_SHIFT', 'RIGHT_SHIFT'} and event.value in {'PRESS', 'RELEASE'}:
+            self._update(context, event)
+        elif (event.value == 'RELEASE' and self.kind == 'TRANSLATE'
+              and manip_move.hold_for(self._holds, event, release=True) is not None):
+            # X / C / V let go of during a move: that snapping stops, like a Move drag
+            hold.end(context.tool_settings, manip_move.hold_for(self._holds, event, release=True))
+            self._update(context, event)
+        elif (event.value == 'PRESS' and not event.is_repeat and self.kind == 'TRANSLATE'
+              and manip_move.hold_for(self._holds, event) is not None):
+            # X / C / V pressed during a move snap it from then on (grid / curve / point), like a Move drag
+            try:
+                bpy.ops.allset.hold('INVOKE_DEFAULT', name=manip_move.hold_for(self._holds, event))
+            except RuntimeError:
+                pass
             self._update(context, event)
         elif event.type in {'X', 'Y', 'Z'} and event.value == 'PRESS':
             self.axis = 'XYZ'.index(event.type)

@@ -1,6 +1,6 @@
 """Issue #280: the Move tool's Transform Constraint with the Move handles (W, then LMB-drag an arrow) in mesh edit
 mode. Edge: the selected cube corner slides along one of its edges. Surface: a sphere vertex moves and stays on
-the sphere's surface. Off: the arrow moves the vertex along X only."""
+the sphere's surface; a cylinder's rim vertex moves across the top cap (#696). Off: the arrow moves the vertex along X only."""
 import os
 import sys
 from importlib import import_module
@@ -199,6 +199,27 @@ def s_off_result():
     d = vert() - C['start_co']
     check(f'Off: the arrow moves the vertex along X only ({tuple(round(c, 3) for c in d)})',
           d.x > 1e-3 and abs(d.y) < 1e-4 and abs(d.z) < 1e-4)
+    # #696: a cylinder's top rim vertex dragged inward moves across the top cap (its own face), not along an edge
+    with override():
+        bpy.ops.object.mode_set(mode='OBJECT')
+        before = set(bpy.data.objects)
+        bpy.ops.mesh.primitive_cylinder_add(radius=1.0, depth=2.0, vertices=20, location=(0, 3, 0))
+        (set(bpy.data.objects) - before).pop().name = "Can"
+        bpy.ops.object.mode_set(mode='OBJECT')
+    mod('preferences').get(bpy.context).transform_constraint = 'SURFACE'
+    pick('Can', lambda v: v.co.x + v.co.z)
+
+
+arrow_drag('cap', dx=-40)
+
+
+@step
+def s_cap_result():
+    co = vert()
+    d = co - C['start_co']
+    check(f'Surface: the rim vertex moves inward over the top cap ({tuple(round(c, 3) for c in co)})',
+          d.x < -0.05 and abs(co.z - 1.0) < 1e-4 and abs(co.y) < 1e-3)
+    mod('preferences').get(bpy.context).transform_constraint = 'NONE'
 
 
 run()

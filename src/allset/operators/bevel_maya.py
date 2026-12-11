@@ -50,7 +50,7 @@ import bmesh
 from mathutils import Matrix
 
 from .. import i18n
-from . import bevel_miter, extrude
+from . import bevel_miter, bevel_parallel, extrude
 # the split-out parts, also read through this module by other operators and the tests
 from .bevel_width import (FIT, NEAR_LINE, ZERO, _corner, _corner_reach, _half_sin, corner_moves,  # noqa: F401
                           corners_of, end_moves, offset_end_moves, past_ends, profile, slide_limit, terminal_moves,
@@ -58,7 +58,8 @@ from .bevel_width import (FIT, NEAR_LINE, ZERO, _corner, _corner_reach, _half_si
 from .bevel_corners import (CORNER_SPLIT, TRIPLE_SPLIT, corner_offsets, corner_pairs, corner_splits,  # noqa: F401
                             corner_triples, gap_merges)
 from .bevel_numbering import _plan, _renumber, maya_edge_ids, vertex_edges  # noqa: F401
-from .bevel_profiles import (flat_corners, hub_profile_frames, profile_interior, true_arcs)  # noqa: F401
+from .bevel_profiles import (_strip_chains, flat_corners, hub_profile_frames, profile_interior,  # noqa: F401
+                             true_arcs)
 from .bevel_hardness_uvs import face_uv_maps, input_hardness, is_hard, set_hardness, set_uvs  # noqa: F401
 
 MERGE = 1e-4          # polyBevel3 Merge Vertices on, tolerance 0.0001 (default), in Maya lengths
@@ -68,7 +69,8 @@ CHAMFER = 25.0        # Chamfer Vertex: 0.25 of each edge (unit cube and 4 x 1 x
 
 def bevel_edges(bm, edges, fraction=0.5, offset_as_fraction=True, offset=0.2, segments=1, depth=1.0, unit=1.0,
                 edge_ids=None, chamfer=True, smoothing_angle=SMOOTHING_ANGLE, corner_polygons=False, mitering=0,
-                miter_along=0, subdivide_ngons=True, merge_vertices=True, merge_vertex_tolerance=MERGE, **_unused):
+                miter_along=0, subdivide_ngons=True, merge_vertices=True, merge_vertex_tolerance=MERGE,
+                force_parallel=False, **_unused):
     """polyBevel3 on ``edges`` (bmesh). Returns the vertices the bevel made (empty: nothing done). ``edge_ids``
     ({BMEdge: Maya edge id}) replaces ``maya_edge_ids`` for a mesh whose Maya edge numbering the caller knows.
     ``smoothing_angle`` (degrees) decides which new edges are hard (``set_hardness``). ``corner_polygons``: a corner
@@ -76,7 +78,8 @@ def bevel_edges(bm, edges, fraction=0.5, offset_as_fraction=True, offset=0.2, se
     ``mitering``: 0 Auto, 1 Uniform, 2 Patch, 3 Radial, 4 None (``bevel_miter``); ``miter_along`` is kept on the node
     (the shapes here are Auto's). Like Maya's: ``subdivide_ngons`` off leaves a corner where three or more bevelled
     edges meet one polygon (no patch of quads); ``merge_vertices`` off keeps the vertices the bevel makes on top of
-    each other apart, on merges them within ``merge_vertex_tolerance`` (Maya lengths)."""
+    each other apart, on merges them within ``merge_vertex_tolerance`` (Maya lengths). ``force_parallel``: the
+    sides of each edge's new band run parallel to the edge (``bevel_parallel``)."""
     corner_polygons = corner_polygons or not subdivide_ngons
     edges = [e for e in edges if e.is_valid and len(e.link_faces) == 2]      # like Maya: border edges stay
     ids = edge_ids if edge_ids is not None else maya_edge_ids(bm)
@@ -110,7 +113,7 @@ def bevel_edges(bm, edges, fraction=0.5, offset_as_fraction=True, offset=0.2, se
     # Segments > 1: an edge layer finds each edge's strip afterwards (an edge layer invalidates edge references, so
     # the Maya edge ids are carried over by index)
     elay = None
-    if bseg > 1:
+    if bseg > 1 or force_parallel:
         by_index = {e.index: i for e, i in ids.items()} if ids is not None else None
         elay = bm.edges.layers.int.new(".allset_bevel_edge")
         bm.edges.ensure_lookup_table()
@@ -125,6 +128,7 @@ def bevel_edges(bm, edges, fraction=0.5, offset_as_fraction=True, offset=0.2, se
     if elay is not None:
         for i, e in enumerate(edges):
             e[elay] = i + 1      # bevel copies it onto the two outer edges of the edge's strip
+    parallel = bevel_parallel.record(edges, flay, ids) if force_parallel else None
     verts = {v for e in edges for v in e.verts}
     # old positions of the bevelled vertices with the number of bevelled edges there
     hubs = [(v.co.copy(), sum(1 for e in v.link_edges if e in edges)) for v in verts]
@@ -227,6 +231,11 @@ def bevel_edges(bm, edges, fraction=0.5, offset_as_fraction=True, offset=0.2, se
         hit = min(made, key=lambda x: (off_line(x), (x.co - far).length_squared), default=None)
         if hit is not None and off_line(hit) < 1e-5:
             hit.co = origin + unit_dir * slide
+    if parallel is not None:
+        strip = {f for f in ret["faces"] if f.is_valid}
+        bevel_parallel.apply(bm, elay, flay, strip, *parallel, chamfer=chamfer,
+                             square_chains=_square_halves(bm, elay, strip, bseg) if not chamfer else None,
+                             made=made, meet=max(0.0, merge_vertex_tolerance) * unit * 1.001 if merge_vertices else 0.0)
     if chamfer and bseg > 1:
         true_arcs(bm, elay, {f for f in ret["faces"] if f.is_valid}, bseg, depth, hubs, hub_frames, w)
     if bseg > 1:
@@ -272,6 +281,25 @@ def bevel_edges(bm, edges, fraction=0.5, offset_as_fraction=True, offset=0.2, se
     bm.select_flush_mode()
     bm.normal_update()
     return [bm.verts[i] for i in tracked]
+
+
+def _square_halves(bm, elay, strip, bseg):
+    """Chamfer off: each profile's two halves as (end ... point before the old corner, the corner's position)."""
+    rails = {}
+    for e in bm.edges:
+        if e[elay]:
+            rails.setdefault(e[elay], []).append(e)
+    out = []
+    mid = bseg // 2
+    for tag, rs in rails.items():
+        walk = _strip_chains(rs[0], tag, elay, strip, bseg) if len(rs) == 2 else None
+        if walk is None:
+            continue
+        for chain in walk[:2]:
+            if len(chain) == bseg + 1:
+                out.append((chain[:mid], chain[mid].co.copy()))
+                out.append((chain[::-1][:mid], chain[mid].co.copy()))
+    return out
 
 
 def merge_groups(verts, made_set, dist):
@@ -384,20 +412,19 @@ def _soft(bm):
     return any(e.smooth and len(e.link_faces) == 2 and all(f.smooth for f in e.link_faces) for e in bm.edges)
 
 
-# Force Parallel isn't computed (its row shows greyed out)
 BEVEL = extrude.add_spec(extrude.Spec(
     'BEVEL', "polyBevel", ("fraction", "offset_as_fraction", "offset", "segments", "depth", "mitering", "miter_along",
-                           "chamfer", "subdivide_ngons", "merge_vertices", "merge_vertex_tolerance"),
+                           "chamfer", "subdivide_ngons", "merge_vertices", "merge_vertex_tolerance", "force_parallel"),
     {"fraction": "Fraction", "offset_as_fraction": "Offset As Fraction", "offset": "Offset", "segments": "Segments",
      "depth": "Depth", "mitering": i18n.mark("Mitering"), "miter_along": i18n.mark("Miter Along"),
      "chamfer": "Chamfer", "subdivide_ngons": "Subdivide Ngons", "merge_vertices": "Merge Vertices",
-     "merge_vertex_tolerance": "Merge Vertex Tolerance"},
+     "merge_vertex_tolerance": "Merge Vertex Tolerance", "force_parallel": i18n.mark("Force Parallel")},
     {"fraction": 0.5, "offset_as_fraction": True, "offset": 0.2, "segments": 1, "depth": 1.0, "mitering": 0,
      "miter_along": 0, "chamfer": True, "world_space": True, "smoothing_angle": SMOOTHING_ANGLE,
-     "subdivide_ngons": True, "merge_vertices": True, "merge_vertex_tolerance": MERGE},
+     "subdivide_ngons": True, "merge_vertices": True, "merge_vertex_tolerance": MERGE, "force_parallel": False},
     {"fraction": "NONE", "offset_as_fraction": "BOOL", "offset": "NONE", "segments": "INT", "depth": "NONE",
      "mitering": "ENUM", "miter_along": "ENUM", "chamfer": "BOOL", "subdivide_ngons": "BOOL", "merge_vertices": "BOOL",
-     "merge_vertex_tolerance": "NONE"},
+     "merge_vertex_tolerance": "NONE", "force_parallel": "BOOL"},
     None, "bevel_edit", _build, node_type="polyBevel3", hidden=("world_space", "smoothing_angle"), with_object=True,
     view_fields=("fraction", "segments", "depth", "mitering", "miter_along", "chamfer"),   # Maya's box rows
     choices={"mitering": (bevel_miter.MITERING, tuple(range(len(bevel_miter.MITERING)))),

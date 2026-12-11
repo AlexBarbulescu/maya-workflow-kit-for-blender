@@ -43,6 +43,7 @@ def test_keymap_items():
         assert len(found) == 1, (km, t, idname, props, mods, [k.idname for k in _items(km, t, **mods)])
     one("Object Mode", 'X', "allset.cut", ctrl=True)
     one("Outliner", 'X', "allset.cut", ctrl=True)
+    one("Mesh", 'X', "allset.cut", ctrl=True)
     one("Object Mode", 'V', "allset.paste", ctrl=True)
     one("3D View", 'X', "view3d.walk", alt=True)
     assert not [k for k in _items("3D View", 'X', alt=True) if k.idname == "view3d.toggle_xray"]
@@ -85,6 +86,32 @@ def test_cut_needs_object_mode_and_a_selection():
     for o in bpy.context.scene.objects:
         o.select_set(False)
     assert not bpy.ops.allset.cut.poll()
+
+
+def test_cut_in_edit_mode_deletes_the_selected_faces():
+    """#703: Ctrl+X on a face selection deletes the faces (and copies the mesh), like Maya."""
+    import bmesh
+    _clear()
+    me = bpy.data.meshes.new("pPlaneShape1")
+    me.from_pydata([(0, 0, 0), (1, 0, 0), (2, 0, 0), (0, 1, 0), (1, 1, 0), (2, 1, 0)], [],
+                   [(0, 1, 4, 3), (1, 2, 5, 4)])
+    ob = bpy.data.objects.new("pPlane1", me)
+    bpy.context.scene.collection.objects.link(ob)
+    bpy.context.view_layer.objects.active = ob
+    ob.select_set(True)
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.context.scene.tool_settings.mesh_select_mode = (False, False, True)
+    bm = bmesh.from_edit_mesh(me)
+    bm.faces.ensure_lookup_table()
+    for el in (*bm.verts, *bm.edges, *bm.faces):
+        el.select = False
+    bm.faces[1].select_set(True)
+    bmesh.update_edit_mesh(me)
+    assert bpy.ops.allset.cut.poll()
+    assert bpy.ops.allset.cut() == {'FINISHED'}
+    bm = bmesh.from_edit_mesh(me)
+    assert len(bm.faces) == 1 and bpy.context.mode == 'EDIT_MESH', len(bm.faces)
+    bpy.ops.object.mode_set(mode='OBJECT')
 
 
 def test_playback_range_becomes_the_animation_range():

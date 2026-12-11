@@ -364,7 +364,7 @@ ENTRIES = {
                                   "(카메라 뷰 offset / zoom, Blender 뷰는 킷이 뷰를 움직임)"),
     "TogglePanZoomRelease": _e("KIT", note="놓기 = pan_zoom_hold 모달이 탭 판정 후 끝냄 (누름 행의 항목)"),
     # --- global key batch 4 (operators/global_keys4.py) ---
-    "CutSelected": _e("KIT", (OBJ, "allset.cut", {}), note="선택 (+ 그 아래 계층) 을 클립보드로 복사 후 삭제, Ctrl+V 로 되돌림 (Outliner 도)"),
+    "CutSelected": _e("KIT", (OBJ, "allset.cut", {}), note="선택 (+ 그 아래 계층) 을 클립보드로 복사 후 삭제, Ctrl+V 로 되돌림 (Outliner 도); Edit Mode = 메시 복사 + 선택 컴포넌트 삭제 (#703)"),
     "WalkContext_Command": _e("KIT", (V3D, "view3d.walk", {}), note="Blender Walk 모달 (클릭 / Enter = 끝, ESC = 취소); IC Alt+X X-ray 제거"),
     "PlaybackRangeAnimStartEnd": _e("KIT", ("Screen", "allset.playback_range_anim", {}),
                                     note="재생 범위 = 애니메이션 범위 (프리뷰 범위 끔, 값은 남아 Range Slider 더블클릭으로 되돌림)"),

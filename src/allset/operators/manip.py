@@ -811,7 +811,7 @@ class ALLSET_OT_manip_ctrl(bpy.types.Operator):
         return {'FINISHED'}
 
 
-def kit_move(context, axes, otype, button='LEFTMOUSE', ctrl_kept=False, edge=False):
+def kit_move(context, axes, otype, button='LEFTMOUSE', ctrl_kept=False, edge=False, surface=False):
     """A Move along the handle with constraint ``axes`` (an axis or a plane) as the kit's own Move drag
     (operators/manip_move.py: no line drawn across the view, snap keys work during it), where the plain handle drag
     is the kit's too; no axis at all = the free move in the view plane. False elsewhere (pivot editing, live
@@ -838,7 +838,7 @@ def kit_move(context, axes, otype, button='LEFTMOUSE', ctrl_kept=False, edge=Fal
     res = bpy.ops.allset.manip_move('INVOKE_DEFAULT', constraint_axis=axes,
                                     orient_type=otype if otype in builtin else 'GLOBAL', orient_matrix_type='GLOBAL',
                                     orient_matrix=frame.to_3x3() if custom else Matrix.Identity(3),
-                                    release_confirm=True, ctrl_kept=ctrl_kept, button=button, edge=edge, **kw)
+                                    release_confirm=True, ctrl_kept=ctrl_kept, button=button, edge=edge, surface=surface, **kw)
     return bool(res & {'RUNNING_MODAL', 'FINISHED'})
 
 

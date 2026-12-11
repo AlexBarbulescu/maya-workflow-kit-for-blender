@@ -297,6 +297,10 @@ class ALLSET_OT_prefs_save(bpy.types.Operator):
     bl_options = {'INTERNAL'}
 
     def execute(self, context):
+        before = _snapshot.get(("scene", "unit_settings.length_unit"))
+        if before is not None and context.scene is not None:
+            from ..operators import option_windows_display
+            option_windows_display.keep_grid_numbers(before, context.scene.unit_settings.length_unit)
         _snapshot.clear()
         if context.window is not None and context.window != context.window_manager.windows[0]:
             marked_window.close_later(context.window)

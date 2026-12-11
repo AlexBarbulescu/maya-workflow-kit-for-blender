@@ -1,5 +1,6 @@
-"""#687: the Maya layout's 3D views start with Two Sided Lighting off, like Maya: faces whose normals point away
-from the camera are marked (Blender's Face Orientation overlay), and the Lighting menu shows the item unticked."""
+"""Two Sided Lighting is lighting, which stays Blender's: the Maya layout's 3D views start with it on, so no Face
+Orientation overlay paints the inside of an open mesh or a textured object (#716, #717). Lighting > Two Sided
+Lighting off shows the overlay, and the menu item reads the overlay's state (#687)."""
 
 import os
 from importlib import import_module
@@ -17,13 +18,16 @@ def _views():
             and sp.overlay.show_overlays]
 
 
-def test_template_views_mark_back_faces():
+def test_template_views_start_two_sided_on():
     bpy.ops.wm.open_mainfile(filepath=os.path.join(app_template.SOURCE_DIR, "startup.blend"))
     try:
         views = _views()
         assert views
-        off = [sp for sp in views if not sp.overlay.show_face_orientation]
-        assert not off, f"{len(off)} of {len(views)} Maya layout views start with Two Sided Lighting on"
+        marked = [sp for sp in views if sp.overlay.show_face_orientation]
+        assert not marked, f"{len(marked)} of {len(views)} Maya layout views start with the Face Orientation overlay"
+        ctx = type("C", (), {"space_data": views[0], "scene": bpy.context.scene, "region_data": views[0].region_3d,
+                             "active_object": None, "object": None})()
+        assert state.state(ctx, "TWO_SIDED") is True
     finally:
         bpy.ops.wm.read_homefile()
 

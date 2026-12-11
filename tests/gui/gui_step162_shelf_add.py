@@ -16,7 +16,7 @@ import bpy
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sim  # noqa: E402
-from sim import (MODULE, check, ev, load_maya_layout, px, run, scale, screenshot, setup, step, tap,  # noqa: E402
+from sim import (MODULE, check, ev, load_maya_layout, menu_item_row, run, scale, screenshot, setup, step, tap,  # noqa: E402
                  view3d, win)
 
 SHOTS = os.environ.get("ALLSET_GUI_SHOTS", "")
@@ -69,8 +69,8 @@ def s_open():
 
 @step
 def s_hover():
-    # Display opens mid-viewport with Grid 34 px above the mouse (gui_step146_option_box.first_row)
-    C["row"] = (C["x"], C["y"] + px(9))   # Maya 2026 Display menu
+    row = menu_item_row(C["x"], C["y"])   # Grid: the Display menu's first item, under its tear-off line
+    C["row"] = (C["x"], C["y"] if row is None else row)
     ev('MOUSEMOVE', 'NOTHING', x=C["row"][0] - 4, y=C["row"][1])
 
 

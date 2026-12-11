@@ -103,8 +103,9 @@ def s_menu_shot():
 @step
 def s_enter():
     if C.get("row"):
-        ev('RET', 'PRESS')
-        ev('RET', 'RELEASE')
+        # the item's underlined key (S of Selected): which row the menu opens under the mouse depends on the UI scale
+        ev('S', 'PRESS')
+        ev('S', 'RELEASE')
 
 
 @step

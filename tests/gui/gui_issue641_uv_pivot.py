@@ -4,7 +4,8 @@ With the Move tool and D held the U arrow drags the pivot along U and the centre
 the manipulator sits on the placed pivot; Ctrl+Z / Shift+Z take each pivot drag back and forward; the Rotate ring
 turns the UVs about the pivot; a Move drag takes the pivot along (and Ctrl+Z takes both back); a new UV selection
 drops the pivot. X held, or pressed during a pivot drag, puts the pivot on the UV grid point nearest the mouse; J leaves
-the drag as it is. Insert and a short D tap toggle the edit, a click away from the manipulator ends it, and with the
+the drag as it is, and so does V on an arrow; V with the centre handle puts the pivot on the shown UV nearest the
+mouse. Insert and a short D tap toggle the edit, a click away from the manipulator ends it, and with the
 Select tool D does nothing."""
 
 import math
@@ -443,8 +444,9 @@ def on_grid(x, step):
     return abs(k - round(k)) < 1e-4
 
 
-def snap_case(tag, key, when):
-    """A U-arrow pivot drag with ``key`` held from before the press ('before') or pressed at mid drag ('during')."""
+def snap_case(tag, key, when, handle='U', target=None):
+    """A pivot drag of ``handle`` with ``key`` held from before the press ('before') or pressed at mid drag
+    ('during'); ``target`` (a UV) = the drag ends 4 px beside that UV."""
     @step
     def s_d():
         ev('D', 'PRESS')
@@ -452,12 +454,17 @@ def snap_case(tag, key, when):
     @step
     def s_key():
         C[tag + "_p0"] = pivot()
+        C[tag + "_uvs"] = all_uvs()
         if when == 'before':
             ev(key, 'PRESS')
 
     def s_aim():
-        p = manip_point('U')
-        C[tag] = (p, (p[0] + 77, p[1] - 6))
+        p = manip_point(handle)
+        if target is None:
+            C[tag] = (p, (p[0] + 77, p[1] - 6))
+        else:
+            t = win_xy(*target)
+            C[tag] = (p, (t[0] + 3, t[1] - 3))
         ev('MOUSEMOVE', 'NOTHING', x=int(p[0]), y=int(p[1]))
         ev('MOUSEMOVE', 'NOTHING', x=int(p[0]) + 1, y=int(p[1]))
 
@@ -490,6 +497,13 @@ def snap_case(tag, key, when):
         p0, now = C[tag + "_p0"], pivot()
         su, _sv = grid_steps()
         p, q = C[tag]
+        if key == 'V' and handle == 'C':
+            check(f"{tag}: V with the centre handle puts the pivot on the UV beside the mouse ({r3(now)} vs "
+                  f"{target})", abs(now.x - target[0]) < 1e-6 and abs(now.y - target[1]) < 1e-6)
+            check(f"{tag}: the UVs stay", same(all_uvs(), C[tag + "_uvs"]))
+            check(f"{tag}: snapping off after the keys", not bpy.context.scene.tool_settings.use_snap_uv)
+            undo()
+            return
         if key == 'X':
             want = uv_at(q).x
             check(f"{tag}: X puts the pivot on the U grid point nearest the mouse ({now.x:.5f}, step {su:.5f}, mouse "
@@ -509,6 +523,9 @@ def snap_case(tag, key, when):
 snap_case("x_before", 'X', 'before')
 snap_case("x_during", 'X', 'during')
 snap_case("j_before", 'J', 'before')
+snap_case("v_before", 'V', 'before')
+snap_case("v_centre", 'V', 'before', handle='C', target=(1.0, 0.25))
+snap_case("v_centre_during", 'V', 'during', handle='C', target=(0.0, 0.75))
 
 
 run()

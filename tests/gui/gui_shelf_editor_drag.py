@@ -16,7 +16,7 @@ GUI_TIMEOUT = 200
 SHOTS = os.environ.get("ALLSET_GUI_SHOTS", "")
 C = {}
 CLIP = "clipboard text that must stay"
-GRIP = (342, 103)        # A's grip in a shot of the editor at UI scale 1.25
+GRIP = (38, 103)         # A's grip: px right of the Shelf Contents column, px down from the top (UI scale 1.25)
 
 
 def mod(name):
@@ -117,8 +117,10 @@ def s_hover_grip():
         with bpy.context.temp_override(window=C["w"]):
             bpy.ops.screen.screenshot(filepath=os.path.join(SHOTS, "gui_shelf_editor_drag_on.png"))
     _w, _area, region = editor()
-    # A's grip: the first Shelf Contents row, at its left edge (px from the region's top left at UI scale 1.25)
-    C["x"], C["y"] = region.x + px(GRIP[0]), region.y + region.height - px(GRIP[1])
+    # A's grip: the first Shelf Contents row, at its left edge. The column starts at 0.38 of the editor's width
+    # (its split), whatever the UI scale; the rest follows the scale
+    C["x"] = region.x + round(region.width * 0.38) + px(GRIP[0])
+    C["y"] = region.y + region.height - px(GRIP[1])
     ev('MOUSEMOVE', 'NOTHING', C["x"], C["y"])
 
 

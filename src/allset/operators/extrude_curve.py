@@ -167,18 +167,25 @@ def extrude_along(bm, faces, curve_ob, matrix, divisions=1, taper=1.0, twist=0.0
     """Extrude ``faces`` (bmesh) along ``curve_ob``; ``matrix`` = the mesh object's world matrix. Returns the moved
     vertices; the end faces end up selected."""
     bm.normal_update()
-    bm.verts.index_update()
     bm.faces.index_update()
-    faces = [f for f in faces if f.is_valid]
-    if not faces:
+    picked = sorted({f.index for f in faces if f.is_valid})
+    if not picked:
         return []
+    # each vertex's index + 1, copied to the new vertices: they are matched by identity, not position (#713);
+    # adding the layer invalidates element references, so the faces are collected again after it
+    src = bm.verts.layers.int.new(".allset_extrude_src")
+    bm.verts.index_update()
+    for v in bm.verts:
+        v[src] = v.index + 1
+    bm.faces.ensure_lookup_table()
+    faces = [bm.faces[i] for i in picked]
     groups = _groups(faces, keep_faces_together)
     inv = matrix.inverted_safe()
     n = max(1, int(divisions))
     first = {f: f.normal.copy() for f in faces}
     # like Maya, faces with no neighbours (a one-face plane) keep their original face as the bottom
     caps, levels, vectors = extrude.extrude_topology(bm, faces, n, keep_faces_together, direction, fallback,
-                                                     keep_bottom=True)
+                                                     keep_bottom=True, ids=src)
     n = len(levels)
     points = [inv @ p for p in path_points(curve_ob, n)]
     member = []
@@ -201,7 +208,11 @@ def extrude_along(bm, faces, curve_ob, matrix, divisions=1, taper=1.0, twist=0.0
             f.select_set(True)
     bm.select_flush_mode()
     bm.normal_update()
-    return list(moved)
+    bm.verts.index_update()
+    moved_ids = [v.index for v in moved]
+    bm.verts.layers.int.remove(src)     # removing a layer invalidates element references too
+    bm.verts.ensure_lookup_table()
+    return [bm.verts[i] for i in moved_ids]
 
 
 def _edge_group(edges):

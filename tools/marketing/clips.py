@@ -186,7 +186,7 @@ def _check_backgrounds():
 def _write():
     _check_backgrounds()
     ui = bpy.context.preferences.system.ui_scale
-    data = {"name": NAME, "window": [win().width, win().height], "ui_scale": ui,
+    data = {"name": NAME, "window": [win().width, win().height], "ui_scale": ui, "blender": bpy.app.version_string,
             "logo": [0, 0, round(30 * ui), round(30 * ui)], "fps": FPS, "entries": REC["entries"]}
     with open(OUT / "timeline.json", "w", encoding="utf-8") as fh:
         json.dump(data, fh, indent=1)
@@ -250,7 +250,12 @@ def draw_mod():
 
 
 def persp_pane():
-    """Centre of the top-right quarter of the main 3D View (Maya's persp pane in the four-view layout)."""
+    """Centre of the persp panel of the four view (its own area, ui/four_view.py); before the areas are in place,
+    the top-right quarter of the main 3D View."""
+    four = mod(".ui.four_view").roles(win().screen)
+    if four.get("persp") is not None:
+        a = four["persp"]
+        return a.x + a.width // 2, a.y + a.height // 2
     area = max((a for a in win().screen.areas if a.type == 'VIEW_3D'), key=lambda a: a.width * a.height)
     return area.x + area.width * 3 // 4, area.y + area.height * 3 // 4
 
@@ -270,14 +275,16 @@ def hotbox_label(label):
 
 
 def mm_item(label):
-    """Window point of a marking-menu item (radial or list) of the open session."""
+    """Window point of a marking-menu item (radial or list) of the open session: its rect round the open menu's
+    own origin (the menu slides inside the view when its list would leave it, so that origin is not always the
+    press point)."""
     def fn():
         s = draw_mod().ACTIVE.get("session")
         _a, r = view3d()
-        items = list(s.layout.radial.values()) + list(s.layout.items)
-        it = next(i for i in items if i.label.rstrip(".").strip() == label)
-        x = (it.rect[0] + it.rect[2]) / 2 + s.center[0]
-        y = (it.rect[1] + it.rect[3]) / 2 + s.center[1]
+        lay, (cx, cy) = s.stack[-1]
+        it = next(i for i in lay.items if i.label.rstrip(".").strip() == label)
+        x = (it.rect[0] + it.rect[2]) / 2 + cx
+        y = (it.rect[1] + it.rect[3]) / 2 + cy
         return r.x + int(x), r.y + int(y)
     return fn
 
@@ -297,6 +304,7 @@ def clip_hotbox():
     key('SPACE', 0.2, chips=["Space (tap)"])
     settle(2)
     hold(0.8, "Four views; tap Space over persp to fill the window with it", [])
+    settle(1)                                  # the four areas' rects are final one tick after the split
     move(persp_pane, 0.45)
     key('SPACE', 0.2, chips=["Space (tap)"])
     settle(2)
@@ -315,7 +323,7 @@ def clip_hotbox():
     def s_menu_check():
         C["menu_at"] = tuple(sim._pos)
     hold(0.5)
-    move(lambda: (C["menu_at"][0] + 30, C["menu_at"][1] + int(MENU_UP_ROW * sim.scale())), 0.35)
+    move(lambda: (C["menu_at"][0] + 30, round(SELECT_ALL_UP * sim.scale())), 0.35)
     settle(1)
     hold(0.25)
     click('LEFTMOUSE', 0.2, "Select › All, straight from the hotbox", ["LMB"])
@@ -332,9 +340,10 @@ def clip_hotbox():
         check(f"hotbox Select > All selected the visible scene ({n} of {len(vis)})", n == len(vis))
 
 
-# Blender opens the hotbox's Select menu with "All by Type" under the mouse (dbg_menu_open.png): "All" is one 20 px row
-# (x UI scale) above it
-MENU_UP_ROW = 20
+# The hotbox's Select menu is taller than the room under the mouse, so Blender slides it up until it ends at the
+# window's bottom edge: its first item "All" then sits a fixed height above that edge (px at UI scale 1, read off
+# the recorded frames of a 1920 x 1080 window), whatever the mouse position was.
+SELECT_ALL_UP = 682
 
 
 # ------------------------------------------------------------------------------------------------ 2 marking menu
@@ -373,7 +382,10 @@ def clip_marking_menu():
     press('RIGHTMOUSE', 0.2, "RMB again: back to Object Mode", ["RMB (hold)"])
     settle(3)
     hold(0.7)
-    drag(lambda: sim._pos[:], mm_item("Object Mode"), n=8, dur=F * 2, chips=["RMB drag › Object Mode"])
+    # Object Mode sits north-east: the path bulges upward so it never lingers in the east sector (UV, a submenu
+    # that would cascade open under a slow pointer)
+    drag(lambda: sim._pos[:], mm_item("Object Mode"), n=8, dur=F * 2, chips=["RMB drag › Object Mode"],
+         curve=lambda t: (0, 55 * math.sin(math.pi * t)))
     settle(1)
     hold(0.25)
     release('RIGHTMOUSE', F)
@@ -928,9 +940,184 @@ def clip_switch():
         check(f"back in Maya mode ({kc.name})", mod(".keymap").is_applied() and mod(".switch").is_on())
 
 
+# ------------------------------------------------------------------------------------------------ 8 Channel Box slider
+def clip_cb_slider():
+    """Pick a channel name in the Channel Box, then middle-drag in the view: the virtual slider moves the object."""
+    maya_session("lab")
+
+    @step
+    def s_view():
+        d = C["battery"]
+        select([d])
+        frame([d] + C["battery_parts"], 3.0, rot=(70, 0, 26), offset=(0, 0, 0.03))
+        sim.dock_area('CHANNEL_BOX')
+        C["x0"] = d.location.x
+        redraw()
+    settle(2)
+    step(sim.find_button(dock, lambda path, _cmd: path.endswith("tx_text"), C, "tx", x_frac=0.8, step_px=6))
+    step(sim.find_button(dock, lambda path, cmd: path.endswith("tx_sel") or "cb_select_channel" in cmd, C, "tx_name",
+                         y_from="tx"))
+
+    @step
+    def s_found():
+        check(f"Channel Box Translate X field / name found ({C.get('tx')}, {C.get('tx_name')})",
+              C.get("tx") is not None and C.get("tx_name") is not None)
+        ev('MOUSEMOVE', 'NOTHING', x=view_point(0.6, 0.5)[0], y=view_point(0.6, 0.5)[1])
+    settle(1)
+    record(True)
+    hold(0.7, "Click a channel name: Translate X", [])
+    move(lambda: C["tx_name"], 0.45)
+    click('LEFTMOUSE', 0.2, chips=["LMB on Translate X"])
+    settle(1)
+    hold(0.4, "Middle-drag in the view: the virtual slider moves it", [])
+    move(lambda: view_point(0.62, 0.55), 0.45)
+    press('MIDDLEMOUSE', F, chips=["MMB drag"])
+    drag(lambda: view_point(0.62, 0.55), lambda: (view_point(0.62, 0.55)[0] + 170, view_point(0.62, 0.55)[1]),
+         n=14, dur=F * 2)
+    drag(lambda: sim._pos[:], lambda: (sim._pos[0] - 110, sim._pos[1]), n=10, dur=F * 2)
+    release('MIDDLEMOUSE', F)
+    settle(1)
+    hold(1.0, chips=[])
+    record(False)
+
+    @step
+    def s_check():
+        d = C["battery"]
+        check(f"the virtual slider moved Translate X ({C['x0']:.4f} -> {d.location.x:.4f})",
+              abs(d.location.x - C["x0"]) > 1e-3)
+
+
+# ------------------------------------------------------------------------------------------------ 9 modeling
+def face_toward_view(ob):
+    """World centre of the face of ``ob`` that faces the viewer most (the one to click in face mode)."""
+    area, _r = view3d()
+    toward = area.spaces.active.region_3d.view_rotation @ Vector((0, 0, 1))
+    mw = ob.matrix_world
+    nm = mw.to_3x3().inverted_safe().transposed()
+    best = max(ob.data.polygons, key=lambda p: (nm @ p.normal).normalized().dot(toward))
+    return mw @ best.center
+
+
+def extrude_arrow(frac):
+    """Window point ``frac`` of the way along the extrude manipulator's arrow (the extruded faces' normal; its
+    length on screen = the manipulator arrow size, ui/manipulator.ARROW_PX x the extrude handle size)."""
+    def fn():
+        from bpy_extras.view3d_utils import location_3d_to_region_2d, region_2d_to_location_3d
+        iv = mod(".ui.in_view")
+        with v3d_override():
+            ob, rec = mod(".operators.extrude").active(bpy.context)
+            centre, axes, _k = iv.manip_frame(ob, rec)
+        n = axes.col[2].normalized()
+        _area, region = view3d()
+        p = location_3d_to_region_2d(region, region.data, centre)
+        w = region_2d_to_location_3d(region, region.data, p + Vector((1, 0)), centre)
+        px_world = (w - centre).length
+        length = (iv.SIZE * mod(".ui.manipulator").ARROW_PX * bpy.context.preferences.view.gizmo_size / 75.0
+                  * sim.scale())
+        q = centre + n * (length * frac * px_world)
+        pt = location_3d_to_region_2d(region, region.data, q)
+        return region.x + int(pt.x), region.y + int(pt.y)
+    return fn
+
+
+def clip_modeling():
+    """Shelf > Polygon Cube, RMB > Face, click a face, Shift+RMB > Extrude Face, pull its arrow, 3 / 1 smooth
+    preview, on an empty Maya scene."""
+    maya_session("pack", setup_scene=lambda: None)
+
+    @step
+    def s_view():
+        bpy.ops.allset.shelf_select(shelf="Polygons")
+        select([])
+        look((0, 0, 0.005), (63, 0, 46), 0.05)   # a 1 unit cube (1 cm in the Maya layout) fills a good part of the view
+        ev('MOUSEMOVE', 'NOTHING', x=view_point(0.7, 0.4)[0], y=view_point(0.7, 0.4)[1])
+        redraw()
+    settle(2)
+    record(True)
+    hold(0.6, "Polygons shelf: a cube, pCube1, like Maya", [])
+    move(shelf_icon(1), 0.45)                        # the Polygons shelf's second button: Polygon Cube
+    click('LEFTMOUSE', 0.15, chips=["Polygons shelf › Polygon Cube"])
+    settle(2)
+
+    @step
+    def s_cube():
+        C["cube"] = bpy.data.objects.get("pCube1")
+        check(f"the shelf made pCube1 ({C['cube']})", C["cube"] is not None)
+    hold(0.6, "RMB marking menu › Face", [])
+    move(lambda: screen_pos(C["cube"]), 0.4)
+    press('RIGHTMOUSE', 0.2, chips=["RMB (hold)"])
+    settle(3)
+    hold(0.6)
+    drag(lambda: sim._pos[:], mm_item("Face"), n=8, dur=F * 2, chips=["RMB drag › Face"])
+    settle(1)
+    hold(0.25)
+    release('RIGHTMOUSE', F)
+    settle(2)
+
+    @step
+    def s_face_mode():
+        C["face_mode"] = (bpy.context.mode, tuple(bpy.context.tool_settings.mesh_select_mode))
+    hold(0.4, "Click a face, Shift+RMB › Extrude Face", [])
+    move(lambda: screen_pos(None, world=face_toward_view(C["cube"])), 0.4)
+    click('LEFTMOUSE', 0.2, chips=["LMB"])
+    settle(2)
+    press('RIGHTMOUSE', 0.2, chips=["Shift + RMB (hold)"], shift=True)
+    settle(3)
+    hold(0.6)
+    drag(lambda: sim._pos[:], mm_item("Extrude Face"), n=8, dur=F * 2, chips=["Shift + RMB drag › Extrude Face"],
+         shift=True)
+    settle(1)
+    hold(0.25)
+    release('RIGHTMOUSE', F, shift=True)
+    settle(3)
+
+    @step
+    def s_extruded():
+        rec = mod(".operators.extrude").RECORDS.get("pCube1")
+        check(f"Extrude Face left a polyExtrudeFace node ({rec and rec.name})", rec is not None)
+    hold(0.5, "Pull the manipulator's arrow", [])
+    move(extrude_arrow(0.62), 0.45)
+    settle(1)
+
+    def along():
+        a, base, tip = Vector(extrude_arrow(0.62)()), Vector(extrude_arrow(0.0)()), Vector(extrude_arrow(1.0)())
+        d = (tip - base).normalized() if (tip - base).length > 1e-6 else Vector((0, 1))
+        return tuple(int(v) for v in a + d * 90)
+    press('LEFTMOUSE', F, chips=["LMB drag"])
+    drag(extrude_arrow(0.62), along, n=14, dur=F * 2)
+    release('LEFTMOUSE', F)
+    settle(2)
+
+    @step
+    def s_pulled():
+        rec = mod(".operators.extrude").RECORDS.get("pCube1")
+        C["pulled"] = (rec.params.get("local_translate_z", 0.0), rec.params.get("thickness", 0.0)) if rec else (0, 0)
+    hold(0.5, "3: Smooth Mesh Preview, 1: back to the cage", [])
+    key('THREE', 0.25, chips=["3"])
+    settle(2)
+
+    @step
+    def s_smooth():
+        C["smooth"] = any(m.type == 'SUBSURF' and m.show_viewport for m in C["cube"].modifiers)
+    hold(1.0)
+    key('ONE', 0.25, chips=["1"])
+    settle(2)
+    hold(0.8, chips=[])
+    record(False)
+
+    @step
+    def s_check():
+        check(f"RMB > Face = edit mode, face select ({C.get('face_mode')})",
+              C.get("face_mode", (None,))[0] == 'EDIT_MESH' and C["face_mode"][1] == (False, False, True))
+        check(f"the arrow drag pulled the face out (Local Translate Z / thickness {C.get('pulled')})",
+              C.get("pulled") is not None and max(abs(v) for v in C["pulled"]) > 1e-6)
+        on_now = any(m.type == 'SUBSURF' and m.show_viewport for m in C["cube"].modifiers)
+        check(f"3 turned Smooth Mesh Preview on ({C.get('smooth')}), 1 off ({on_now})", C.get("smooth") and not on_now)
+
+
 CLIPS = {"hotbox": clip_hotbox, "marking_menu": clip_marking_menu, "channel_box_keys": clip_channel_box_keys,
          "navigation": clip_navigation, "pivot_snap": clip_pivot_snap, "rigging": clip_rigging,
-         "switch": clip_switch}
+         "switch": clip_switch, "cb_slider": clip_cb_slider, "modeling": clip_modeling}
 
 CLIPS[NAME]()
 run(interval=float(os.environ.get("ALLSET_CLIP_INTERVAL", "0.3")), first=3.0)

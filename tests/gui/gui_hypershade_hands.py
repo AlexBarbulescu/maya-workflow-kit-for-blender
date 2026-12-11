@@ -44,11 +44,12 @@ def redraw():
 
 
 def node_point(name):
-    """Window point at the middle of node ``name`` (the kit's own node rectangle, which the RMB pick uses)."""
+    """Window point on the header of node ``name`` (the kit's own node rectangle, which the RMB pick uses): the
+    node's middle can hold one of its buttons, whose own menu would open there."""
     hands = mod(".ui.hypershade_hands")
     left, bottom, right, top = hands.node_rect(tree().nodes[name])
     r = node_region()
-    x, y = r.view2d.view_to_region((left + right) / 2, (top + bottom) / 2, clip=False)
+    x, y = r.view2d.view_to_region((left + right) / 2, top - 8, clip=False)
     return r.x + x, r.y + y
 
 

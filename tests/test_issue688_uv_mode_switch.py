@@ -153,6 +153,28 @@ def test_to_uv_shell_faces_stay_faces():
     assert _mesh_sel(ob)[2] == {4, 5, 6, 7}, _mesh_sel(ob)
 
 
+def test_to_uv_shell_faces_show_in_the_uv_editor():
+    """#702: with UV Sync on, 5.x keeps a UV selection of its own (``uv_select_sync_valid``) and the UV Editor draws
+    that one: To UV Shell from Face mode selects the whole shell there too, not only the face it started from."""
+    ob = _two_grids()
+    assert bpy.ops.allset.uv_component(mode='FACE') == {'FINISHED'}
+    bm = _bm(ob)
+    if not hasattr(bm, "uv_select_sync_from_mesh"):
+        raise kit.Skip("this Blender keeps no separate synced UV selection")
+    bm.faces.ensure_lookup_table()
+    for el in (*bm.verts, *bm.edges, *bm.faces):
+        el.select = False
+    bm.faces[5].select_set(True)
+    bm.uv_select_sync_from_mesh()
+    bm.uv_select_sync_valid = True          # what a click in the UV Editor leaves behind
+    bmesh.update_edit_mesh(ob.data)
+    assert _to_uv_shell() == {'FINISHED'}
+    assert _mesh_sel(ob)[2] == {4, 5, 6, 7}, _mesh_sel(ob)
+    bm = _bm(ob)
+    shown = {f.index for f in bm.faces if all(lp.uv_select_vert for lp in f.loops)}
+    assert shown == {4, 5, 6, 7}, (shown, getattr(bm, "uv_select_sync_valid", None))
+
+
 def test_to_uv_shell_uvs_stay_uvs():
     ob = _two_grids()
     _vertex_mode_with(ob, [9])

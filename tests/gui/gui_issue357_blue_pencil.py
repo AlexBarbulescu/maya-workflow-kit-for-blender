@@ -130,10 +130,13 @@ def s_marks_and_ghost_on():
         if not tri:
             ok.append(False)
             continue
-        cx = sum(p[0] for p in tri) / 3
-        cy = sum(p[1] for p in tri) / 3
-        got = px[region.y + int(cy), region.x + int(cx), :3]
-        ok.append(bool(np.abs(got - want).max() < 0.06))
+        # the mark's pixel nearest the colour (frame 1's mark sits at the region's left edge, where the region's
+        # rounded corner covers part of it)
+        xs, ys = [int(p[0]) for p in tri], [int(p[1]) for p in tri]
+        box = px[region.y + min(ys):region.y + max(ys) + 1, region.x + max(0, min(xs)):region.x + max(xs) + 1, :3]
+        dist = np.abs(box - want).max(axis=-1)
+        got = box.reshape(-1, 3)[int(dist.argmin())]
+        ok.append(bool(dist.min() < 0.06))
         C[f"mark{f}"] = tuple(round(float(c), 3) for c in got)
     check(f"Time Slider marks frames 1 and 10 in Maya's light blue ({C})", all(ok))
     _a, r = view()
@@ -220,6 +223,48 @@ def s_tool_settings():
         tool = bpy.context.workspace.tools.from_space_view3d_mode(bpy.context.mode, create=False)
     check(f"the Eraser tool is an annotate tool with the Blue Pencil section ({tool.idname})",
           tool.idname in bp().TOOL_IDS)
+
+
+def frame1_points():
+    ann = import_module(MODULE + ".compat").scene_annotation(bpy.context.scene)
+    return sum(len(s.points) for lay in ann.layers for f in lay.frames if f.frame_number == 1 for s in f.strokes)
+
+
+@step
+def s_pencil_ctrl():
+    area, region = view()
+    with bpy.context.temp_override(window=win(), area=area, region=region):
+        bpy.ops.wm.tool_set_by_id(name="builtin.annotate", space_type='VIEW_3D')
+    bpy.context.scene.frame_set(1)
+    C["points_before"] = frame1_points()
+    x, y = at(0.45, 0.30)
+    ev('MOUSEMOVE', 'NOTHING', x=x, y=y)
+    ev('LEFT_CTRL', 'PRESS', x=x, y=y, ctrl=True)
+    ev('LEFTMOUSE', 'PRESS', x=x, y=y, ctrl=True)
+
+
+for _i in range(1, 9):
+    def _erase_mv(i=_i):
+        x, y = at(0.45, 0.30 + 0.20 * i / 8)
+        ev('MOUSEMOVE', 'NOTHING', x=x, y=y, ctrl=True)
+    step(_erase_mv)
+
+
+@step
+def s_pencil_ctrl_done():
+    x, y = at(0.45, 0.50)
+    ev('LEFTMOUSE', 'RELEASE', x=x, y=y, ctrl=True)
+    ev('LEFT_CTRL', 'RELEASE', x=x, y=y)
+
+
+step(idle)
+
+
+@step
+def s_pencil_ctrl_check():
+    after = frame1_points()
+    check(f"Ctrl + drag with the Pencil erases across the stroke (points {C['points_before']} -> {after})",
+          0 <= after < C["points_before"])
 
 
 run()

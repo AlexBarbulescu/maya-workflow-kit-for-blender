@@ -53,6 +53,23 @@ def vert_px(v):
     return r.x + int(round(p[0])), r.y + int(round(p[1]))
 
 
+def block(path, x, y, r=2):
+    """sRGB colours of the (2r + 1)^2 window pixels around (x, y) (bottom-left origin) in a screenshot: a vertex dot
+    can be 1 - 2 pixels wide at a resolution scale of 1, under the wire drawn next to it."""
+    img = bpy.data.images.load(path, check_existing=False)
+    try:
+        w, h = img.size
+        px = img.pixels[:]
+        out = []
+        for dx in range(-r, r + 1):
+            for dy in range(-r, r + 1):
+                i = ((y + dy) * w + (x + dx)) * 4
+                out.append(tuple(round(px[i + k], 3) for k in range(3)))
+        return out
+    finally:
+        bpy.data.images.remove(img)
+
+
 def pixel(path, x, y):
     """sRGB colour of window pixel (x, y) (bottom-left origin) in a screenshot, brightest in a 3 x 3 block."""
     img = bpy.data.images.load(path, check_existing=False)
@@ -182,10 +199,12 @@ def s_pixels():
     top = top_face(bm)
     for v in top.verts:
         x, y = vert_px(v)
-        c = pixel(S["shot"], x, y)
+        cs = block(S["shot"], x, y)
         if v.index in S["picked"]:
+            c = next((c for c in cs if c[0] > 0.85 and c[1] > 0.85 and c[2] < 0.5), max(cs, key=sum))
             check(f"vertex {v.index} with a picked UV drawn selected (yellow) {c}", c[0] > 0.85 and c[1] > 0.85)
         else:
+            c = next((c for c in cs if c[0] > 0.6 and c[1] < 0.35 and c[2] > 0.6), max(cs, key=sum))
             check(f"vertex {v.index} without a picked UV drawn unselected (magenta) {c}",
                   c[0] > 0.6 and c[1] < 0.35 and c[2] > 0.6)
 

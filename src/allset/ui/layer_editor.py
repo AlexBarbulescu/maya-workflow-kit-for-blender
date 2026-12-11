@@ -288,7 +288,14 @@ class ALLSET_UL_layers(bpy.types.UIList):
         cell.operator("allset.layer_cycle_type", text=TYPE_LETTER[st.display_type]).layer = item.name
         sw = boxes.row(align=True)
         sw.ui_units_x = SWATCH_UNITS
-        sw.prop(item, "color_tag", text="", icon_only=True, emboss=False)
+        # Maya's colour swatch: crossed empty box / filled box (Blender's own tag icons until the glyph is made)
+        from .kit_icons import icon_id
+        tag = item.color_tag
+        v = icon_id("swatch:NONE" if tag == 'NONE' else f"swatch:{tag}")
+        if v:
+            sw.prop(item, "color_tag", text="", icon_only=True, icon_value=v, emboss=False)
+        else:
+            sw.prop(item, "color_tag", text="", icon_only=True, emboss=False)
         row.prop(item, "name", text="", emboss=False)
 
 

@@ -368,6 +368,47 @@ def assign_faces(ob, mat):
     return index
 
 
+def select_users(context, mat):
+    """Maya Select Objects with Material: the objects that use ``mat`` are selected as objects; a mesh that uses it
+    on only some of its faces gets those faces selected instead (Edit Mode, face selection), and the other meshes
+    that use it then have all their faces selected beside them. Returns the objects."""
+    vl = context.view_layer
+    if context.mode != 'OBJECT' and vl.objects.active is not None:
+        bpy.ops.object.mode_set(mode='OBJECT')
+    hits = [o for o in vl.objects if any(s.material == mat for s in o.material_slots)]
+    faces = {}
+    for o in hits:
+        if o.type != 'MESH' or not o.data.polygons:
+            continue
+        slots = {i for i, s in enumerate(o.material_slots) if s.material == mat}
+        last = len(o.material_slots) - 1        # an index past the slots draws with the last one
+        faces[o] = {p.index for p in o.data.polygons if min(p.material_index, last) in slots}
+    partial = [o for o, idx in faces.items() if len(idx) < len(o.data.polygons)]
+    for o in vl.objects:
+        try:
+            o.select_set(o in hits)
+        except RuntimeError:
+            pass
+    if not hits:
+        return hits
+    vl.objects.active = partial[0] if partial else hits[0]
+    if not partial:
+        return hits
+    for o, want in faces.items():
+        me = o.data
+        verts, edges = set(), set()
+        for p in me.polygons:
+            if p.index in want:
+                verts.update(p.vertices)
+                edges.update(p.edge_keys)
+        me.polygons.foreach_set("select", [p.index in want for p in me.polygons])
+        me.vertices.foreach_set("select", [v.index in verts for v in me.vertices])
+        me.edges.foreach_set("select", [tuple(sorted(e.vertices)) in edges for e in me.edges])
+    context.tool_settings.mesh_select_mode = (False, False, True)
+    bpy.ops.object.mode_set(mode='EDIT')
+    return hits
+
+
 def assign(context, mat, obs):
     """Assign ``mat`` the Maya way; returns {object name: slot index}."""
     done = {}

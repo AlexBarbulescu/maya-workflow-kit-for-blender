@@ -9,7 +9,7 @@ Restart Blender after updating this installed extension, or disable and re-enabl
 - Click empty space to clear selection and release Pose mode.
 - Alt+D clears joint and object selection, clears the active object, and leaves Pose/Edit mode.
 - F8 switches between rest-skeleton editing and joint selection. Returning from skeleton editing selects joints in Pose mode. In Maya, F8 on joints goes to component mode, where no joint component is on by default, so it does nothing useful there; the kit maps the component side to Blender's Edit mode (joint positions).
-- Object rows in Allset's Outliner can leave armature Edit mode directly.
+- Object rows in the kit's Outliner can leave armature Edit mode directly.
 - Q/W/E/R finish the Joint Tool and activate the corresponding selection/transform tool. Like Maya, a joint selected before the tool starts is not a parent; click an existing joint with the Joint Tool to branch a new chain from it.
 
 These changes follow Maya's [selection modifiers and F8 behavior](https://help.autodesk.com/cloudhelp/2024/ENU/Maya-Basics/files/GUID-5C5F2B9B-BE16-4C49-B72B-70EA7CB4C688.htm) and [Select None shortcut](https://help.autodesk.com/cloudhelp/2022/ENU/Maya-Basics/files/GUID-D1BBC051-0EE7-4A91-B4FF-2A369764EC8B.htm).

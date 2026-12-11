@@ -6,7 +6,7 @@ a pixel or two) after a Space tap round trip, after the Tool Settings window ope
 (its place is cut out of that panel alone: the other three panels never change), after it opens at a remembered size
 bigger than the panel (cut out of the whole view, folded into one panel for a moment, so the window keeps its size)
 and after the Channel Box tab stack is hidden and shown (a dock beside the whole view); ten Space round trips leave
-every panel where it was and the windows and the dock every border where it was across the view (within a pixel). A fast timer records every
+every panel where it was and the windows and the dock every border where it was across the view (within two pixels). A fast timer records every
 tick in which the screen shows something else than four whole panels and which panels changed; the times are printed
 (a tick is one redraw of the layout) and loosely bounded. A Space tap still works after each."""
 
@@ -288,8 +288,9 @@ def s_stack_shown():
     # the tab stack comes back at its tab's width, so the view's width may change: the borders are compared across it
     x0, y0, x1, y1 = fv().union(fv().rect(a) for a in fv().block(win().screen).values())
     off = max(abs(a - b) * size for a, b, size in zip(props(), C["p0"], (y1 - y0, x1 - x0, x1 - x0)))
+    # each width change rounds the panels to whole pixels again: within two pixels after the windows and the dock
     check(f"after the windows and the dock every border lies where it was across the view (off by {off:.1f} px)",
-          off <= 1.0)
+          off <= 2.0)
 
 
 space_round_trip("after the dock")

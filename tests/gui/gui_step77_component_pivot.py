@@ -100,6 +100,11 @@ def s_insert_check():
     # a close view: the manipulator (now shown while the pivot is edited) owns its own pixels on a small cube
     rv3d = view3d()[0].spaces.active.region_3d
     rv3d.view_location, rv3d.view_distance = (0, 0, 0), 6
+
+
+@step
+def s_click_side():
+    # a tick later: the view's projection follows the new view once it has drawn
     click(screen_xy(Vector((1.0, -0.7, -0.6))))          # the +X side face, away from the handles
 
 

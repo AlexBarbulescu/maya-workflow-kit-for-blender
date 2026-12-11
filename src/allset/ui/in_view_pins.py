@@ -88,7 +88,7 @@ TABLE = {
         ("source_direction", "Source Direction", 0, E), ("target_direction", "Target Direction", 0, E)],
     "polySmoothFace": [
         ("method", "Method", 0, E, EXP_LIN), ("continuity", "Continuity", 1.0, N), ("divisions", "Divisions", 1, I),
-        ("smooth_uvs", "Smooth UVs", True, B), ("keep_border", "Keep Border", True, B),
+        ("smooth_uvs", "Smooth UVs", False, B), ("keep_border", "Keep Border", True, B),
         ("keep_selection_border", i18n.mark("Keep Selection Border"), True, B),
         ("keep_hard_edge", i18n.mark("Keep Hard Edge"), False, B),
         ("keep_map_borders", i18n.mark("Keep Map Borders"), 1, E, (("None", i18n.mark("Internal"), "All"), (0, 1, 2))),
@@ -395,7 +395,7 @@ def paste_changes(rec):
         return {}
     values = clip[1]
     return {f: v for f, v in values.items() if has_value(rec, f) and f in rec.params and rec.params[f] != v
-            and not (getattr(rec.spec, "grey", None) and rec.spec.grey(rec.params, f))}
+            and not (getattr(rec.spec, "grey", None) and rec.spec.grey(dict(rec.params, **values), f))}
 
 
 def clear_clipboard():

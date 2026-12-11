@@ -16,9 +16,12 @@ like 5.3, or a path); the default is 5.2 LTS.
 ``--blenders``: one run per Blender (portable builds in ``%LOCALAPPDATA%/allset_blenders/blender-<ver>-windows-x64``,
 or paths), one after the other, each in its own sandbox ``<ALLSET_SANDBOX or test_env>_<ver>``; the extension is
 built once.
+``--resume``: after an interrupted run, run it again with the same options plus ``--resume``: files that already
+have a result from the same zip and Blender are reported from that result, only the rest start a Blender.
 """
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -58,6 +61,8 @@ def run_matrix(args):
             cmd += ["--ui-scale", str(args.ui_scale)]
         if args.include_skipped:
             cmd.append("--include-skipped")
+        if args.resume:
+            cmd.append("--resume")
         print(f"\n=== Blender {ver} (sandbox tmp/{env['ALLSET_SANDBOX']}) ===", flush=True)
         code = subprocess.call(cmd, env=env, stdin=subprocess.DEVNULL)
         summary.append((ver, "ok" if code == 0 else "FAILED"))
@@ -113,6 +118,8 @@ def main(argv=None):
     ap.add_argument("--include-skipped", action="store_true", help="also run files marked GUI_SKIP")
     ap.add_argument("--blenders", default="", help="comma-separated Blenders (versions or paths, e.g. 5.2,5.3): "
                                                    "run the selected files on each, one after the other")
+    ap.add_argument("--resume", action="store_true",
+                    help="keep the results an interrupted run left with the same zip and Blender; run only the rest")
     headless.add_order_args(ap)
     args = ap.parse_args(argv)
     if args.blenders:
@@ -125,7 +132,23 @@ def main(argv=None):
         zip_path = headless.build.ext_zip()
     else:
         zip_path = headless.build.main(["--blender", args.blender, "--no-legacy"])
+    res_dir = headless.SANDBOX / "results"
+    stamp = headless.SANDBOX / "run_stamp.txt"       # which zip and Blender the results in res_dir come from
+    run_id = f"{hashlib.sha256(zip_path.read_bytes()).hexdigest()} {Path(args.blender).resolve()}"
+    kept = {}
+    if args.resume and stamp.exists() and stamp.read_text(encoding="utf-8") == run_id and res_dir.is_dir():
+        for p in res_dir.glob("gui_*.json"):
+            try:
+                kept[p.stem] = json.loads(p.read_text(encoding="utf-8"))
+            except ValueError:          # cut off while being written: that file runs again
+                pass
+    elif args.resume:
+        print("--resume: no results from this zip and Blender in the sandbox, every file runs")
     env = headless.make_sandbox()
+    res_dir.mkdir(parents=True, exist_ok=True)
+    stamp.write_text(run_id, encoding="utf-8")
+    for stem, results in kept.items():
+        (res_dir / f"{stem}.json").write_text(json.dumps(results), encoding="utf-8")
     env["ALLSET_NO_WELCOME"] = "1"   # the first-start dialog would eat the simulated events
     headless.install(args.blender, zip_path, env)
     if args.ui_scale:
@@ -146,6 +169,13 @@ def main(argv=None):
             continue
         out = headless.SANDBOX / "results" / f"{path.stem}.json"
         log = headless.SANDBOX / "logs" / f"{path.stem}.log"
+        if path.stem in kept:
+            for r in kept[path.stem]:
+                print(f"{'PASS' if r['ok'] else 'FAIL'}  {path.stem}::{r['name']}")
+                passed += r["ok"]
+                failed += not r["ok"]
+            print("      (result kept from the interrupted run)")
+            continue
         # every file starts with no remembered kit window places, as when it runs alone: a place an earlier file
         # left (a small Graph Editor, a tall Tool Settings window) would change the size its windows open at
         PLACES.unlink(missing_ok=True)

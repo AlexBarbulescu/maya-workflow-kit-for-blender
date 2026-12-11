@@ -281,8 +281,10 @@ class ALLSET_GGT_universal_manip(GizmoGroup):
         gz.alpha = gz.alpha_highlight = 1.0
         return gz
 
-    def _bind_moves(self, frame):
-        sig = tuple(v for row in frame for v in row)
+    def _bind_moves(self, frame, ts):
+        # like Maya, the centre arrows and circle snap to points and curves but not to the grid or in steps
+        snap = set(ts.snap_elements) & {'VERTEX', 'EDGE'} if ts.use_snap and ts.use_snap_translate else set()
+        sig = (tuple(v for row in frame for v in row), tuple(sorted(snap)))
         if self._frame_for == sig or any(gz.is_modal for gz in self.gizmos):
             return
         for i, gz in enumerate(self.arrows):
@@ -292,6 +294,15 @@ class ALLSET_GGT_universal_manip(GizmoGroup):
             props.orient_matrix_type = 'GLOBAL'
             props.orient_matrix = frame
             props.release_confirm = True
+            props.snap = bool(snap)
+            if snap:
+                props.snap_elements = snap
+        props = self.circle.target_set_operator("transform.translate")
+        props.orient_type = 'VIEW'
+        props.release_confirm = True
+        props.snap = bool(snap)
+        if snap:
+            props.snap_elements = snap
         self._frame_for = sig
 
     def _hide_all(self):
@@ -305,7 +316,7 @@ class ALLSET_GGT_universal_manip(GizmoGroup):
             self._hide_all()
             return
         frame, lo, hi = box
-        self._bind_moves(frame)
+        self._bind_moves(frame, context.scene.tool_settings)
         from bpy_extras.view3d_utils import location_3d_to_region_2d
         view_inv = rv3d.view_matrix
         view_dir = rv3d.view_rotation @ Vector((0.0, 0.0, 1.0))     # toward the viewer

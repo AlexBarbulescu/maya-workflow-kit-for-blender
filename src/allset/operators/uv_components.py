@@ -336,12 +336,20 @@ class ALLSET_OT_uv_component(bpy.types.Operator):
     bl_options = {'UNDO'}
 
     mode: EnumProperty(items=COMPONENTS, name="Component", default='UV')
+    # a key in the Image Editor's keymap: only with the mouse over the UV Editor (Maya's F9 - F12 there), other Image
+    # Editors keep the key
+    editor_only: bpy.props.BoolProperty(default=False, options={'HIDDEN', 'SKIP_SAVE'})
 
     @classmethod
     def poll(cls, context):
         ob = context.view_layer.objects.active if context.view_layer else None
         target = getattr(context.window_manager, "allset_mm_target", "")
         return (ob is not None and ob.type == 'MESH') or bool(target)
+
+    def invoke(self, context, event):
+        if self.editor_only and not _in_uv_editor(context):
+            return {'PASS_THROUGH'}
+        return self.execute(context)
 
     def execute(self, context):
         target = bpy.data.objects.get(getattr(context.window_manager, "allset_mm_target", "") or "")

@@ -151,11 +151,11 @@ def draw_tip(context, region):
     import blf
     import gpu
     from gpu_extras.batch import batch_for_shader
-    from .time_slider_ruler import label_font_size
+    from .time_slider_ruler import ROWS_BOOKMARKS, label_font_size
     s = context.preferences.system.ui_scale or 1.0
     _draw_end_lines(context, region, marker, s)
     text = tip_text(context.scene, marker)
-    blf.size(0, label_font_size(region.height, s))
+    blf.size(0, label_font_size(region.height, s, ROWS_BOOKMARKS))
     tw, th = blf.dimensions(0, text)
     pad = TIP_PAD_PX * s
     strip, _bar = strip_rows(region, s)

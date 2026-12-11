@@ -329,8 +329,9 @@ def s_hotbox_click():
 
 @step
 def s_hotbox_menu():
-    check("kit: clicking it closes the hotbox and opens that menu",
-          not draw().ACTIVE.get("hotbox") and C.get("opened") == C.get("hb_key"))
+    # like Maya, the hotbox stays drawn under the opened menu while Space is held (#707)
+    check("kit: clicking it opens that menu over the hotbox",
+          draw().ACTIVE.get("hotbox") is not None and C.get("opened") == C.get("hb_key"))
     x, y = C["hb"]
     ev('SPACE', 'RELEASE', x=x, y=y)
 

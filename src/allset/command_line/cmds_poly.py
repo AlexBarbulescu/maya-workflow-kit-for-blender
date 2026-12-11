@@ -82,10 +82,20 @@ def _extrude_object(context, ob, ids, params, world_t, name, history):
             raise RuntimeError("polyExtrudeFacet: no faces to extrude")
         pre = bm.copy()
         unit = units.maya_unit(context.scene)
+        # each vertex's index + 1, copied to the new vertices: they are matched by identity, not position (#713);
+        # adding the layer invalidates element references, so the faces are collected again after it
+        picked = [fc.index for fc in faces]
+        src = bm.verts.layers.int.new(".allset_extrude_src")
+        bm.verts.index_update()
+        for v in bm.verts:
+            v[src] = v.index + 1
+        bm.faces.ensure_lookup_table()
+        faces = [bm.faces[i] for i in picked]
         keep_index = {fc: fc.index for fc in bm.faces}
         by_shape = {frozenset(extrude._key(v.co) for v in fc.verts): fc.index for fc in faces}
         caps, levels, vectors = extrude.extrude_topology(bm, faces, params["divisions"],
-                                                         params["keep_faces_together"], **extrude.mesh_axes(ob))
+                                                         params["keep_faces_together"], ids=src,
+                                                         **extrude.mesh_axes(ob))
         cap_index = {cap: by_shape.get(frozenset(extrude._key(v.co) for v in cap.verts)) for cap in caps}
         moved = extrude.moved_vertices(levels, vectors, unit)
         extrude.place(moved, params["thickness"], params["local_translate_z"], params["offset"],
@@ -119,7 +129,12 @@ def _extrude_object(context, ob, ids, params, world_t, name, history):
         bm.faces.index_update()
         bm.faces.ensure_lookup_table()
         bm.verts.index_update()
+        moved_ids = [(v.index, rest) for v, *rest in moved]
+        bm.verts.layers.int.remove(src)     # removing a layer invalidates element references too
+        bm.verts.ensure_lookup_table()
+        bm.faces.ensure_lookup_table()
         caps = [bm.faces[i] for i in cap_ranks]
+        moved = [(bm.verts[i], *rest) for i, rest in moved_ids]
         bm.normal_update()
         node = None
         if history:

@@ -141,3 +141,18 @@ def test_vector_icons_free_cleanly():
     ki._geom_ids.pop((name, sat), None)
     v2 = ki.geom_icon(name)
     assert v2
+
+
+def test_layer_colour_swatches():
+    """Layer Editor colour swatch: no colour = an empty box crossed bottom-left to top-right (not an X), a colour =
+    a box filled with that tag's theme colour."""
+    assert set(_names("swatch:")) == {"swatch:NONE"} | {f"swatch:COLOR_{i:02d}" for i in range(1, 9)}
+    n = 16
+    none = ki.pixels("swatch:NONE", n)          # top row first
+    on = none[..., 3] > 0.5
+    assert on[12, 3] and on[3, 12], "the diagonal runs from bottom-left to top-right"
+    assert not on[4, 4] and not on[11, 11], "no second diagonal: it must not read as a close (X) button"
+    for i in range(1, 9):
+        px = ki.pixels(f"swatch:COLOR_{i:02d}", n)
+        centre = px[8, 8]
+        assert centre[3] > 0.99 and np.abs(centre[:3] - np.array(ki.tag_colour(i))).max() < 0.02, (i, centre)

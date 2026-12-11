@@ -56,6 +56,15 @@ _LINKED = {
     ("3D View", "allset.hold", (("name", "'grid'"),)): (("UV Editor", "allset.hold", {"name": "uv_grid"}),),
     ("3D View", "allset.hold", (("name", "'point'"),)): (("UV Editor", "allset.hold", {"name": "uv_point"}),),
     ("3D View", "allset.hold", (("name", "'step'"),)): (("UV Editor", "allset.hold", {"name": "uv_step"}),),
+    # F9 - F12 / Alt+F12 over the UV Editor (keymap/maya_patches_mesh.py UV_EDITOR_COMPONENT_KEYS)
+    **{(km, op, ((prop, repr(value)),)): tuple((name, "allset.uv_component", {"mode": comp})
+                                                for name in ("UV Editor", "Image"))
+       for km, op, prop, value, comp in (
+           ("Object Non-modal", "allset.component_mode", "type", "VERT", 'VERTEX'),
+           ("Object Non-modal", "allset.component_mode", "type", "EDGE", 'EDGE'),
+           ("Object Non-modal", "allset.component_mode", "type", "FACE", 'FACE'),
+           ("Object Mode", "allset.uv_component", "mode", "UV", 'UV'),
+           ("Object Mode", "allset.uv_component", "mode", "SHELL", 'SHELL'))},
 }
 _ROWS = []            # hotkey_rows.build_rows(), built once
 _BY_INDEX = {}
@@ -276,6 +285,37 @@ def _row_pairs(context, row, index=None):
                 out.append((name, akm, a, ukm, ukm.keymap_items.find_match(akm, a)))
                 break
     return out
+
+
+def sync_linked(context):
+    """Give the items that move with a Maya hotkey row (``_LINKED``, e.g. the UV Editor's F9 - F12) the key the user
+    gave the row's own item, where they still have the kit's key. A key set before those items existed (an earlier
+    kit version) is then theirs too. Returns how many items changed; None while the user keyconfig isn't built."""
+    kms = _user_keymaps(context)
+    names = {name for sig, places in _LINKED.items() for name in (sig[0], *(p[0] for p in places))}
+    if kms is None or any(kms.get(name) is None for name in names):
+        return None
+    changed = 0
+    for row in rows():
+        if not row["check"] or hotkey_rows.is_command(row) or _sig(row["check"]) not in _LINKED:
+            continue
+        pairs = _row_pairs(context, row)
+        own = next((p for p in pairs if p[0] == row["check"][0]), None)
+        if own is None or own[4] is None:
+            continue
+        mine = item_event(own[4])
+        if mine == item_event(own[2]) or mine["type"] == 'NONE':
+            continue                  # the row keeps the kit's key (or has none): nothing to carry over
+        for name, _akm, a, _ukm, u in pairs:
+            if name == row["check"][0] or u is None or item_event(u) != item_event(a):
+                continue              # the row's own item, or one the user changed in Preferences > Keymap
+            u.type = mine["type"]
+            for m in hotkey_rows.MODIFIERS:
+                setattr(u, m, bool(mine.get(m)))
+            changed += 1
+    if changed:
+        context.window_manager.keyconfigs.update()
+    return changed
 
 
 def find_item(context, row, index=None):

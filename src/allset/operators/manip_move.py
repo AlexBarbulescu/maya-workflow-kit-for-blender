@@ -393,6 +393,9 @@ class ALLSET_OT_manip_move(bpy.types.Operator):
     # Ctrl+Shift (Maya's edge transform constraint): the selection moves as in a plain drag, then every vertex is
     # put on one of its own edges, all by the same fraction of their edges (operators/edge_constraint.py)
     edge: bpy.props.BoolProperty(default=False, options={'SKIP_SAVE'})
+    # Maya's surface transform constraint: the selection moves as in a plain drag, then every vertex is put on the
+    # nearest point of the surface as it was before the drag (operators/surface_constraint.py)
+    surface: bpy.props.BoolProperty(default=False, options={'SKIP_SAVE'})
 
     @classmethod
     def poll(cls, context):
@@ -438,20 +441,24 @@ class ALLSET_OT_manip_move(bpy.types.Operator):
                 or snap_kinds(ts, self._ctrl) is None):
             # a snap kind or option only Blender's move has: Blender's move from the start (the edge slide: the
             # caller's own slide)
-            if self.edge:
+            if self.edge or self.surface:
                 return {'CANCELLED'}
             return self._blender(context, ctrl_kept=event.ctrl and self.ctrl_kept)
         center, frame, _otype = manipulator.pivot_frame(context, 'TRANSLATE')
         if center is None:
-            if self.edge:
+            if self.edge or self.surface:
                 return {'CANCELLED'}
             return self._blender(context, ctrl_kept=event.ctrl and self.ctrl_kept)
-        self._edge = None
-        if self.edge:
+        self._edge = self._surface = None
+        if self.edge or self.surface:
             if context.mode != 'EDIT_MESH':
                 return {'CANCELLED'}
-            from . import edge_constraint
-            self._edge = edge_constraint.prepare(context)    # the mesh as it is before the drag
+            from . import edge_constraint, surface_constraint
+            # the mesh as it is before the drag
+            if self.edge:
+                self._edge = edge_constraint.prepare(context)
+            else:
+                self._surface = surface_constraint.prepare(context)
         self._center = center.copy()
         self._frame = (frame.copy() if self.mode != 'CENTER' else Matrix.Identity(3)).to_3x3()
         # the frame transform.translate reads its value in: GLOBAL = the handle's orient_matrix (identity, or the
@@ -600,15 +607,22 @@ class ALLSET_OT_manip_move(bpy.types.Operator):
         manip_scale.restore(self._state)
         try:
             self._apply(context, delta)
-            if self._edge:
-                from . import edge_constraint
-                edge_constraint.apply(self._edge, shared=True)
+            self._constrain()
         except RuntimeError as ex:
             print("allset: move preview failed", ex)
         if context.area is not None:
             d = delta
             context.area.header_text_set(f"D: {d.x:.4f}  {d.y:.4f}  {d.z:.4f}")
             context.area.tag_redraw()
+
+    def _constrain(self):
+        """The transform constraint after the plain move: every vertex onto its edge / the surface as it was."""
+        if self._edge:
+            from . import edge_constraint
+            edge_constraint.apply(self._edge, shared=True)
+        elif self._surface:
+            from . import surface_constraint
+            surface_constraint.apply(self._surface)
 
     def _end(self, context):
         if context.area is not None:
@@ -627,12 +641,12 @@ class ALLSET_OT_manip_move(bpy.types.Operator):
 
     def _carry_on(self, context):
         """Blender's move from the current mouse (the edge constraint: Blender's slide from where the drag began)."""
-        if not self._edge:
+        if not (self._edge or self._surface):
             return self._blender(context)
         manip_scale.restore(self._state)
         from . import xform_constraint
         try:
-            return xform_constraint.slide(context, 'EDGE')
+            return xform_constraint.slide(context, 'EDGE' if self._edge else 'SURFACE')
         except RuntimeError:
             return {'CANCELLED'}
 
@@ -647,11 +661,10 @@ class ALLSET_OT_manip_move(bpy.types.Operator):
             if self._delta.length < 1e-12:
                 return {'CANCELLED'}
             try:
-                if self._edge:
-                    # the edge slide changes the points after the move: one undo step for both
-                    from . import edge_constraint
+                if self._edge or self._surface:
+                    # the edge slide / surface changes the points after the move: one undo step for both
                     self._apply(context, self._delta)
-                    edge_constraint.apply(self._edge, shared=True)
+                    self._constrain()
                     bpy.ops.ed.undo_push(message="Move")
                 else:
                     self._apply(context, self._delta, final=True)

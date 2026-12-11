@@ -5,6 +5,150 @@ All notable changes to Maya Workflow Kit (earlier versions were called Allset fo
 
 ## [Unreleased]
 
+## [0.30.0] — 2026-12-10
+
+**Smooth Linear, Target Weld, hotbox zone menus and snapping on the extrude manipulator:** more greyed-out rows of the
+modeling nodes work, and the reports that came in after 0.29.1 are fixed (Target Weld, the Maya | Blender
+switch, marking menus in the hotbox, IK on a straight chain, UV Editor keys, extrude snapping, Mirror, constraints in
+referenced rigs and more).
+
+### Added
+- **Bevel: Force Parallel** (#658): the polyBevel node's Force Parallel row is no longer greyed out. On, the two new
+  points at each end of a bevelled edge on the same side sit at the same distance from the edge, so the band sides
+  run parallel to the bevelled edges, like Maya. With Chamfer off, round corners are matched point by point across
+  the joint's edges. Off keeps the bevel as before.
+- **Smooth: Method Linear** (#658): Mesh > Smooth's option window has Add divisions Exponentially / Linearly, and the
+  polySmoothFace node's Method, Subdivision Levels, Divisions Per Edge, Push Strength and Roundness rows are no longer
+  greyed out. Linear splits every edge into Divisions Per Edge + 1 pieces, smooths the split mesh, pushes the points
+  back out by Push Strength and evens that push with Roundness, like Maya; Subdivision Levels repeats it. The rows of
+  the method the node doesn't use are greyed out. Exponential results are unchanged.
+- **Smooth: Smooth UVs, Keep Map Borders and Keep Border** (#658): these polySmoothFace rows are no longer greyed out.
+  Smooth UVs (off at first, like Maya) smooths the UVs like the points: inside a UV shell they move the same way,
+  map borders stay (Keep Map Borders Internal or All) or slide along the border (None), and with Keep Border off the
+  UV corners of the mesh border slide too. Off, the UVs are split evenly as before.
+- **Mirror: Mirror Plane Center** (#658): the polyMirror node's Mirror Plane Center rows are no longer greyed out.
+  The value on the mirror axis moves the mirror plane the same way Offset does; the other two don't move it, like
+  Maya.
+- **Target Weld: middle-button drag merges to the center** (#704): with the Target Weld Tool, dragging a vertex or
+  edge onto another with the middle mouse button merges them half-way between the two, whatever Merge To is set to,
+  like Maya. A left-button drag still follows Merge To.
+- **Hotbox zone menus per mouse button** (#706): in the Marking Menu Editor, a marking menu of your own can be
+  used in a hotbox zone (North, South, East, West or Center) with the left, middle and right mouse buttons you pick,
+  like Maya's Use marking menu in: Hotbox. A click with that button in that zone opens it; a zone button without a
+  menu of its own opens the zone's menu as before.
+- **Hotbox stays up after its menus** (#707): with Space still held, the hotbox stays drawn under a menu opened
+  from it (a menu name's dropdown or a zone's marking menu) and is still there when that menu closes, like Maya:
+  open the next menu without pressing Space again.
+- **Maya | Blender switch remembers the Maya workspace** (#705): switching back to Maya shows the Maya workspace
+  that was shown when you switched to Blender (UV Editing, Animation, ...), like Maya opening its last workspace.
+  The first switch shows Maya Classic.
+
+### Changed
+- **Target Weld: UVs like Maya** (#704): Preserve UVs is off by default, like Maya.
+  - **Off:** the UVs stay where they are. Where the merged vertices share a UV shell, they take the average of their
+    UVs.
+  - **On:** the UVs of each moving vertex move with it in every UV shell it is in, then the same averaging applies.
+    With Merge To Target the merged vertex keeps the target's UV; Merge To Center gives the UV half-way between them.
+  - Across a UV seam, the moving vertex keeps its own UV in the shell the target isn't in. Before, the merged vertex
+    took the target's UV in every shell.
+
+### Fixed
+- **Time Slider bookmarks at 100 % display scaling**: in the Maya layout at UI scale 1.0 only the lowest row of a
+  bookmark's coloured bar took a click; the rows above it belong to the border with the area above. With bookmarks
+  the Time Slider ruler now starts under that border, so a click, Ctrl + double-click or Ctrl + drag works anywhere
+  on the bar.
+- **UV Editor grid lines are sharp at 100 % display scaling**: the 1 px grid lines are drawn on whole pixels instead
+  of half-dark over two pixel rows, and far from 0-1 when zoomed out they stay on their UV values (they had drifted by
+  up to a few pixels).
+- **Extruding faces again after an extrusion of distance 0** (#713): with Keep Faces Together on, every selected face
+  now moves, also when some of their points sit at the same place as others (an earlier extrusion that was not
+  dragged, or faces extruded apart). Before, only some faces moved and the rest stayed behind, joined by stretched
+  faces and loose edges. The same holds for Extrude along a curve and for `cmds.polyExtrudeFacet`.
+- **Extrude manipulator snaps** (#711): dragging a translate arrow or plane handle of the extrude manipulator (also
+  of edge extrusions, Duplicate Face, Extract and Transform Component) now snaps like the Move manipulator:
+  grid (X), curve (C), point (V) and step (J) snapping, from the Status Line snap buttons or the keys held before or
+  pressed during the drag. With grid snapping the face lands on a grid line along the arrow; with point snapping it
+  goes level with the vertex nearest the mouse. The Mirror manipulator's arrow (Mirror Plane Center) snaps the same
+  way, and the Smart Extrude move arrow now snaps to the grid, curves and points too (X / C / V held or pressed during
+  the drag). Step snapping on these handles follows J only, not the Move Tool's own Step Snap setting. The Universal
+  Manipulator's centre arrows keep snapping to points and curves but no longer to the grid, like Maya.
+- **Mirror no longer fails with a Python error** (#712): with Cut Geometry on, turning Direction or Axis (or moving
+  the mirror plane) so that the whole mesh lies on the side the cut takes away, or so that the plane lies on one of
+  its faces, raised "The attributes do not produce a valid polyMirror" and refused the change, also when going back
+  to Object Mode. Like Maya, these are valid results now: the mesh is cut away (or only that face is left) and turning
+  the value back mirrors it again. A manipulator drag to values a node can't build keeps the last result instead of
+  stopping with an error.
+- **No red insides or white materials in the Maya layout** (#714, #716, #717): the Maya layout's views started with
+  Two Sided Lighting off, shown with Blender's Face Orientation overlay, which paints faces in the theme's Face
+  Orientation colours: the inside of an open mesh and parts of textured objects turned red, and under a theme that
+  colours front faces every material turned that colour. Lighting stays Blender's, which lights both sides of a face,
+  so the views start with Two Sided Lighting on again, as in 0.28. Lighting > Two Sided Lighting off still marks the
+  faces that point away from the camera.
+- **Duplicating a group keeps its children in place** (#715): Duplicate, Duplicate Special and Duplicate with
+  Transform on a group (or locator) that is away from the origin, turned or scaled put the copies of its children
+  somewhere else, as if the group's move were applied twice. The children's copies now sit exactly on the originals,
+  like Maya.
+- **IK handle on a straight chain no longer twists it** (#708): on a chain of 3 or more bones drawn perfectly
+  straight, the start joint rolled a quarter turn about the chain as soon as the IK handle was made, twisting the
+  skin bound to it. The chain now stays as it was and, like Maya, only turns toward the handle when it moves.
+- **UV Editor component keys you set before updating** (#709, #710): a key given to SelectVertexMask, SelectEdgeMask,
+  SelectFacetMask or SelectUVMask in the Hotkey Editor before the UV Editor had its own items for them now works there
+  too, from Object Mode as well: 1 (your key for vertices) no longer gives the UV component, and 2 no longer does
+  nothing in Object Mode. The UV Editor's items take the row's key when the Maya keys come on.
+- **Ctrl+X tooltip in Japanese and Chinese** (#703): the tooltip shows its mesh edit mode line as in English.
+- **Status Line and Shelf rows after a Maya | Blender switch** (#705): cleaning up after a switch to Blender no
+  longer removes what marks the Status Line and Shelf rows while a Maya workspace still uses them. Those rows could
+  turn into empty Image Editors after switching back to Maya.
+- **Constraints of a referenced rig** (#667): a referenced rig follows its own controls. Joints with an orient,
+  point, parent or scale constraint follow the referenced targets, and IK handles follow their Pole Vector targets,
+  right after Create Reference, after the scene is saved and opened again, and after Reload. The rig's hidden
+  constraint helpers come in with the reference, and Remove Reference takes them away again. A reference made with
+  an earlier version picks this up when it is created again (Replace Reference or a new Create Reference).
+- **Grid snapping follows the Maya grid** (#718): Snap to grids (and holding X) lands on the grid's finest lines,
+  Grid lines every / Subdivisions, like Maya, also after Display > Grid ❒ changed them, after a new Linear unit in
+  the Preferences window grew the grid, and after the scene's unit system changed. Before, the snapping step stayed
+  at one centimetre, so in those cases the objects did not land on the drawn grid.
+- **Hypershade Select Objects with Material** (#719): when a mesh uses the material on only some of its faces, those
+  faces are selected (Edit Mode, face selection), so Isolate Select shows just them; objects that use it on every
+  face are selected as objects. The same in the Edit menu, the node's marking menu and the swatch menu.
+
+## [0.29.1] — 2026-12-08
+
+**Pivot pick, Surface constraint, UV Editor keys and smaller fixes, from your reports:** D + click picks the pivot
+with a real keyboard, Move with Transform Constraint Surface slides points across their own faces, the UV Editor's
+component keys work from object mode and after remapping, and Ctrl+X, Boolean shading, Working Units, the Layer
+Editor's colour boxes and the Hypershade Browser's names behave as expected.
+
+### Fixed
+- **D held + click picks the pivot** (#695): with a real keyboard, Blender's annotation keys (D + click / drag,
+  D + right-click) took the click before the pivot pick. Maya mode leaves those keys out; the Annotate tool keeps its
+  own keys, Ctrl + drag with its Pencil still erases.
+- **Transform Constraint Surface** (#696): a Move drag in mesh edit mode keeps each selected vertex on the nearest
+  point of the surface as it was when the drag began, so a vertex slides across its own faces instead of only along
+  the neighbouring edges. With Preserve UVs on, Blender's surface snapping is used as before.
+- **UV Editor component keys** (#698, #699, #700): with the mouse over the UV Editor, F9 / F10 / F11 / F12 / Alt+F12
+  enter Vertex / Edge / Face / UV / UV Shell the same way as the UV Editor's marking menu, from object mode too, so
+  Edge entered by a key highlights edges and the marquee picks every edge it touches, and the Vertex key leaves UV
+  mode. Keys set for these commands in the Hotkey Editor move the UV Editor items with them. Over other Image Editors
+  the keys pass through.
+- **To UV Shell and the other selection conversions show in the UV Editor** (#702): with UV Sync on, converting the
+  selection from a marking menu selected the faces in the 3D View but left the UV Editor's selection as it was.
+- **Ctrl+X in mesh edit mode** (#703) cuts the selected components: they are copied and deleted.
+- **D + V in the UV Editor** (#703): dragging the manipulator's centre square with V held puts the pivot on the UV
+  nearest the mouse, and the pivot stays there after release. An axis arrow with V held still moves the pivot along
+  that axis only.
+- **Boolean shading** (#703): the baked result (Construction History off, or after Delete by Type > History) has
+  hard edges where the meshes met, so flat sides no longer smooth into the cut.
+- **Working Units and the grid** (#703): a new Linear unit saved in Preferences keeps the grid's numbers in the new
+  unit.
+- **Marking menu lists** (#703): list rows are shorter, so long lists fit under the ring more often.
+
+### Changed
+- **Layer Editor colour box** (#701): a display layer without a colour shows an empty box crossed from bottom-left to
+  top-right instead of an X that looked like a close button; a layer with a colour shows a box filled with it.
+- **Hypershade Browser** (#694): swatches and the names under them start at the left of their cell, in every swatch
+  size and tab, so names line up down a column like the List view.
+
 ## [0.29.0] — 2026-12-07
 
 **UV Editor, surfaces and crease sets, from your reports:** slide UVs along their edges, UV Editor selection and

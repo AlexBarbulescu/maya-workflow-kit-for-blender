@@ -151,7 +151,8 @@ See [custom pivot editing](docs/pivot_component_picking.md) for the full control
 - **Attribute Editor** with Maya's node tabs and sections (transform, shape, history, material, shading group) and
   Notes; **Ctrl+A** toggles Channel Box ↔ Attribute Editor.
 - **Outliner** with Maya's Display / Show menus (DAG hierarchy, Shapes toggle), sets and Maya's startup rows (cameras, default sets).
-- Maya menu bars in the **Graph Editor, Dope Sheet, UV Editor, Hypershade and Script Editor**; a
+- Maya menu bars in the **Graph Editor, Dope Sheet, UV Editor, Hypershade, Script Editor, Reference Editor, Shape
+  Editor, Component Editor, Connection Editor, Trax Editor and Crease Set Editor**; a
   **Tool Settings** dock; the **Modeling Toolkit**.
 - **Command Line** and **Script Editor** run Python with a small `maya.cmds` look-alike (e.g. `cmds.polyCube()`,
   `cmds.move(5, 0, 0)`).
@@ -171,6 +172,8 @@ See [custom pivot editing](docs/pivot_component_picking.md) for the full control
 - Mesh tools including Combine / Separate / Mirror / Boolean, extrude with editable history, **Ctrl+B** Bevel,
   Smart Bevel (Maya 2027's width in scene units, edge filters and output options), Circularize, Connect and Make
   Hole, Maya's convert-selection rules.
+- **Quad Draw** retopology ([guide](docs/quad_draw.md)), **Prevent Negative Scale** for component scaling
+  ([guide](docs/component_scale.md)) and the **Crease Set Editor** (make, edit and select crease sets).
 - **UV**: Cut / Sew UV Edges, 3D Cut and Sew, Unfold, Optimize, Layout, Stitch Together, UV shell selection, Maya UV
   Editor menus, option windows and marking menus, UV brush tools (Unfold, Optimize, Cut, Sew, Pin, Smear, Smudge,
   Lattice, Grab, Pinch) and the UV Toolkit with its Transform section.
@@ -190,8 +193,10 @@ See [custom pivot editing](docs/pivot_component_picking.md) for the full control
 
 ### Rigging
 
-- **Joint Tool**, **IK Handle** and IK Spline, joint pick-walk, Reroot and Preferred Angle.
-- **Bind Skin** and **Paint Skin Weights** (influence list, Replace / Add / Scale / Smooth), Hammer weights.
+- **Joint Tool**, **IK Handle** and IK Spline, joint pick-walk, Reroot and Preferred Angle
+  ([joint workflow](docs/MAYA_JOINT_WORKFLOW.md)).
+- **Bind Skin** and **Paint Skin Weights** (influence list, Replace / Add / Scale / Smooth), Hammer weights
+  ([guide](docs/PAINT_SKIN_WEIGHTS.md)).
 - **Set Driven Key**, constraints, Cluster and Soft Modification.
 
 ![Joints, IK and skin weights](docs/distribution/marketing/gif/06_rigging.gif)
@@ -203,7 +208,8 @@ See [custom pivot editing](docs/pivot_component_picking.md) for the full control
 - **Hypershade** menus and Browser tabs, one New Material (Blender's Principled BSDF) with Maya's Attribute Editor
   layout, shading groups.
 - **Rendering** menu set on Blender's own render: Render Current Frame / Sequence, Render Settings (Blender's Render
-  properties), Keep Image in the render view, light linking; a light's Power in the Channel Box.
+  properties), Keep Image in the render view, the **Light Editor** and the **Light Linking Editor** (Blender's light
+  linking); a light's Power in the Channel Box.
 - **FX** menu set on Blender's own simulations (Cloth, Collision, particles, force fields, rigid bodies, Mantaflow).
   Nothing is rescaled: Blender simulates one unit as one metre, so FX works in metre scenes. See
   [Maya FX and Rendering in Blender](docs/fx_render_concepts.md).
@@ -243,8 +249,8 @@ Some Maya behaviour needs Blender's C++ code; the kit does not fork Blender, so 
   ([Recommended setup](#recommended-setup)); extensions.blender.org add-ons may not change themes.
 - **Docking stays inside Blender's areas.** Maya's side tabs and OS-level docking of panels are not imitated.
 - Not every Maya menu item has a Blender counterpart; those items are greyed with a note. Today 1,087 of the 1,916
-  main menu items run a kit or Blender command and the other 830 are greyed with a note (none without one). Editor
-  menu bars: UV Editor 87 %, Graph Editor 84 %, Shape Editor 80 %, Dope Sheet 79 %, Script Editor 76 %, Reference
+  main menu items run a kit or Blender command and the other 829 are greyed with a note (none without one). Editor
+  menu bars: UV Editor 89 %, Graph Editor 84 %, Shape Editor 80 %, Dope Sheet 79 %, Script Editor 76 %, Reference
   Editor 71 %, Hypershade 55 %. What is done and what comes next is tracked in the roadmap issue
   [#108](https://github.com/5hyuns/maya-workflow-kit-for-blender/issues/108).
 - Blender versions after 5.3 are not offered the extension until they are tested.
@@ -271,7 +277,7 @@ Maya Workflow Kit is not on extensions.blender.org yet. Once it is, install it f
 
 ### Option 2 — Install the zip from disk
 
-1. Get `maya-workflow-kit-<version>.zip` (current version: 0.29.0) from
+1. Get `maya-workflow-kit-<version>.zip` (current version: 0.30.0) from
    [GitHub Releases](https://github.com/5hyuns/maya-workflow-kit-for-blender/releases) — or build it as in option 3.
 2. In Blender: *Edit > Preferences > Get Extensions > ▾ (top-right menu) > Install from Disk…* and pick the zip — or
    drag the zip onto the Blender window.
@@ -528,11 +534,12 @@ Thank you to everyone who sent code to the kit! 🙏
 
 | | Contribution |
 |---|---|
-| [@cnzim](https://github.com/cnzim) | Real-time transforms, joint selection and the Paint Skin Weights workspace ([#125](https://github.com/5hyuns/maya-workflow-kit-for-blender/pull/125)) |
+| [@cnzim](https://github.com/cnzim) | Real-time transforms, joint selection and the Paint Skin Weights workspace ([#125](https://github.com/5hyuns/maya-workflow-kit-for-blender/pull/125)); Multisample Anti-aliasing for selection wires and manipulator handles ([#536](https://github.com/5hyuns/maya-workflow-kit-for-blender/pull/536)) |
 | [@LSKianhao](https://github.com/LSKianhao) | Time slider scaling on high-DPI screens and ruler text size tests ([#188](https://github.com/5hyuns/maya-workflow-kit-for-blender/pull/188)) |
 | [@youngmin2k](https://github.com/youngmin2k) | Hidden-mesh warning before component mode ([#196](https://github.com/5hyuns/maya-workflow-kit-for-blender/pull/196)); pivot editing, Prevent Negative Scale, Smart Extrude and Make Live ([#207](https://github.com/5hyuns/maya-workflow-kit-for-blender/pull/207)); Quad Draw connections, symmetry and viewport feedback ([#231](https://github.com/5hyuns/maya-workflow-kit-for-blender/pull/231)); F Frame Selection fix ([#237](https://github.com/5hyuns/maya-workflow-kit-for-blender/pull/237)) |
 | [@A2wkiller](https://github.com/A2wkiller) | Outliner hide keys and hidden parents ([#235](https://github.com/5hyuns/maya-workflow-kit-for-blender/pull/235)), lattice RMB marking menu ([#236](https://github.com/5hyuns/maya-workflow-kit-for-blender/pull/236)), Polygon Primitives notice ([#234](https://github.com/5hyuns/maya-workflow-kit-for-blender/pull/234)) |
 | [@TMouraille](https://github.com/TMouraille) | Marking Menu Editor ([#239](https://github.com/5hyuns/maya-workflow-kit-for-blender/pull/239)); Display > Polygons submenu ([#240](https://github.com/5hyuns/maya-workflow-kit-for-blender/pull/240)); torn-off menu text ([#241](https://github.com/5hyuns/maya-workflow-kit-for-blender/pull/241)); group pivot editing ([#253](https://github.com/5hyuns/maya-workflow-kit-for-blender/pull/253)) |
+| [@AlexBarbulescu](https://github.com/AlexBarbulescu) | Mesh Display normals: object-mode display, Two Sided Lighting, Set to Face, Average across meshes ([#592](https://github.com/5hyuns/maya-workflow-kit-for-blender/pull/592)) |
 | Tom Pilott | Channel Box value dragging, Alt+B gradient, ViewCube controls and selected wire depth ([#224](https://github.com/5hyuns/maya-workflow-kit-for-blender/issues/224)) |
 
 Many more people helped by reporting issues and testing; they are thanked in each [release note](https://github.com/5hyuns/maya-workflow-kit-for-blender/releases).

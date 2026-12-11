@@ -44,11 +44,30 @@ def _run_combine(context, v):
     return res
 
 
+SMOOTH_METHODS = ("Exponentially", "Linearly")
+SMOOTH_LINEAR = ("subdivision_levels", "divisions_per_edge", "push_strength", "roundness")
+
+
 def _run_smooth(context, v):
-    """Maya Smooth with the window's values: real Catmull-Clark geometry (operators/poly_smooth.py)."""
+    """Maya Smooth with the window's values: real Catmull-Clark geometry, or Method Linear
+    (operators/poly_smooth.py)."""
     if context.mode != 'EDIT_MESH' and not any(o.type == 'MESH' for o in context.selected_objects):
         raise RuntimeError("Select a mesh first.")
-    return bpy.ops.allset.smooth('EXEC_DEFAULT', divisions=v["levels"])
+    return bpy.ops.allset.smooth(
+        'EXEC_DEFAULT', divisions=max(0, min(6, v["levels"])),
+        method=int(v.get("method", SMOOTH_METHODS[0]) == SMOOTH_METHODS[1]),
+        subdivision_levels=max(0, min(10, v.get("subdivision_levels", 1))),
+        divisions_per_edge=max(0, min(10, v.get("divisions_per_edge", 1))),
+        push_strength=max(-1.0, min(2.0, v.get("push_strength", 0.1))),
+        roundness=max(-10.0, min(10.0, v.get("roundness", 1.0))))
+
+
+def _smooth_enabled(values, name):
+    """Like Maya's: only the chosen method's controls take input."""
+    linear = values.get("method") == SMOOTH_METHODS[1]
+    if name == "levels":
+        return not linear
+    return linear or name not in SMOOTH_LINEAR
 
 
 def _index(items, label):
@@ -223,9 +242,15 @@ WINDOWS = [
         F("pivot", "Pivot Position:", "enum", "Center", items=("Center", "Last object", "World origin"))],
         _run_combine, missing=("Merge UV Sets", "Combine Skinning")),
     Window("smooth", "Smooth Options", "Smooth", None, [
-        F("levels", "Division levels:", "int", 1, lo=0, hi=6)], _run_smooth,
-        # the kit always smooths with the default options, like Maya: sharp edges and corners, selection border kept
-        paths=("Mesh/Smooth",), missing=("Exponentially / Linearly", "Maya Catmull-Clark", "Propagate Edge Hardness",
+        F("method", "Add divisions:", "enum", SMOOTH_METHODS[0], items=SMOOTH_METHODS),
+        F("levels", "Division levels:", "int", 1, lo=0, hi=6),
+        F("subdivision_levels", "Subdivision levels:", "int", 1, lo=0, hi=4),
+        F("divisions_per_edge", "Divisions per face:", "int", 1, lo=0, hi=4),
+        F("push_strength", "Push strength:", "float", 0.1, lo=0.0, hi=1.0),
+        F("roundness", "Roundness:", "float", 1.0, lo=-2.0, hi=2.0)], _run_smooth, enabled=_smooth_enabled,
+        # Exponential always smooths with the default options, like Maya: sharp edges and corners, selection border
+        # kept
+        paths=("Mesh/Smooth",), missing=("Maya Catmull-Clark", "Propagate Edge Hardness",
                                         "Vertex Boundary: Sharp edges", "Smooth UVs: off", "Map borders",
                                         "Preserve: Geometry / Selection borders")),
     Window("extrude", "Extrude Face Options", "Extrude", ("allset.extrude", {}), [

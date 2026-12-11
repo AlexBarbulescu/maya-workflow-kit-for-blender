@@ -2,7 +2,7 @@
 
     python tools/site/check_site.py
 
-Every local href / src / srcset / poster in index.html and every media name in its workflows JSON must exist; external
+Every local href / src / srcset / poster / data-poster in index.html and every media name in its workflows JSON (with the files app.js builds from it: posters, phone sizes) must exist; external
 links are listed (not fetched). Weight: what the first view loads (HTML, CSS, JS, font, first poster) and the total of
 everything the page can load (all referenced files once).
 """
@@ -22,7 +22,7 @@ class Refs(HTMLParser):
 
     def handle_starttag(self, tag, attrs):
         for k, v in attrs:
-            if not v or k not in ("href", "src", "srcset", "poster", "content"):
+            if not v or k not in ("href", "src", "srcset", "poster", "data-poster", "content"):
                 continue
             for part in ([p.strip().split(" ")[0] for p in v.split(",")] if k == "srcset" else [v]):
                 if part.startswith(("http://", "https://")):
@@ -38,7 +38,7 @@ def main():
     data = json.loads(re.search(r'<script type="application/json" id="workflows-data">(.*?)</script>', html, re.S)[1])
     for wf in data.values():
         if wf.get("video"):
-            r.local |= {f"media/{wf['video']}.{e}" for e in ("mp4", "webm", "jpg")}
+            r.local |= {f"media/{wf['video']}{e}" for e in (".mp4", ".webm", "-540.webm", ".webp", "-640.webp")}   # app.js
         if wf.get("still"):
             r.local |= {f"media/shot-{wf['still']}{s}" for s in ("-800.webp", ".webp", ".jpg")}
     for css in SITE.glob("*.css"):
@@ -48,7 +48,7 @@ def main():
         print(("MISSING " if p in missing else "ok      ") + p)
     print("external:", *sorted(r.external), sep="\n  ")
     size = lambda p: (SITE / p).stat().st_size if (SITE / p).exists() else 0   # noqa: E731
-    first = ["index.html", "styles.css", "app.js", "fonts/InterVariable-latin.woff2", "media/hotbox.jpg",
+    first = ["index.html", "styles.css", "app.js", "fonts/InterVariable-latin.woff2", "media/hotbox.webp",
              "media/favicon-32.png"]
     fv = sum(size(p) for p in first)
     total = sum(size(p) for p in set(r.local) | {"index.html"})

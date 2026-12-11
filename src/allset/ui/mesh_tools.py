@@ -39,12 +39,14 @@ class ALLSET_TL_target_weld(bpy.types.WorkSpaceTool):
     bl_context_mode = 'EDIT_MESH'
     bl_idname = mesh_tools.TARGET_WELD_TOOL
     bl_label = "Target Weld"
-    bl_description = ("Drag a vertex or edge onto the target to merge them (Maya Target Weld). "
-                      "A selected vertex takes every selected vertex with it")
+    bl_description = ("Drag a vertex or edge onto the target to merge them (Maya Target Weld); a middle-button "
+                      "drag merges them half-way. A selected vertex takes every selected vertex with it")
     bl_icon = "ops.transform.vert_slide"
     bl_widget = None
     bl_options = {'KEYMAP_FALLBACK'}
-    bl_keymap = (("allset.target_weld", {"type": 'LEFTMOUSE', "value": 'PRESS'}, None),)
+    # Maya: LMB drag merges like Merge To says, MMB drag merges to the center
+    bl_keymap = (("allset.target_weld", {"type": 'LEFTMOUSE', "value": 'PRESS'}, None),
+                 ("allset.target_weld", {"type": 'MIDDLEMOUSE', "value": 'PRESS'}, None))
 
     @staticmethod
     def draw_settings(context, layout, tool):

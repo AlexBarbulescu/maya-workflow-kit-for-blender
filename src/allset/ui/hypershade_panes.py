@@ -159,8 +159,14 @@ def draw_browser(layout, context):
     for key, label, icon, _t in items:
         col = grid.column(align=True)
         value = icon_value(icon) if isinstance(icon, str) else layout.icon(icon)
-        col.template_icon(icon_value=value, scale=size[3])
-        _item_button(col, tab, key, label, icon, cur)
+        # swatch and name start at the cell's left edge, like the List view (a full-width button always centres
+        # its text; a left-aligned row sizes the button to the name instead)
+        swatch = col.row(align=True)
+        swatch.alignment = 'LEFT'
+        swatch.template_icon(icon_value=value, scale=size[3])
+        name = col.row(align=True)
+        name.alignment = 'LEFT'
+        _item_button(name, tab, key, label, icon, cur)
 
 
 def _item_button(layout, tab, key, label, icon, cur, list_row=False):

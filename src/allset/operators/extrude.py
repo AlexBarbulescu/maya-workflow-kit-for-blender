@@ -236,6 +236,14 @@ class _ExtrudeEdit(_ExtrudeProps):
         return self.execute(context)
 
     def execute(self, context):
+        try:
+            return self._execute(context)
+        except ValueError as ex:
+            # values the node can't build: the mesh stays as it was, a warning instead of a Python error
+            self.report({'WARNING'}, str(ex))
+            return {'CANCELLED'}
+
+    def _execute(self, context):
         unit = units.maya_unit(context.scene)
         if context.mode == 'OBJECT':
             if edit_from_object_mode(context, self._op, lambda spec: _params(self, spec)):

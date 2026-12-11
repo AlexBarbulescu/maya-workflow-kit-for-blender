@@ -18,7 +18,8 @@ from bpy_extras.view3d_utils import location_3d_to_region_2d
 from mathutils import Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from sim import MODULE, check, ev, run, step, setup, view3d, win, load_maya_layout, screenshot  # noqa: E402
+from sim import (MODULE, check, ev, px, run, step, setup, view3d, win, window_pixels, load_maya_layout,  # noqa: E402
+                 screenshot)
 
 GUI_TIMEOUT = 300
 SHOTS = os.environ.get("ALLSET_GUI_SHOTS", "")
@@ -117,8 +118,27 @@ def reset(component=False, below=False):
     return fn
 
 
+def z_ring_below(pivot):
+    """The window y of the blue Z ring straight below the pivot, read from a screenshot (the ring's size on screen
+    depends on the UI scale and the view), else None."""
+    a = window_pixels(rgb=True)
+    x = int(pivot.x)
+    for y in range(int(pivot.y) - 3, max(0, int(pivot.y) - 300), -1):
+        r, g, b = a[y, x]
+        if b > 150 and r < 100 and g < 100:
+            return y - 1     # inside the ring's stroke
+    return None
+
+
 def path(start, delta):
-    p0 = screen(Vector()) + Vector(start)
+    """Mouse points from the pivot: ``start`` = px at effective scale 1.25, or "Z_RING" (on the blue Z ring straight
+    below the pivot)."""
+    pivot = screen(Vector())
+    if start == "Z_RING":
+        y = z_ring_below(pivot)
+        p0 = Vector((pivot.x, pivot.y - px(60) if y is None else y))
+    else:
+        p0 = pivot + Vector((px(start[0]), px(start[1])))
     return [p0 + Vector(delta) * (i / STEPS) for i in range(STEPS + 1)]
 
 
@@ -181,6 +201,11 @@ def drag(name, button, start, delta, axis, handle=None, keys=None, before=None, 
                                        "orient_axis": axis}
         else:
             manip.reset_handle('ROTATE')
+        _area, region = view3d()
+        ev('MOUSEMOVE', 'NOTHING', x=region.x + 10, y=region.y + 10)    # off the manipulator while it is read
+
+    def locate():
+        """A tick after the reset: the manipulator is drawn where the case starts."""
         pts = C["pts"] = path(start, delta)
         ev('MOUSEMOVE', 'NOTHING', x=int(pts[0].x), y=int(pts[0].y))
         ev('MOUSEMOVE', 'NOTHING', x=int(pts[0].x) + 1, y=int(pts[0].y))
@@ -233,7 +258,7 @@ def drag(name, button, start, delta, axis, handle=None, keys=None, before=None, 
         check(f"{name}: one undo takes it back ({tuple(round(math.degrees(v), 3) for v in e)})",
               max(abs(v) for v in e) < 1e-4)
 
-    for fn in (aim, press, *[mover(k) for k in range(1, STEPS + 1)], middle, release, done):
+    for fn in (aim, locate, press, *[mover(k) for k in range(1, STEPS + 1)], middle, release, done):
         step(fn)
 
 
@@ -242,10 +267,10 @@ compare("cmp_x", 'X', (0, -90), (110, 60))
 compare("cmp_z_vertex", 'Z', (0, -90), (110, 60), component=True)
 compare("cmp_z_below", 'Z', (0, -90), (110, 60), below=True)
 # an LMB drag on the Z ring (just below the pivot on screen)
-drag("lmb_z_ring", 'LEFTMOUSE', (0, -60), (80, 40), 'Z')
-drag("lmb_z_ring_vertex", 'LEFTMOUSE', (0, -60), (80, 40), 'Z', component=True)
-drag("lmb_z_ring_j_during", 'LEFTMOUSE', (0, -60), (80, 40), 'Z', keys={3: [('J', 'PRESS')]}, check_step=True)
-drag("lmb_z_ring_j_before_off", 'LEFTMOUSE', (0, -60), (83, 47), 'Z', before='J', keys={4: [('J', 'RELEASE')]},
+drag("lmb_z_ring", 'LEFTMOUSE', "Z_RING", (80, 40), 'Z')
+drag("lmb_z_ring_vertex", 'LEFTMOUSE', "Z_RING", (80, 40), 'Z', component=True)
+drag("lmb_z_ring_j_during", 'LEFTMOUSE', "Z_RING", (80, 40), 'Z', keys={3: [('J', 'PRESS')]}, check_step=True)
+drag("lmb_z_ring_j_before_off", 'LEFTMOUSE', "Z_RING", (83, 47), 'Z', before='J', keys={4: [('J', 'RELEASE')]},
      check_step=False)
 drag("mmb_x_active", 'MIDDLEMOUSE', (40, -220), (120, 30), 'X', handle=True)
 drag("mmb_x_active_j_during", 'MIDDLEMOUSE', (40, -220), (120, 30), 'X', handle=True, keys={3: [('J', 'PRESS')]},

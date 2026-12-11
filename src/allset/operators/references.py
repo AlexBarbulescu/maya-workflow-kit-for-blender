@@ -82,9 +82,10 @@ def file_label(ref):
 
 def ids(ref):
     """Every ID the reference brought in: collections, objects and their data (overrides or linked)."""
+    from . import project
     out = []
     seen = set()
-    for idb in [*ref.children_recursive, *ref.all_objects]:
+    for idb in [*ref.children_recursive, *ref.all_objects, *project.helper_objects(ref)]:
         for x in (idb, getattr(idb, "data", None)):
             if x is not None and x.as_pointer() not in seen and (x.override_library is not None or x.library):
                 seen.add(x.as_pointer())
@@ -146,6 +147,8 @@ def reload(ref):
     if lib is None:
         raise RuntimeError(f"{node_name(ref)} has no linked library")
     lib.reload()
+    from . import project
+    project.relink(ref)
     return lib.filepath
 
 
@@ -264,9 +267,13 @@ def remove(ref, scene=None):
     """Maya Remove Reference: the referenced nodes and the namespace go."""
     lib = library(ref)
     things = ids(ref)
+    from . import project
     colls = [c for c in ref.children_recursive]
-    for ob in list(ref.all_objects):
+    hold = ref.get(project.REF_HELPERS)
+    for ob in [*ref.all_objects, *project.helper_objects(ref)]:
         bpy.data.objects.remove(ob, do_unlink=True)
+    if isinstance(hold, bpy.types.Collection):
+        colls.append(hold)
     for c in reversed(colls):
         try:
             bpy.data.collections.remove(c)

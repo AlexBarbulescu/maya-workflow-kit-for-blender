@@ -213,6 +213,8 @@ for view in ('PERSP', 'ORTHO'):
 def s_lasso_again():
     _a, r = main_view()
     r.data.view_perspective = 'PERSP'
+    with bpy.context.temp_override(window=win(), area=_a, region=r):
+        bpy.ops.allset.frame(selected=False)       # the navigation steps before may have moved the mesh off the view
     deselect()
     panel_button('SELECT')
     panel_button('SELECT', 'LASSO')
@@ -220,7 +222,18 @@ def s_lasso_again():
 
 @step
 def s_lasso_draw():
-    pts = [at(0.25, 0.55), at(0.75, 0.55), at(0.75, 0.95), at(0.25, 0.95)]
+    # around the top half of the mesh as it is on screen now (the navigation steps before moved the view)
+    from bpy_extras.view3d_utils import location_3d_to_region_2d
+    _a, r = main_view()
+    ob = cyl().evaluated_get(bpy.context.evaluated_depsgraph_get())
+    sp = [location_3d_to_region_2d(r, r.data, ob.matrix_world @ v.co) for v in ob.data.vertices]
+    sp = [p for p in sp if p is not None]
+    x0, x1 = min(p.x for p in sp), max(p.x for p in sp)
+    y0, y1 = min(p.y for p in sp), max(p.y for p in sp)
+    pad = 20
+    xa, xb = max(2, int(x0) - pad), min(r.width - 2, int(x1) + pad)
+    ya, yb = max(2, int((y0 + y1) / 2)), min(r.height - 2, int(y1) + pad)
+    pts = [(r.x + xa, r.y + ya), (r.x + xb, r.y + ya), (r.x + xb, r.y + yb), (r.x + xa, r.y + yb)]
     ev('MOUSEMOVE', 'NOTHING', x=pts[0][0], y=pts[0][1])
     ev('LEFTMOUSE', 'PRESS', x=pts[0][0], y=pts[0][1])
     for x, y in pts[1:] + [pts[0]]:

@@ -146,7 +146,8 @@ def s_cut():
     x = C["x_cut"]
     check(f"Enter cuts this half and the mirrored half ({n0} -> {n}: +4 v / +6 e / +2 f)",
           n == (n0[0] + 4, n0[1] + 6, n0[2] + 2))
-    mirrored = [Vector((-v.co.x, v.co.y, v.co.z)) for v in bm().verts if abs(v.co.x - x) < 1e-3]
+    # the click lands on a whole pixel: the cut is within a pixel of x; its mirror must match it exactly
+    mirrored = [Vector((-v.co.x, v.co.y, v.co.z)) for v in bm().verts if abs(v.co.x - x) < 2e-2]
     check(f"the new vertices have mirrored partners at x = {-x:.3f}", mirrored and all(has(m) for m in mirrored))
     undo()
 

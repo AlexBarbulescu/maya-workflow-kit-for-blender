@@ -21,6 +21,14 @@ def test_values_stay_inside_the_grid():
     assert len(f) == 9 and 0.0 not in f and 1.0 not in f
 
 
+def test_lines_on_whole_pixels():
+    """A 1 px grid line covers one pixel row (centred on it), a 2 px axis line two (between them), at any zoom."""
+    pts = np.array([[10.3, 4.0], [10.3, 90.7], [0.0, 55.5]])
+    assert grid.snap_px(pts, 1.0).tolist() == [[10.5, 4.5], [10.5, 90.5], [0.5, 55.5]]
+    assert grid.snap_px(pts, 2.0).tolist() == [[10.0, 4.0], [10.0, 91.0], [0.0, 56.0]]
+    assert grid.snap_px(pts, 1.25).tolist() == grid.snap_px(pts, 1.0).tolist(), "1.25 px draws like 1 px"
+
+
 def test_segments_zoomed_in_and_out():
     near = grid.segments((-0.5, -0.5, 1.5, 1.5), np.array([400.0, 400.0]))
     assert len(near["fine"]) == 2 * 19                 # 0.1 lines between the whole ones, both directions

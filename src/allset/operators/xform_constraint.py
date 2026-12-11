@@ -4,7 +4,8 @@
 Edge: dragging a Move handle (or MMB anywhere) slides the selection along its edges — vertices with Blender's
 Vertex Slide, edges / faces with Edge Slide (Vertex Slide when Blender finds no edge loop to slide); the UVs follow
 the slide only with Preserve UVs on. Surface: the drag moves the selection with each point snapped to the nearest
-surface of the mesh. Along Normals: the drag moves each point along its own normal (Blender's Shrink / Fatten; selected edges or faces
+surface of the mesh as it was before the drag (operators/surface_constraint.py), so a vertex moves across its own
+faces too. Along Normals: the drag moves each point along its own normal (Blender's Shrink / Fatten; selected edges or faces
 along their own normals, a vertex they share further so that they keep their offset, like Maya). Off: the Move tool as before. Ctrl+Shift+MMB slides along edges whatever the setting (Maya's quick edge slide).
 """
 import math
@@ -121,7 +122,7 @@ class ALLSET_OT_component_slide(bpy.types.Operator):
         kind = mode(context) if self.mode == 'AUTO' else self.mode
         if kind == 'NONE':
             return {'PASS_THROUGH'}
-        if kind == 'EDGE' and self._edge_move(context, event):
+        if kind in ('EDGE', 'SURFACE') and self._kit_move(context, event, surface=kind == 'SURFACE'):
             return {'FINISHED'}
         try:
             axes = (tuple(self.constraint_axis), self.orient_type, [tuple(r) for r in self.orient_matrix])
@@ -130,11 +131,12 @@ class ALLSET_OT_component_slide(bpy.types.Operator):
             return {'CANCELLED'}
         return {'FINISHED'} if res & {'RUNNING_MODAL', 'FINISHED'} else {'CANCELLED'}
 
-    def _edge_move(self, context, event):
-        """Maya's edge constraint on the Move tool: the drag moves the selection as the handle would (a middle drag:
-        along the active handle, the free move in the view plane without one) and every vertex follows on one of its
-        edges. False where the kit's Move drag can't run: the caller slides with Blender's slide. Preserve UVs on:
-        Blender's slide too, which carries the UVs along with the points."""
+    def _kit_move(self, context, event, surface=False):
+        """Maya's edge / surface constraint on the Move tool: the drag moves the selection as the handle would (a
+        middle drag: along the active handle, the free move in the view plane without one) and every vertex follows on
+        one of its edges / on the surface as it was before the drag. False where the kit's Move drag can't run: the
+        caller slides with Blender's slide / surface snap. Preserve UVs on: Blender's too, which carries the UVs along
+        with the points."""
         from . import manip
         if context.scene.tool_settings.use_transform_correct_face_attributes:
             return False
@@ -147,7 +149,8 @@ class ALLSET_OT_component_slide(bpy.types.Operator):
         else:
             axes, otype, button = tuple(self.constraint_axis), self.orient_type, 'LEFTMOUSE'
         try:
-            return manip.kit_move(context, axes, otype, button=button, ctrl_kept=True, edge=True)
+            return manip.kit_move(context, axes, otype, button=button, ctrl_kept=True, edge=not surface,
+                                  surface=surface)
         except RuntimeError:
             return False
 

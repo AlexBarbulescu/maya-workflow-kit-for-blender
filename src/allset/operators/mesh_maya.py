@@ -481,12 +481,56 @@ class ALLSET_OT_separate(bpy.types.Operator):
 BOOL_INPUT = "allset_bool_input"
 
 
+# Face attribute that tells the meshes of a Boolean apart: each operand's faces carry their own number, so the
+# edges where the Boolean cut one mesh with another are the edges between faces of different numbers.
+PART = "allset_bool_part"
+
+
+def tag_operand(ob):
+    """Give ``ob``'s faces a number of their own (``PART``)."""
+    if ob.data.users > 1:
+        ob.data = ob.data.copy()
+    me = ob.data
+    attr = me.attributes.get(PART)
+    if attr is not None and (attr.domain != 'FACE' or attr.data_type != 'INT'):
+        me.attributes.remove(attr)
+        attr = None
+    if attr is None:
+        attr = me.attributes.new(PART, 'INT', 'FACE')
+    value = (ob.as_pointer() >> 4) & 0x3FFFFFFF or 1
+    attr.data.foreach_set("value", [value] * len(me.polygons))
+
+
+def harden_cut_edges(me):
+    """A baked Boolean result: the edges where one mesh met another are hard, like Maya's Boolean result (the
+    meshes' own edges keep their hardness); the part numbers are dropped."""
+    attr = me.attributes.get(PART)
+    if attr is None:
+        return
+    if attr.domain == 'FACE' and attr.data_type == 'INT' and len(me.polygons):
+        bm = bmesh.new()
+        bm.from_mesh(me)
+        layer = bm.faces.layers.int.get(PART)
+        if layer is not None:
+            for e in bm.edges:
+                if len({f[layer] for f in e.link_faces}) > 1:
+                    e.smooth = False
+            bm.faces.layers.int.remove(layer)
+            bm.to_mesh(me)
+        bm.free()
+    attr = me.attributes.get(PART)
+    if attr is not None:
+        me.attributes.remove(attr)
+    me.update()
+
+
 def _apply_boolean(context, base, operand, op, history=True):
     """``base`` ``op`` ``operand`` (exact solver) on ``base``. ``history`` (Maya's Construction History on): a live
     Boolean modifier with ``operand`` kept as a hidden, editable input; off: the modifier is applied and ``operand``
-    deleted."""
+    deleted. The baked result has hard edges where the meshes met."""
     if base.data.users > 1:
         base.data = base.data.copy()
+    tag_operand(operand)
     mod = base.modifiers.new("Boolean", 'BOOLEAN')   # Channel Box INPUTS / Attribute Editor: polyCBoolOpN
     mod.operation, mod.object, mod.solver = op, operand, 'EXACT'
     if history:
@@ -498,6 +542,7 @@ def _apply_boolean(context, base, operand, op, history=True):
         return
     with context.temp_override(object=base, active_object=base):
         bpy.ops.object.modifier_apply(modifier=mod.name)
+    harden_cut_edges(base.data)
     delete_bool_input(operand)
 
 

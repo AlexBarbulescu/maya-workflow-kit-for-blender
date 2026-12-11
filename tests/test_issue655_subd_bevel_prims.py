@@ -1,6 +1,6 @@
 """#655 node values that change the mesh, like Maya's: Add Divisions (polySubdFace Divisions levels, Mode
-Triangles, Subd Method Linear with Divisions U / V; polySubdEdge Size), Bevel (Subdivide Ngons, Merge Vertices;
-Force Parallel greyed out) and the Pyramid / Prism / Pipe / Helix / Soccer
+Triangles, Subd Method Linear with Divisions U / V; polySubdEdge Size), Bevel (Subdivide Ngons, Merge Vertices,
+Force Parallel) and the Pyramid / Prism / Pipe / Helix / Soccer
 Ball creation nodes (Height Baseline, Create UVs, Pipe's Round Cap Height Compensation)."""
 
 from importlib import import_module
@@ -105,7 +105,7 @@ def test_bevel_subdivide_ngons_and_merge_vertices():
     rec = extrude.current(ob)
     for field in ("subdivide_ngons", "merge_vertices", "merge_vertex_tolerance"):
         assert field in rec.params and not in_view.greyed(rec, field), field
-    assert in_view.greyed(rec, "force_parallel")
+    assert "force_parallel" in rec.params and not in_view.greyed(rec, "force_parallel")
     quads = _counts(ob)
     assert extrude.set_params(bpy.context, subdivide_ngons=False) == {'FINISHED'}
     whole = _counts(ob)

@@ -106,7 +106,8 @@ DRAG_LIMITS = {
     "polyEditEdgeFlow": {"adjust_edge_flow": (0.0, 1.0)},
     "polyCircularize": {"twist": (-180.0, 180.0), "relax_interior": (0.0, 1.0), "divisions": (0, None)},
     "polyChamfer": {"width": (0.0, 1.0)},
-    "polySmoothFace": {"divisions": (0, 4), "continuity": (0.0, 1.0)},
+    "polySmoothFace": {"divisions": (0, 4), "continuity": (0.0, 1.0), "subdivision_levels": (0, 4),
+                       "divisions_per_edge": (0, 4), "push_strength": (-1.0, 2.0), "roundness": (-10.0, 10.0)},
 }
 DRAG_LIMITS["polyBevel"].update(offset=(0.0, 5.0), smoothing_angle=(0.0, 180.0))
 DRAG_LIMITS["polyExtrudeFace"].update(divisions=(1, 25), twist=(-180.0, 180.0), taper=(0.0, 15.0))

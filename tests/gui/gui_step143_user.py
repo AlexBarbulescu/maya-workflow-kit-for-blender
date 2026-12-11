@@ -19,7 +19,7 @@ import bpy
 from bpy_extras import view3d_utils
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from sim import MODULE, check, ev, px, run, setup, step, tap, view3d, win  # noqa: E402
+from sim import MODULE, check, ev, menu_item_row, px, run, setup, step, tap, view3d, win  # noqa: E402
 
 SHOTS = os.environ.get("ALLSET_GUI_SHOTS", "")
 C = {"calls": []}
@@ -97,15 +97,12 @@ def open_display():
         bpy.ops.wm.call_menu(name=mod(".ui.menu_sets").menu_idname("mainDisplayMenu"))
 
 
-# Maya 2026 Display menu: Grid's row is 9 px above the mouse
-GRID_ROW_UP = 9
-
-
 def grid_box():
-    """Window point of Grid's option box mark: Blender opens this menu with its "Heads Up Display" row near the mouse
-    (first-open shot 143_display_menu.png at effective scale 1.25: Grid's row 34 px above the mouse, its box mark
-    63 px right of it)."""
-    return C["x"] + px(63), C["y"] + px(GRID_ROW_UP)
+    """Window point of Grid's option box mark: Grid is the Display menu's first item, under its tear-off line (found
+    in a screenshot: where the menu opens against the mouse depends on the UI scale); the box mark is 63 px (at
+    effective scale 1.25) right of the mouse."""
+    row = menu_item_row(C["x"], C["y"])
+    return C["x"] + px(63), C["y"] if row is None else row
 
 
 @step

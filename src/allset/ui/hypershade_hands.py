@@ -362,6 +362,10 @@ class ALLSET_OT_hs_node_cmd(bpy.types.Operator):
                 mat.preview_ensure()
                 mat.update_tag()
                 return {'FINISHED'}
+            if act == "SELECT_OBJECTS":
+                from ..operators import material as material_ops
+                material_ops.select_users(context, mat)
+                return {'FINISHED'}
             hits = [o for o in context.view_layer.objects if any(s.material == mat for s in o.material_slots)]
             for o in context.view_layer.objects:
                 o.select_set(o in hits)

@@ -269,7 +269,7 @@ def unfold(context, ob, fallback=True, iterations=1, no_flip=True, no_cross=True
         for fi, i, on in pinned:
             bm.faces[fi].loops[i][uv].pin_uv = on
     # one factor for all unfolded shells: Maya's rule keeps the *total* area (one-shell cases), and a common
-    # factor keeps the even texel density Blender's unwrap gives the shells (sweep M66-3: Unfold then Layout)
+    # factor keeps the even texel density Blender's unwrap gives the shells (Unfold then Layout)
     area = sum(a for _i, _m, a in before)
     after = [_shell_uvs([bm.faces[i] for i in idx], uv) for idx, _m, _a in before]
     now = sum(a for _m, a, _s, _u in after)

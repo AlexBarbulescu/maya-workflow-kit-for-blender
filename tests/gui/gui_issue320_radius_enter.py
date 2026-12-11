@@ -58,9 +58,14 @@ def to_window(world):
     return None if p is None else Vector((p.x + region.x, p.y + region.y))
 
 
-def green_px(px, half=90):
-    """Lead-coloured pixels around the middle joint's head (its circle and the bones to its neighbours)."""
-    p = to_window(arm().matrix_world @ arm().data.bones[C["mid"]].head_local)
+def green_px(px):
+    """Lead-coloured pixels around the middle joint's head (its circle and the bones to its neighbours), in a box
+    that holds the circle at Radius 8 (drawn radius 4 units) whatever the view's size on screen."""
+    head = arm().matrix_world @ arm().data.bones[C["mid"]].head_local
+    p = to_window(head)
+    _area, region = view3d()
+    right = region.data.view_rotation @ Vector((1.0, 0.0, 0.0))
+    half = int((to_window(head + right * 4.5) - p).length) + 10
     x, y = int(round(p.x)), int(round(p.y))
     patch = px[y - half:y + half, x - half:x + half]
     return int((np.abs(patch - LEAD).max(axis=-1) < 0.08).sum())
@@ -151,7 +156,7 @@ def s_after():
     check(f"Enter set the joint's Radius ({r})", abs(r - 8.0) < 1e-6)
     C["after"] = green_px(shot("after"))
     check(f"the joint redrew larger right after Enter, no viewport click ({C['before']} -> {C['after']} px)",
-          C["after"] > C["before"] * 1.4)
+          C["after"] > C["before"] * 1.2)    # not redrawn = the same count; the bones in the box don't grow
     mj = mod(".ui.maya_joints")
     area, _region = view3d()
     hit = mj._CACHE.get(area.spaces.active.as_pointer())

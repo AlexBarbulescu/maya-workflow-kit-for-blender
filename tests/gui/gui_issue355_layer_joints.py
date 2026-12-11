@@ -74,8 +74,15 @@ def count(px, world, colour, half=None):
     half = int(half if half is not None else 0.5 * r_px())
     p = to_window(world)
     x, y = int(round(p.x)), int(round(p.y))
-    patch = px[y - half:y + half, x - half:x + half]
-    return int((np.abs(patch - colour).max(axis=-1) < 0.06).sum())
+    patch = px[y - half:y + half, x - half:x + half].reshape(-1, px.shape[-1])
+    # a 1 px line that falls between two pixel rows is drawn blended with the background: a pixel counts when it lies
+    # on the way from the background (the patch's median) to ``colour``, at least 40 % of it
+    c = np.asarray(colour, dtype=float)
+    bg = np.median(patch, axis=0)
+    d = c - bg
+    t = ((patch - bg) @ d) / max(float(d @ d), 1e-6)
+    off = np.abs(patch - (bg + np.outer(t, d))).max(axis=-1)
+    return int(((np.abs(patch - c).max(axis=-1) < 0.06) | ((t >= 0.4) & (off < 0.06))).sum())
 
 
 def picked():

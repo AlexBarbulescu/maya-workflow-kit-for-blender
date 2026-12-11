@@ -24,8 +24,9 @@ transform has, or any other key during the drag, gives the drag to Blender's tra
 release registers one transform (one undo step, its redo panel and repeat as Blender's).
 
 While D / Insert edit the pivot (operators/uv_pivot.py) the handles drag the pivot only (the 2D cursor): along U, V or
-freely, one undo step. X (held before or pressed during the drag) puts it on the UV grid point nearest the mouse; V and
-J don't move it, like Maya. A Move drag takes a placed pivot along.
+freely, one undo step. X (held before or pressed during the drag) puts it on the UV grid point nearest the mouse; V
+puts it on the shown UV nearest the mouse when the centre handle drags it (an axis handle doesn't snap to points); J
+doesn't move it, like Maya. A Move drag takes a placed pivot along.
 """
 
 import math
@@ -338,17 +339,44 @@ class ALLSET_OT_uv_manip_drag(bpy.types.Operator):
             py = getattr(event, "mouse_prev_press_y", py)
         self._p_press = region.view2d.region_to_view(px - region.x, py - region.y)
         self._holds = hold_items(context)
+        self._p_points = None
         self._ctrl = bool(event.ctrl)
         self._p_mouse = (event.mouse_x, event.mouse_y)
         context.window_manager.modal_handler_add(self)
         return {'RUNNING_MODAL'}
 
+    def _pivot_points(self, context):
+        """Every UV the UV Editor shows (selected ones too), for point snapping of the pivot."""
+        if getattr(self, "_p_points", None) is None:
+            sync = context.scene.tool_settings.use_uv_select_sync
+            self._p_points = [tuple(l[uv].uv) for _ob, bm, uv in edit_meshes(context) for f in bm.faces
+                              if not f.hide and (sync or f.select) for l in f.loops]
+        return self._p_points
+
+    def _pivot_point(self, context, x, y):
+        """The shown UV nearest the mouse on screen within the snap distance, or None."""
+        region = context.region
+        mx, my = x - region.x, y - region.y
+        best, dist = None, SNAP_DISTANCE_PX ** 2
+        for u, v in self._pivot_points(context):
+            px, py = region.view2d.view_to_region(u, v, clip=False)
+            d = (px - mx) ** 2 + (py - my) ** 2
+            if d < dist:
+                best, dist = (u, v), d
+        return best
+
     def _pivot_at(self, context, x, y):
-        """Where the pivot drag puts the pivot (UVs): the drag along the handle, or with grid snapping (X) the UV grid
-        point nearest the mouse on the handle's axis, like Maya (point and step snapping don't move the pivot)."""
+        """Where the pivot drag puts the pivot (UVs): the drag along the handle; with grid snapping (X) the UV grid
+        point nearest the mouse on the handle's axis; with point snapping (V) the centre handle puts it on the UV
+        nearest the mouse (selected or not), like Maya (an axis handle and step snapping don't snap it)."""
         space, region = context.space_data, context.region
         u, v = region.view2d.region_to_view(x - region.x, y - region.y)
-        if "grid" in snap_kinds(context.scene.tool_settings, 'TRANSLATE', self._ctrl):
+        kinds = snap_kinds(context.scene.tool_settings, 'TRANSLATE', self._ctrl)
+        if "point" in kinds and self.handle == 'UV':
+            hit = self._pivot_point(context, x, y)
+            if hit is not None:
+                return hit
+        if "grid" in kinds:
             su, sv = grid_step(space, region)
             gu, gv = round_to(u, su), round_to(v, sv)
             if self.handle == 'U':

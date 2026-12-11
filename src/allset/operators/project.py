@@ -207,6 +207,7 @@ def _on_save_pre(filepath, *_args):
 
 @persistent
 def _on_load_post(filepath, *_args):
+    relink_all()
     path = filepath if isinstance(filepath, str) else bpy.data.filepath
     root = detect_root(path)
     if root and _norm(root) != _norm(current_root()):
@@ -447,16 +448,32 @@ def _swap_pointers(struct, swap):
                     pass
 
 
+def _swap_id_props(owner, swap):
+    """Custom properties of ``owner`` that hold a key of ``swap`` (the kit's links: an IK handle's pole helper and
+    Pole Vector target, a constraint helper's owner ...) -> the override."""
+    for k in list(owner.keys()):
+        v = owner.get(k)
+        if isinstance(v, bpy.types.ID):
+            new = swap.get(v.as_pointer())
+            if new is not None:
+                try:
+                    owner[k] = new
+                except (TypeError, AttributeError, RuntimeError):
+                    pass
+
+
 def _point_at_overrides(ob, swap):
-    """Object override ``ob``'s parent, constraint, modifier and driver targets: the overrides in ``swap`` in place
-    of their linked IDs."""
+    """Object override ``ob``'s parent, constraint, modifier and driver targets and the objects its custom
+    properties name: the overrides in ``swap`` in place of their linked IDs."""
     _swap_pointers(ob, swap)
+    _swap_id_props(ob, swap)
     for c in ob.constraints:
         _swap_pointers(c, swap)
     for m in ob.modifiers:
         _swap_pointers(m, swap)
     if ob.pose is not None:
         for pb in ob.pose.bones:
+            _swap_id_props(pb, swap)
             for c in pb.constraints:
                 _swap_pointers(c, swap)
     ad = ob.animation_data
@@ -465,6 +482,63 @@ def _point_at_overrides(ob, swap):
             for var in fc.driver.variables:
                 for t in var.targets:
                     _swap_pointers(t, swap)
+
+
+REF_HELPERS = "allset_reference_helpers"    # on the namespace collection: the collection of its hidden helpers
+
+
+def _hidden_used(linked, ids):
+    """Linked objects of ``linked``'s file outside its scene that the scene's objects use, directly or through one
+    another (the kit's hidden constraint helpers, kept in a collection of no scene)."""
+    lib = linked.library
+    used = set()
+    for id_ in ids:
+        used.add(id_.as_pointer())
+        data = getattr(id_, "data", None)
+        if data is not None:
+            used.add(data.as_pointer())
+    cand = [o for o in bpy.data.objects if o.library is lib and o.as_pointer() not in used]
+    if not cand:
+        return []
+    users = bpy.data.user_map(subset=cand)
+    out = []
+    grew = True
+    while grew:
+        grew = False
+        for o in cand:
+            if o not in out and any(u.as_pointer() in used for u in users.get(o, ())):
+                out.append(o)
+                used.add(o.as_pointer())
+                if o.data is not None:
+                    used.add(o.data.as_pointer())
+                grew = True
+    return out
+
+
+def helper_objects(group):
+    """The overrides of the referenced file's hidden helpers (in no scene, like in the file)."""
+    hold = group.get(REF_HELPERS)
+    return list(hold.objects) if isinstance(hold, bpy.types.Collection) else []
+
+
+def relink(group):
+    """Point the reference's overrides at one another again. Blender keeps an override's parent, constraint and
+    driver targets in the file, but not the objects named in its custom properties: those come back from the source
+    (the linked objects) when the file is opened or the reference reloaded."""
+    obs = [o for o in (*group.all_objects, *helper_objects(group))
+           if o.library is None and o.override_library is not None and o.override_library.reference is not None]
+    swap = {o.override_library.reference.as_pointer(): o for o in obs}
+    for o in obs:
+        _point_at_overrides(o, swap)
+
+
+def relink_all():
+    for c in bpy.data.collections:
+        if c.library is None and c.get("allset_reference"):
+            try:
+                relink(c)
+            except (ReferenceError, RuntimeError):
+                pass
 
 
 def reference(path, ns, context, editable=True):
@@ -491,6 +565,10 @@ def reference(path, ns, context, editable=True):
         for id_ in (*linked.collection.children_recursive, *linked.collection.all_objects):
             if id_ not in ids:
                 ids.append(id_)
+        # hidden objects the rig uses (orient / parent constraint helpers): overridden too, or the rig keeps
+        # following the hidden linked controls
+        hidden = _hidden_used(linked, ids)
+        ids.extend(hidden)
         # an override takes the place of its linked ID in every local ID made before it: made users first (a mesh
         # before its skeleton, a collection before its objects), the overrides' collections, parents, skins,
         # constraints and drivers point at the overrides
@@ -499,6 +577,14 @@ def reference(path, ns, context, editable=True):
         # can't all be made after their users: an override made before the one it uses still points at the hidden
         # linked object (a control parented to the linked top). Point those uses at the overrides now.
         swap = {src.as_pointer(): ov for src, ov in made if ov is not None}
+        if hidden:
+            # in a collection of no scene, like in the file (kept by its fake user)
+            hold = bpy.data.collections.new(f"{ns}:.AllsetReferenceHelpers")
+            hold.use_fake_user = True
+            group[REF_HELPERS] = hold
+            for src, ov in made:
+                if src in hidden and isinstance(ov, bpy.types.Object):
+                    hold.objects.link(ov)
         for _src, ov in made:
             if isinstance(ov, bpy.types.Object):
                 _point_at_overrides(ov, swap)
@@ -507,7 +593,7 @@ def reference(path, ns, context, editable=True):
         for coll in list(group.children_recursive):
             if coll.library is None and not coll.name.startswith(f"{ns}:"):
                 coll.name = f"{ns}:{_source_name(coll)}"
-        for ob in group.all_objects:
+        for ob in (*group.all_objects, *helper_objects(group)):
             if ob.library is None and not ob.name.startswith(f"{ns}:"):
                 ob.name = f"{ns}:{_source_name(ob)}"
     group["allset_reference"] = path

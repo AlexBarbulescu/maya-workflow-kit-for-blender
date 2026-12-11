@@ -4,7 +4,8 @@
 Maya's Marking Menu Editor lists the marking menus, edits one in a 3×3 grid of its radial positions (the centre is
 the menu itself) plus the list under it, gives each item a label, a command and an option box, makes new menus
 (Create Marking Menu) and binds a menu to a hotkey (Settings > Use marking menu in: Hotkey Editor; hold the key, press
-LMB). Here the kit's own menus can be edited too (Maya's Restore Default puts one back) and a submenu is opened in
+LMB) or to a hotbox zone and mouse buttons (Use marking menu in: Hotbox; a zone button without a menu of its own shows
+the zone's menu). Here the kit's own menus can be edited too (Maya's Restore Default puts one back) and a submenu is opened in
 place with the breadcrumb above the grid. Every edit is written at once (``marking/user_menus.py``: one JSON file in
 the extension's user folder) and is live in the next menu opened (``marking.apply_user_menus``).
 
@@ -20,7 +21,7 @@ Editor; the slot fields live on the WindowManager and are filled by ``refresh`` 
 import json
 
 import bpy
-from bpy.props import BoolProperty, EnumProperty, StringProperty
+from bpy.props import BoolProperty, EnumProperty, IntProperty, StringProperty
 
 from ..ui import marked_window
 from . import menus as mm
@@ -90,7 +91,9 @@ def menu_items(self, context):
         _MENU_ITEMS.append(None)
     for i, n in enumerate(custom):
         hk = um.document()["custom"][n].get("hotkey")
-        _MENU_ITEMS.append((n, um.menu_label(n), f"Your marking menu ({hotkey_text(hk) + ' + LMB' if hk else 'no hotkey'})",
+        hb = hotbox_text(um.document()["custom"][n].get("hotbox"))
+        _MENU_ITEMS.append((n, um.menu_label(n), f"Your marking menu ({hotkey_text(hk) + ' + LMB' if hk else 'no hotkey'}"
+                            + (f"; hotbox {hb}" if hb else "") + ")",
                             len(mm.FACTORY) + 1000 + i))
     return _MENU_ITEMS
 
@@ -612,6 +615,54 @@ class ALLSET_OT_mme_hotkey(bpy.types.Operator):
         return self.execute(context)
 
 
+HOTBOX_ZONE_TEXT = {"N": i18n.mark("North"), "S": i18n.mark("South"), "E": i18n.mark("East"), "W": i18n.mark("West"),
+                    "C": "Center"}
+HOTBOX_BUTTON_TEXT = {1: "Left", 2: "Middle", 3: "Right"}
+
+
+def hotbox_text(hb):
+    """"Center zone, Middle" for a custom menu's hotbox use; "" = not in the hotbox."""
+    if not hb or not hb["buttons"]:
+        return ""
+    return f"{HOTBOX_ZONE_TEXT[hb['zone']]} zone, " + " / ".join(HOTBOX_BUTTON_TEXT[b] for b in hb["buttons"])
+
+
+class ALLSET_OT_mme_hotbox(bpy.types.Operator):
+    """Use this marking menu in the hotbox: pick a zone, then the mouse buttons whose click in that zone opens it
+    (a button without a menu of its own opens the zone's menu)"""
+    bl_idname = "allset.mme_hotbox"
+    bl_label = "Use in Hotbox"
+    bl_options = {'INTERNAL'}
+
+    zone: StringProperty(options={'SKIP_SAVE'})       # set the zone (keeps the buttons)
+    button: IntProperty(options={'SKIP_SAVE'})        # 1 left, 2 middle, 3 right: toggle it
+
+    def execute(self, context):
+        menu = _wm(context).allset_mme_menu
+        if not um.is_custom(menu):
+            return {'CANCELLED'}
+        hb = um.document()["custom"][menu].get("hotbox") or {"zone": "C", "buttons": []}
+        zone, buttons = hb["zone"], list(hb["buttons"])
+        if self.zone in um.HOTBOX_ZONES:
+            zone = self.zone
+        if self.button in um.HOTBOX_BUTTONS:
+            if self.button in buttons:
+                buttons.remove(self.button)
+            else:
+                buttons.append(self.button)
+        taken = um.set_hotbox(menu, zone, buttons)
+        changed(context)
+        text = hotbox_text(um.document()["custom"][menu]["hotbox"])
+        if not text:
+            msg = f"{um.menu_label(menu)}: not in the hotbox"
+        elif taken:
+            msg = f"{text} moved from {', '.join(um.menu_label(n) for n in taken)}"
+        else:
+            msg = f"{um.menu_label(menu)}: hold Space and click in the hotbox's {text}"
+        refresh(context, msg)
+        return {'FINISHED'}
+
+
 class ALLSET_OT_mme_use_text(bpy.types.Operator):
     """Use the Python of this Text (Text Editor) as the item's command"""
     bl_idname = "allset.mme_use_text"
@@ -672,8 +723,25 @@ def _draw_menu_bar(layout, context):
             clash = conflicts(context, menu, hk)
             if clash:
                 layout.label(text="Takes over: " + ", ".join(f"{c} ({km})" for km, c in clash[:3]), icon='ERROR')
+        _draw_hotbox_row(layout, menu)
     else:
         info.label(text=f"Opens with: {TRIGGERS.get(menu, '—')}" + ("   (changed)" if um.is_changed(menu) else ""))
+
+
+def _draw_hotbox_row(layout, menu):
+    """Maya's Settings > Use marking menu in: Hotbox, Region and Mouse Button (#706)."""
+    stored = um.document()["custom"][menu].get("hotbox")
+    hb = stored or {"zone": "C", "buttons": []}
+    row = layout.row()
+    row.label(text="Hotbox:", icon='MOUSE_LMB_DRAG' if hb["buttons"] else 'NONE')
+    zones = row.row(align=True)
+    for z in um.HOTBOX_ZONES:
+        zones.operator(ALLSET_OT_mme_hotbox.bl_idname, text=HOTBOX_ZONE_TEXT[z],
+                       depress=stored is not None and hb["zone"] == z).zone = z
+    buttons = row.row(align=True)
+    for b in um.HOTBOX_BUTTONS:
+        buttons.operator(ALLSET_OT_mme_hotbox.bl_idname, text=HOTBOX_BUTTON_TEXT[b],
+                         depress=b in hb["buttons"]).button = b
 
 
 def _draw_breadcrumb(layout, context):
@@ -829,7 +897,7 @@ class ALLSET_PT_marking_menu_editor(bpy.types.Panel):
 
 
 classes = (ALLSET_OT_marking_menu_editor, ALLSET_OT_mme_select, ALLSET_OT_mme_open, ALLSET_OT_mme_menu,
-           ALLSET_OT_mme_slot, ALLSET_OT_mme_hotkey, ALLSET_OT_mme_use_text, ALLSET_PT_marking_menu_editor)
+           ALLSET_OT_mme_slot, ALLSET_OT_mme_hotkey, ALLSET_OT_mme_hotbox, ALLSET_OT_mme_use_text, ALLSET_PT_marking_menu_editor)
 
 _WM_PROPS = ("allset_mme_menu", "allset_mme_path", "allset_mme_slot", "allset_mme_label", "allset_mme_type",
              "allset_mme_op", "allset_mme_props", "allset_mme_item", "allset_mme_shelf", "allset_mme_code",

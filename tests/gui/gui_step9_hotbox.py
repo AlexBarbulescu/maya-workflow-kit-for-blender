@@ -182,7 +182,9 @@ def s_hotbox():
 @step
 def s_hotbox_menu():
     shot("gui_step9_hotbox_mesh_menu.png")
-    check("clicking a menu name closes the hotbox", not C["draw"].ACTIVE)
+    # like Maya, the hotbox stays drawn under the opened menu while Space is held (#707)
+    check("clicking a menu name opens its menu over the hotbox",
+          "hotbox" in C["draw"].ACTIVE and "session" not in C["draw"].ACTIVE)
     tap('ESC')
     ev('SPACE', 'RELEASE')
 

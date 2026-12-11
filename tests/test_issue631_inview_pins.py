@@ -241,10 +241,11 @@ def test_attributes_the_kit_does_not_compute_show_greyed():
     bmesh.update_edit_mesh(ob.data)
     assert bpy.ops.allset.bevel() == {'FINISHED'}
     brec = extrude.current(ob)
-    for field in ("offset_as_fraction", "smoothing_angle", "force_parallel"):
+    for field in ("offset_as_fraction", "smoothing_angle", "force_parallel", "angle_tolerance"):
         bpy.ops.allset.inview_pin(field=field)
-    assert not in_view.greyed(brec, "smoothing_angle") and not in_view.greyed(brec, "offset_as_fraction")
-    assert in_view.greyed(brec, "force_parallel")
+    for field in ("smoothing_angle", "offset_as_fraction", "force_parallel"):
+        assert not in_view.greyed(brec, field), field
+    assert in_view.greyed(brec, "angle_tolerance")
     assert in_view.commit(bpy.context, brec, {"smoothing_angle": 10.0}) == {'FINISHED'}
     assert extrude.current(ob).params["smoothing_angle"] == 10.0
     _fresh()
@@ -267,4 +268,4 @@ def test_smooth_continuity_blends_split_and_smoothing():
         assert abs((full[key] + flat[key]) / 2 - length) < 1e-4, (key, full[key], flat[key], length)
     rec = extrude.current(bpy.context.active_object)
     assert rec.params["continuity"] == 0.5 and "continuity" in [f for f, _l in pins.entries(rec)]
-    assert not in_view.greyed(rec, "continuity") and in_view.greyed(rec, "method")
+    assert not in_view.greyed(rec, "continuity") and in_view.greyed(rec, "divisions_per_edge")

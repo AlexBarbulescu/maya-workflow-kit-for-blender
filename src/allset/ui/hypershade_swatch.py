@@ -81,7 +81,12 @@ class ALLSET_OT_hs_swatch_cmd(bpy.types.Operator):
         if act == "RENAME":
             show(context, mat)
             return bpy.ops.wm.call_panel('INVOKE_DEFAULT', name="ALLSET_PT_hs_rename", keep_open=False)
-        if act in {"SELECT_OBJECTS", "FRAME_OBJECTS"}:
+        if act == "SELECT_OBJECTS":
+            from ..operators import material as material_ops
+            hits = material_ops.select_users(context, mat)
+            results.result(self, f"{len(hits)} object(s) with {mat.name}")
+            return {'FINISHED'}
+        if act == "FRAME_OBJECTS":
             hits = _users(context, mat)
             for o in context.view_layer.objects:
                 o.select_set(o in hits)
