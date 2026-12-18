@@ -62,6 +62,6 @@ def test_saved_separate_off_keeps_the_copy_in_the_mesh():
         option_windows.store("duplicate_face", {"separate": True, "offset": 0.0})
         _cube()
         assert bpy.ops.allset.menu_item(item="Edit Mesh/Duplicate") == {'FINISHED'}
-        assert bpy.context.mode == 'OBJECT' and len(bpy.context.selected_objects) == 1
+        assert bpy.context.mode == 'OBJECT' and len(bpy.context.selected_objects) == 2     # the mesh and the copy
     finally:
         option_windows.store("duplicate_face", old)

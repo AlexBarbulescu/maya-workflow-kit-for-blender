@@ -15,8 +15,9 @@ from .. import i18n, undo_steps
 # --- Smooth ------------------------------------------------------------------------------------
 # Smooth with the menu's default options (divisions 1, continuity 1, keep border / selection border,
 # OpenSubdiv "sharp edges and corners"): Catmull-Clark on the chosen faces. A vertex moves
-# only when all its faces are smoothed (mesh-border vertices along the border curve, corners stay); edges between two
-# smoothed faces get the Catmull-Clark edge point, other edges their midpoint. Unsmoothed neighbours keep the new
+# only when all its faces are smoothed (mesh-border vertices stay with Keep Border on; off: they move along the border
+# curve, and the mesh's corners stay unless only some faces are smoothed); edges between two smoothed faces get the
+# Catmull-Clark edge point, other edges their midpoint. Unsmoothed neighbours keep the new
 # midpoints as extra vertices (Maya's n-gons).
 
 def _same(a, b):
@@ -138,16 +139,19 @@ def _smooth_uvs(S, edges, layer, keep_map_borders, keep_border, continuity):
 
 
 def _smooth_once(bm, faces, continuity=1.0, keep_hard_edge=False, keep_selection_border=True, centre=None,
-                 uvs=None):
+                 uvs=None, keep_border=True):
     """One level on ``faces``. ``continuity`` (Continuity, 0..1) blends each moved point between its place
     on the plain split (corners stay, edge points at the middle) and its Catmull-Clark place; 1 = Catmull-Clark.
     Like Maya's: ``keep_hard_edge`` keeps hard edges where they are (their points at the middle, their vertices in
     place); ``keep_selection_border`` off lets a vertex on the border of the smoothed faces slide along it (the
-    border edges act as creases) instead of staying in place. ``centre`` (face -> point) places each face's new
+    border edges act as creases) instead of staying in place; ``keep_border`` (Keep Border) keeps the mesh-border
+    vertices in place, off they move along the mesh border (and, with only some faces smoothed, along the border of
+    the smoothed faces too, corners included). ``centre`` (face -> point) places each face's new
     middle vertex (default: the mean of its corners). ``uvs`` = (Keep Map Borders, Keep Border) smooths the UVs
     too (Maya's Smooth UVs, ``_smooth_uvs``); None splits them evenly."""
     from mathutils import Vector
     S = set(faces)
+    partial = len(S) < len(bm.faces)
     fp = {f: (centre(f) if centre is not None else f.calc_center_median()) for f in S}
     edges = {e for f in S for e in f.edges}
     hard = {e for e in edges if not e.smooth} if keep_hard_edge else set()
@@ -167,13 +171,13 @@ def _smooth_once(bm, faces, continuity=1.0, keep_hard_edge=False, keep_selection
         if not all(f in S for f in lf):
             if not keep_selection_border:
                 rim = [e for e in v.link_edges if e in edges and sum(1 for f in e.link_faces if f in S) == 1]
-                if len(rim) == 2 and not v.is_boundary:
+                if len(rim) == 2 and (not keep_border or not v.is_boundary):
                     o = [e.other_vert(v).co for e in rim]
                     vp[v] = v.co.lerp(v.co * 0.75 + (o[0] + o[1]) * 0.125, continuity)
             continue
         if v.is_boundary:
             border = [e for e in v.link_edges if e.is_boundary]
-            if len(border) == 2 and len(lf) > 1:
+            if len(border) == 2 and (len(lf) > 1 or partial) and not keep_border:
                 o = [e.other_vert(v).co for e in border]
                 vp[v] = v.co.lerp(v.co * 0.75 + (o[0] + o[1]) * 0.125, continuity)
             continue
@@ -234,15 +238,17 @@ def _smooth_once(bm, faces, continuity=1.0, keep_hard_edge=False, keep_selection
     return new_faces
 
 
-def smooth(bm, faces, divisions=1, continuity=1.0, keep_hard_edge=False, keep_selection_border=True, uvs=None):
-    """Maya Smooth on ``faces`` (``divisions`` levels, Maya's Continuity, Keep Hard Edge, Keep Selection Border;
-    ``uvs`` = (Keep Map Borders, Keep Border) with Smooth UVs on). Returns the new faces (selected)."""
+def smooth(bm, faces, divisions=1, continuity=1.0, keep_hard_edge=False, keep_selection_border=True, uvs=None,
+           keep_border=True):
+    """Maya Smooth on ``faces`` (``divisions`` levels, Maya's Continuity, Keep Hard Edge, Keep Selection Border,
+    Keep Border; ``uvs`` = (Keep Map Borders, Keep Border) with Smooth UVs on). Returns the new faces (selected)."""
     faces = list(faces)
     continuity = max(0.0, min(1.0, float(continuity)))
     for _ in range(max(0, divisions)):
         if not faces:
             break
-        faces = _smooth_once(bm, faces, continuity, keep_hard_edge, keep_selection_border, uvs=uvs)
+        faces = _smooth_once(bm, faces, continuity, keep_hard_edge, keep_selection_border, uvs=uvs,
+                             keep_border=keep_border)
     bm.normal_update()
     return faces
 
@@ -283,7 +289,7 @@ def _build_smooth(bm, params, unit):
             uvs = (int(params.get("keep_map_borders", 1)), bool(params.get("keep_border", True)))
         faces = smooth(bm, targets, int(params["divisions"]), params.get("continuity", 1.0),
                        bool(params.get("keep_hard_edge", False)), bool(params.get("keep_selection_border", True)),
-                       uvs)
+                       uvs, bool(params.get("keep_border", True)))
     bm.select_flush_mode()
     return list({v for f in faces if f.is_valid for v in f.verts})
 
@@ -407,7 +413,8 @@ class ALLSET_OT_smooth_edit(bpy.types.Operator):
         description="The UVs are smoothed like the points (off: they are split evenly)")
     keep_border: bpy.props.BoolProperty(
         name="Keep Border", default=True, options={'SKIP_SAVE'},
-        description="With Smooth UVs, the UV corners of the mesh border stay where they are")
+        description="Vertices on the mesh border stay where they are (off: they slide along it); with Smooth UVs "
+                    "the UV corners of the mesh border stay too")
     keep_map_borders: bpy.props.IntProperty(
         name="Keep Map Borders", default=1, min=0, max=2, options={'SKIP_SAVE'},
         description="With Smooth UVs: None lets the UV points on map borders slide along them, Internal and All "

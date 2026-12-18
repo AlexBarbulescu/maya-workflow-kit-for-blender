@@ -299,7 +299,7 @@ def test_extract_separates_and_shows_its_poly_chip_off():
     assert rec is not None and rec.spec is nodes.EXTRACT and len(bmesh.from_edit_mesh(ob.data).verts) == n + 4
 
 
-def test_reduce_and_remesh_boxes_drive_the_modifier():
+def test_reduce_box_drives_the_modifier():
     _clear()
     bpy.ops.mesh.primitive_uv_sphere_add()
     ob = bpy.context.active_object
@@ -319,14 +319,26 @@ def test_reduce_and_remesh_boxes_drive_the_modifier():
     assert in_view.drag_value(node, "percentage", 40.0, 10) == 41.0
     assert node.apply(bpy.context, {"termination": 2, "triangle_count": 100})
     assert not in_view.greyed(node, "triangle_count") and node.params["termination"] == 2
-    assert bpy.ops.allset.remesh() == {'FINISHED'}
-    node = target.object_node(ob)
-    assert node.name == "polyRemesh1" and in_view.greyed(node, "smooth_strength")
+
+
+def test_remesh_is_an_editable_node():
+    _clear()
+    bpy.ops.mesh.primitive_uv_sphere_add()
+    ob = bpy.context.active_object
     me = ob.data
     mean = sum((me.vertices[e.vertices[0]].co - me.vertices[e.vertices[1]].co).length for e in me.edges) / len(me.edges)
-    assert abs(ob.modifiers[-1].voxel_size - mean) < 1e-5, "Mesh > Remesh starts at the mean edge length"
-    assert node.apply(bpy.context, {"max_edge_length": 0.2})
-    assert abs(ob.modifiers[-1].voxel_size - 0.2) < 1e-6
+    assert bpy.ops.allset.remesh() == {'FINISHED'}
+    assert not ob.modifiers, "Mesh > Remesh builds real triangles"
+    node = target.object_node(ob)
+    assert node is not None and node.name == "polyRemesh1" and extrude.SHOWN.get("ob") == ob.name
+    assert node.spec.view_fields == ("max_edge_length", "collapse_threshold", "smooth_strength")
+    unit = _mod(".operators.units").maya_unit(bpy.context.scene)
+    rec = extrude.RECORDS[ob.name]
+    assert abs(rec.params["max_edge_length"] * unit - mean) < 1e-5, "Mesh > Remesh starts at the mean edge length"
+    assert all(len(p.vertices) == 3 for p in me.polygons)
+    n = len(me.vertices)
+    assert bpy.ops.allset.remesh_edit(max_edge_length=rec.params["max_edge_length"] * 0.5) == {'FINISHED'}
+    assert len(ob.data.vertices) > n and extrude.RECORDS[ob.name].name == "polyRemesh1"
 
 
 # --- row drag like Maya ------------------------------------------------------------------------------------------

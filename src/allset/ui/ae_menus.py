@@ -6,7 +6,7 @@ Related: ``attribute_editor`` (registers the menus), ``ae_operators``."""
 
 import bpy
 
-from .ae_nodes import ae_node, hidden_types, tabs
+from .ae_nodes import ae_node, current_tab, hidden_types, tabs
 
 
 # --- Maya AE chrome ---------------------------------------------------------------------------------
@@ -43,20 +43,50 @@ def _greyed(layout, path, text):
     layout.operator("allset.menu_unavailable", text=text).item = f"{AE}/{path}"
 
 
+# Maya's List > <category> submenus (they list the nodes of one type; greyed while the tab isn't pinned)
+LIST_TYPES = (
+    ("Dynamics", ("Particles", "Emitters", "Springs", "Gravity Fields", "Drag Fields", "Air Fields", "Newton Fields",
+                  "Radial Fields", "Turbulence Fields", "Uniform Fields", "Vortex Fields", "Rigid Solver",
+                  "Rigid Bodies", "Rigid Constraints", "Fluids", "Hair", "nCloths", "nParticles", "nRigids",
+                  "Dynamic Constraints")),
+    ("Kinematics", ("Joints", "Handles", "IK Systems", "IK Solvers")),
+    ("Deformers", ("All Deformers", "Blend Shape", "Cluster", "Flexor", "Jiggle", "Lattice", "Nonlinear", "Sculpt",
+                   "Wire", "Wrap")),
+    ("Lights", ("All Lights", "Spot Light", "Direction Light", "Point Light", "Ambient Light", "Volume Light",
+                "Area Light")),
+    ("Shading", ("Shading Groups", "-", "All Textures", "2D Textures", "3D Textures", "Environment Textures")),
+)
+
+
+def _list_type_menu(category, rows):
+    def draw(self, context):
+        for text in rows:
+            if text == "-":
+                self.layout.separator()
+            else:
+                _greyed(self.layout, "List/Dynamics", text)
+    return type(f"ALLSET_MT_ae_list_{category.lower()}", (bpy.types.Menu,), {"bl_label": category, "draw": draw})
+
+
+LIST_TYPE_MENUS = tuple(_list_type_menu(category, rows) for category, rows in LIST_TYPES)
+
+
 class ALLSET_MT_ae_list(bpy.types.Menu):
     bl_label = "List"
 
     def draw(self, context):
         layout = self.layout
         wm = context.window_manager
-        layout.prop(wm, "allset_ae_auto_load")
+        layout.prop(wm, "allset_ae_pin")
         row = layout.row()
-        row.enabled = not wm.allset_ae_auto_load      # Maya greys it while Auto Load is on (ae bars)
+        row.enabled = not wm.allset_ae_auto_load      # Maya greys these while the tab isn't pinned
         row.operator("allset.ae_load", text="Load Selected Attributes")
         _greyed(layout, "List/Selected Items", "Selected Items")
         layout.separator()
-        for name in ("Dynamics", "Kinematics", "Deformers", "Lights", "Shading"):
-            _greyed(layout, "List/Dynamics", name)
+        col = layout.column()
+        col.enabled = not wm.allset_ae_auto_load
+        for menu in LIST_TYPE_MENUS:
+            col.menu(menu.__name__)
 
 
 class ALLSET_MT_ae_selected(bpy.types.Menu):
@@ -126,12 +156,19 @@ class ALLSET_MT_ae_show(bpy.types.Menu):
         layout = self.layout
         layout.menu(ALLSET_MT_ae_node_types.__name__)
         layout.separator()
-        for text in ("Add New Filter Type...", "Add Filter Types for Selected", "Save Show Preset"):
+        for text in ("Add New Filter Type...", "Add Filter Types for Selected", "Add Filter Types for Related"):
             _greyed(layout, "Show/Filters", text)
         layout.separator()
-        for text in ("Set Current View", "Set Global View"):
+        _greyed(layout, "Show/Filters", "Remove Filter Type")
+        layout.separator()
+        for text in ("Save Show Preset", "Load Show Preset"):
+            _greyed(layout, "Show/Filters", text)
+        layout.separator()
+        for text in ("Set Current View", "Set Global View", "Show default if no global view", "Show View Labels"):
             _greyed(layout, "Show/Views", text)
         layout.prop(context.window_manager, "allset_ae_show_notes")
+        layout.separator()
+        _greyed(layout, "Show/Views", "Show Color Managed Pots")
 
 
 class ALLSET_MT_ae_help(bpy.types.Menu):
@@ -153,13 +190,18 @@ class ALLSET_MT_ae_presets(bpy.types.Menu):
     bl_label = "Presets"
 
     def draw(self, context):
-        for text in ("Save attribute preset...", "Edit Presets..."):
+        # Maya: "Save <node type> Preset..." for the node of the tab shown
+        ob = ae_node(context)
+        key = current_tab(context, ob) if ob is not None else None
+        node = next((t[2] for t in tabs(ob) if t[0] == key), None) if ob is not None else None
+        save = f"Save {node} Preset..." if node else "Save attribute preset..."
+        for text in (save, "Edit Presets..."):
             _greyed(self.layout, "Presets", text)
 
 
 MENU_BAR = (("List", "ALLSET_MT_ae_list"), ("Selected", "ALLSET_MT_ae_selected"), ("Focus", "ALLSET_MT_ae_focus"),
             ("Attributes", "ALLSET_MT_ae_attributes"), ("Display", "ALLSET_MT_ae_display"),
             ("Show", "ALLSET_MT_ae_show"), ("Help", "ALLSET_MT_ae_help"))
-MENUS = (ALLSET_MT_ae_list, ALLSET_MT_ae_selected, ALLSET_MT_ae_focus, ALLSET_MT_ae_attributes,
+MENUS = (*LIST_TYPE_MENUS, ALLSET_MT_ae_list, ALLSET_MT_ae_selected, ALLSET_MT_ae_focus, ALLSET_MT_ae_attributes,
          ALLSET_MT_ae_attribute_names, ALLSET_MT_ae_display, ALLSET_MT_ae_node_types, ALLSET_MT_ae_show,
          ALLSET_MT_ae_help, ALLSET_MT_ae_presets)

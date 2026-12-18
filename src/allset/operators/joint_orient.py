@@ -9,9 +9,9 @@ Rules (Maya 2026 behaviour):
   (P1 − P0) × (P2 − P0)), turned only when n · up < 0 (n · up = 0 keeps n: Maya leaves that tie to rounding); the
   secondary axis = w made perpendicular to a; w ∥ a = the minimal arc from the parent frame. No anti-flip rule.
 - without ``sao`` (traditional): c = a × (toward the parent; a top joint: toward the world origin); c = 0 -> the axis of
-  a's smallest component in the parent frame (ties: the later axis), made perpendicular to a; rows oj[0] = a,
+  a's smallest component in the joint's own current frame (ties: the later axis), made perpendicular to a; rows oj[0] = a,
   oj[2] = c, oj[1] = c × a (even order) / a × c (odd order).
-- an end joint takes the parent's frame with ``sao`` + ``aos``, else the world axes; several children: the first; a
+- an end joint takes the parent's frame with ``sao`` + ``aos``, else it keeps its own frame; several children: the first; a
   zero-length child: jointOrient 0 (the parent's frame) with a secondary axis, unchanged without.
 
 Everything is in one space (armature space); frames are 3x3 matrices whose columns are the Maya X, Y, Z axes. The Maya
@@ -67,13 +67,13 @@ def _frame(oj, prim, sec):
     return m
 
 
-def _traditional(oj, a, b, parent):
+def _traditional(oj, a, b, own):
     c = np.cross(a, b)
     if np.linalg.norm(c) < EPS:
-        mags = np.abs(parent.T @ a)
+        mags = np.abs(own.T @ a)
         low = mags.min()
-        k = max(i for i in range(3) if mags[i] <= low + 1e-9)    # ties: the later axis
-        e = parent[:, k]
+        k = max(i for i in range(3) if mags[i] <= low + TIE)     # ties: the later axis
+        e = own[:, k]
         c = e - a * a.dot(e)
     c = _unit(c)
     # rows oj[0] = a, oj[2] = c, oj[1] = c x a (even) / a x c (odd)
@@ -131,7 +131,7 @@ def orient_frames(names, pos, parent_of, first_child, frames, world, oj="xyz", s
         else:
             child = first_child.get(name)
             if child is None:
-                F[name] = pframe.copy() if (sao and aos and par is not None) else W.copy()
+                F[name] = pframe.copy() if (sao and aos and par is not None) else frame_of(name).copy()
             else:
                 d = P[child] - P[name]
                 if np.linalg.norm(d) < EPS:
@@ -144,7 +144,7 @@ def orient_frames(names, pos, parent_of, first_child, frames, world, oj="xyz", s
                     a = _unit(d)
                     if sao is None:
                         b = (P[par] - P[name]) if par is not None else (_v(origin) - P[name])
-                        F[name] = _traditional(oj, a, b, pframe)
+                        F[name] = _traditional(oj, a, b, frame_of(name))
                     else:
                         up = world_up(sao, world)
                         w = up

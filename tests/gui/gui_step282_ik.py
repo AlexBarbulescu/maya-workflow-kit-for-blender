@@ -1,6 +1,6 @@
 """#181: in a real UI: Joint Tool 4 clicks (a leg / spine of 3 bones) -> Enter -> Skeleton > Create IK
-Handle (first joint, then the last) -> the kit solves the chain Maya's way -> move the handle: the end reaches it and
-every joint sits where the Maya-style rule puts it -> Twist 45 -> Ctrl+Z -> save + open keeps it."""
+Handle (first joint, then the last) -> Blender's IK solves the chain -> move the handle: the end reaches it and the
+bones keep their lengths -> Twist 45 -> Ctrl+Z -> save + open keeps it."""
 
 import os
 import sys
@@ -8,7 +8,6 @@ import tempfile
 from importlib import import_module
 
 import bpy
-import numpy as np
 from bpy_extras import view3d_utils
 from mathutils import Vector
 
@@ -75,33 +74,17 @@ def handle():
     return bpy.data.objects.get("ikHandle1")
 
 
-def expected():
-    """Joint positions of Maya's rule for the handle as it is now (the same solve, computed afresh)."""
-    ik_rp = mod(".operators.ik_rp")
-    multi = mod(".operators.ik_rp_multi")
-    h = handle()
-    arm, bones, _con = ik_rp.multi_chain(h)
-    k = mod(".operators.units").maya_unit()
-    chain, _axes, _sig = ik_rp.kit_chain(arm, bones, k)
-    solver = multi.Solver(chain)
-    goal = (arm.matrix_world.inverted() @ h.matrix_world.translation) / k
-    pv = arm.matrix_world.to_3x3().inverted() @ ik_rp.pole_vector(h)
-    import math
-    _x, _t, pos = solver.solve(np.array(goal), np.array(pv), math.radians(float(h.get(ik_rp.TWIST, 0.0))))
-    return [arm.matrix_world @ Vector((p * k).tolist()) for p in pos]
-
-
 def compare(label):
     bpy.context.view_layer.update()
     k = mod(".operators.units").maya_unit()
-    want = expected()
-    got = [joint(i) for i in range(len(want))]
-    worst = max((g - w).length for g, w in zip(got, want)) / k
+    got = [joint(i) for i in range(4)]
+    lengths = [(got[i + 1] - got[i]).length for i in range(3)]
+    C.setdefault("lengths", lengths)
+    stretch = max(abs(a - b) for a, b in zip(lengths, C["lengths"])) / k
     reach = (got[-1] - handle().matrix_world.translation).length / k
-    length = sum((got[i + 1] - got[i]).length for i in range(len(got) - 1))
-    inside = (handle().matrix_world.translation - got[0]).length < length * 0.98
-    check(f"{label}: joints on the Maya-style rule ({worst:.1e}), the end at the handle ({reach:.1e}, in reach {inside})",
-          worst < 1e-4 and (reach < 2e-3 or not inside))
+    inside = (handle().matrix_world.translation - got[0]).length < sum(lengths) * 0.98
+    check(f"{label}: bones keep their lengths ({stretch:.1e}), the end at the handle ({reach:.1e}, in reach {inside})",
+          stretch < 1e-4 and (reach < 2e-3 or not inside))
 
 
 @step
@@ -164,7 +147,7 @@ def s_handle():
     if h is None:
         return
     ik_rp = mod(".operators.ik_rp")
-    check("the kit solves the 3-bone RP chain", h.get(ik_rp.MULTI) == 1)
+    check("Blender's IK solves the 3-bone RP chain", ik_rp.MULTI not in h.keys())
     k = mod(".operators.units").maya_unit()
     with ov():
         bpy.ops.transform.translate('EXEC_DEFAULT', True, value=(0.6 * k, -0.4 * k, -0.8 * k))

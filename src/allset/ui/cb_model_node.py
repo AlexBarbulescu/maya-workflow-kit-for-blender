@@ -19,6 +19,7 @@ from ..operators import poly_attribute_nodes  # noqa: F401  registers polyBridge
 from ..operators import poly_average  # noqa: F401  registers polyAverageVertex
 from ..operators import poly_nodes  # noqa: F401  registers Merge / Wedge / Edit Edge Flow / Circularize / Chamfer
 from ..operators import poly_smooth  # noqa: F401  registers polySmoothFace
+from ..operators import poly_remesh  # noqa: F401  registers polyRemesh
 from ..operators import shape_history  # noqa: F401  tnt: registers shading/deletion before building text proxies
 
 
@@ -33,7 +34,7 @@ def cb_record(context, ob):
     if ob is None:
         return None
     rec = (extrude.object_record(ob) if ob is not getattr(context, 'edit_object', None)
-           else extrude.current(ob))
+           else extrude.current(ob, cached=True))
     if rec is not None:
         from ..operators import model_history
         selected = model_history.selected(ob)

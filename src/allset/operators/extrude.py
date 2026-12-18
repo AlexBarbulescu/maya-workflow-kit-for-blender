@@ -324,10 +324,12 @@ _HANDLERS = (("load_pre", _on_load), ("undo_post", _on_undo), ("redo_post", _on_
 
 
 def register_handlers():
-    from . import bridge_curve, model_history
+    from . import bridge_curve, extrude_record, model_history
     bridge_curve.register()
     if model_history.changed not in bpy.app.handlers.depsgraph_update_post:
         bpy.app.handlers.depsgraph_update_post.append(model_history.changed)
+    if extrude_record._on_depsgraph not in bpy.app.handlers.depsgraph_update_post:
+        bpy.app.handlers.depsgraph_update_post.append(extrude_record._on_depsgraph)
     for name, fn in _HANDLERS:
         lst = getattr(bpy.app.handlers, name)
         if fn not in lst:
@@ -335,10 +337,12 @@ def register_handlers():
 
 
 def unregister_handlers():
-    from . import bridge_curve, model_history
+    from . import bridge_curve, extrude_record, model_history
     bridge_curve.unregister()
     if model_history.changed in bpy.app.handlers.depsgraph_update_post:
         bpy.app.handlers.depsgraph_update_post.remove(model_history.changed)
+    if extrude_record._on_depsgraph in bpy.app.handlers.depsgraph_update_post:
+        bpy.app.handlers.depsgraph_update_post.remove(extrude_record._on_depsgraph)
     model_history.clear()
     for name, fn in _HANDLERS:
         lst = getattr(bpy.app.handlers, name)

@@ -719,12 +719,17 @@ class ALLSET_MT_outliner_tree_sets(bpy.types.Menu):
     def draw(self, context):
         layout = self.layout
         layout.operator("allset.create_set", text="Create Set")
+        layout.operator("allset.menu_unavailable", text="Create Partition").item = "Outliner/Sets"
         layout.operator("allset.create_quick_select_set", text="Create Quick Select Set...")
-        if not context.selected_objects:
-            return
         layout.separator()
         layout.menu(ALLSET_MT_outliner_tree_add_set.__name__)
         layout.menu(ALLSET_MT_outliner_tree_remove_set.__name__)
+
+
+def _no_sets(layout):
+    row = layout.row()
+    row.enabled = False
+    row.label(text="No Applicable Sets")
 
 
 class ALLSET_MT_outliner_tree_add_set(bpy.types.Menu):
@@ -732,9 +737,12 @@ class ALLSET_MT_outliner_tree_add_set(bpy.types.Menu):
 
     def draw(self, context):
         from ..operators import sets
-        for coll in sets.all_sets():
+        found = sets.all_sets() if context.selected_objects else []
+        for coll in found:
             op = self.layout.operator("allset.set_edit", text=coll.name)
             op.name, op.action = coll.name, 'ADD'
+        if not found:
+            _no_sets(self.layout)
 
 
 class ALLSET_MT_outliner_tree_remove_set(bpy.types.Menu):
@@ -743,10 +751,21 @@ class ALLSET_MT_outliner_tree_remove_set(bpy.types.Menu):
     def draw(self, context):
         from ..operators import sets
         picked = set(context.selected_objects)
-        for coll in sets.all_sets():
-            if picked & set(coll.objects):
-                op = self.layout.operator("allset.set_edit", text=coll.name)
-                op.name, op.action = coll.name, 'REMOVE'
+        found = [coll for coll in sets.all_sets() if picked & set(coll.objects)]
+        for coll in found:
+            op = self.layout.operator("allset.set_edit", text=coll.name)
+            op.name, op.action = coll.name, 'REMOVE'
+        if not found:
+            _no_sets(self.layout)
+
+
+class ALLSET_MT_outliner_tree_display(bpy.types.Menu):
+    """The right-click Display submenu: Maya's Display menu without its first two items (they head the menu)"""
+    bl_label = "Display"
+
+    def draw(self, context):
+        from . import maya_outliner
+        maya_outliner.draw_display_items(self.layout, context.space_data)
 
 
 class ALLSET_MT_outliner_tree_hide(bpy.types.Menu):
@@ -809,6 +828,8 @@ class ALLSET_MT_outliner_tree(bpy.types.Menu):
         layout = self.layout
         layout.operator_context = 'INVOKE_REGION_WIN'
         space = context.space_data
+        from . import maya_outliner
+        maya_outliner.draw_dag_only(layout, "Show DAG Objects Only")
         if space is not None and space.type == 'OUTLINER':
             layout.prop(space, "use_filter_object_content", text="Shapes")
         layout.separator()
@@ -818,10 +839,15 @@ class ALLSET_MT_outliner_tree(bpy.types.Menu):
             layout.operator(ALLSET_OT_outliner_set_active_camera.bl_idname, icon='CAMERA_DATA').camera = cam
         layout.menu(ALLSET_MT_outliner_tree_hide.__name__)
         layout.separator()
+        layout.operator("allset.menu_unavailable", text="Reference").item = "Outliner/Reference"
+        layout.operator("allset.menu_unavailable", text="Scene Assembly").item = "Outliner/Scene Assembly"
         layout.menu(ALLSET_MT_outliner_tree_sets.__name__)
+        layout.operator("allset.menu_unavailable", text="Asset").item = "Outliner/Asset"
         layout.separator()
-        layout.menu("ALLSET_MT_outliner_display", text="Display")
+        layout.menu(ALLSET_MT_outliner_tree_display.__name__)
         layout.menu("ALLSET_MT_outliner_show", text="Show")
+        layout.separator()
+        layout.operator("allset.menu_unavailable", text="Render Setup").item = "Outliner/Render Setup"
 
 
 class ALLSET_OT_outliner_tree_menu(bpy.types.Operator):
@@ -873,7 +899,8 @@ class ALLSET_OT_outliner_tree_delete(bpy.types.Operator):
 classes = (ALLSET_PT_outliner_tree_rename, ALLSET_OT_outliner_tree_rename, ALLSET_OT_outliner_tree_reveal,
            ALLSET_OT_outliner_tree_walk, ALLSET_OT_outliner_tree_hide, ALLSET_OT_outliner_tree_show_all,
            ALLSET_MT_outliner_tree_sets, ALLSET_MT_outliner_tree_add_set, ALLSET_MT_outliner_tree_remove_set,
-           ALLSET_MT_outliner_tree_hide, ALLSET_MT_outliner_tree, ALLSET_OT_outliner_tree_menu,
+           ALLSET_MT_outliner_tree_hide, ALLSET_MT_outliner_tree_display, ALLSET_MT_outliner_tree,
+           ALLSET_OT_outliner_tree_menu,
            ALLSET_OT_outliner_set_active_camera,
            ALLSET_OT_outliner_tree_delete)
 

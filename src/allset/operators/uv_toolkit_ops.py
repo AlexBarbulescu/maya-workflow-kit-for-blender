@@ -5,6 +5,9 @@
   bounding box; with the UV Shell mask whole shells move, each shell's box to the box of all selected shells.
 - Straighten UVs: selected UV edges within the angle tolerance of the U (V) axis are lined up, each connected run
   of them on the centre of its bounding box.
+- Linear Align: the selected UVs go onto one straight line: its direction is that from the left to the right one of
+  the two selected UVs farthest apart, turned toward the U axis to whole degrees, and it runs half-way between the
+  UVs farthest out on either side of it; each UV moves straight across onto it.
 - Unfold Along U / V: the selected UVs are unfolded along one axis only, all the way in one run; the other
   coordinate of every UV stays and the unselected UVs of a shell hold the selected ones in place.
 - Straighten Shell: the selected UV edge loop becomes a straight line along U or V (its UV length kept, its UVs spaced
@@ -29,7 +32,7 @@ from mathutils import Vector
 from .. import compat, i18n, results, undo_steps
 from . import uv_tools, uv_transform
 from .uv_modify import all_points, selected_ids
-from .uv_shells import _index_loops, _meshes, _poll, owner_map
+from .uv_shells import _index_loops, _meshes, _poll, owner_map, selected_points
 
 AXES = (('U', "U", ""), ('V', "V", ""))
 STRAIGHTEN_TOLERANCE = 30.0          # degrees
@@ -222,6 +225,67 @@ class ALLSET_OT_uv_straighten_uvs(bpy.types.Operator):
         return {'FINISHED'}
 
 
+# --- Linear Align ---------------------------------------------------------------------------------------------
+
+def _far_pair(ps):
+    """Two of the points far apart (the farthest from the first, then the farthest from that one)."""
+    a = max(range(len(ps)), key=lambda i: (ps[i] - ps[0]).length_squared)
+    b = max(range(len(ps)), key=lambda i: (ps[i] - ps[a]).length_squared)
+    return a, b
+
+
+def linear_align(points, uv):
+    """Move the UVs (lists of loops) onto one line, Maya Linear Align. Returns the number of UVs moved."""
+    ps = [Vector(p[0][uv].uv) for p in points]
+    if len(ps) < 2:
+        return 0
+    a, b = _far_pair(ps)
+    d = ps[b] - ps[a]
+    if d.length_squared <= 1e-20:
+        return 0
+    if d.x < 0 or (d.x == 0 and d.y < 0):
+        d = -d
+    ang = math.radians(math.trunc(math.degrees(math.atan2(d.y, d.x))))
+    nrm = Vector((-math.sin(ang), math.cos(ang)))
+    off = [p.dot(nrm) for p in ps]
+    mid = (max(off) + min(off)) / 2
+    moved = 0
+    for pt, p, o in zip(points, ps, off):
+        q = p - (o - mid) * nrm
+        if (q - p).length_squared > 1e-24:
+            moved += 1
+        for l in pt:
+            l[uv].uv = q
+    return moved
+
+
+@undo_steps.no_redo_panel
+class ALLSET_OT_uv_linear_align(bpy.types.Operator):
+    """Line the selected UVs up on one straight line through them (Maya Linear Align)"""
+    bl_idname = "allset.uv_linear_align"
+    bl_label = "Linear Align"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    poll = classmethod(lambda cls, context: _poll(context))
+
+    def execute(self, context):
+        synced = uv_tools.sync(context)
+        picked = 0
+        for ob in _meshes(context):
+            bm = bmesh.from_edit_mesh(ob.data)
+            uv = bm.loops.layers.uv.verify()
+            pts = selected_points(bm, uv, synced)
+            if len(pts) < 2:
+                continue
+            picked += len(pts)
+            if linear_align(pts, uv):
+                bmesh.update_edit_mesh(ob.data)
+        if not picked:
+            self.report({'WARNING'}, "Select two or more UVs")
+            return {'CANCELLED'}
+        return {'FINISHED'}
+
+
 # --- Unfold Along U / V ---------------------------------------------------------------------------------------
 
 def _quad_split(loops):
@@ -331,15 +395,17 @@ def uv_chain(ids, island, where):
 
 def straight_line(points, uv):
     """Where the UVs ``points`` (a line, in order) go: on a line along the nearer of U and V to the direction from the
-    first to the last, through the middle of those two, as long as the UV line was, each UV as far along as its mesh
-    edges are."""
+    first to the last, through the middle of those two, as long as the distance between those two (a bent line comes
+    out shorter than it was, like Maya), each UV as far along as its mesh edges are."""
     p = [pt[0][uv].uv.copy() for pt in points]
     steps = [(points[k + 1][0].vert.co - points[k][0].vert.co).length for k in range(len(points) - 1)]
     total = sum(steps)
     if total <= 1e-12:
         return None
-    length = sum((p[k + 1] - p[k]).length for k in range(len(p) - 1)) or total     # UVs on one spot: 3D length
     chord = p[-1] - p[0]
+    length = chord.length
+    if length <= 1e-12:          # a closed line or UVs on one spot: the UV line's own length, else the 3D length
+        length = sum((p[k + 1] - p[k]).length for k in range(len(p) - 1)) or total
     if abs(chord.x) >= abs(chord.y):
         d = Vector((math.copysign(1.0, chord.x), 0.0))
     else:
@@ -802,9 +868,9 @@ class ALLSET_OT_uv_tool_settings(bpy.types.Operator):
         return {'FINISHED'}
 
 
-classes = (ALLSET_PG_uv_toolkit, ALLSET_OT_uv_align_to, ALLSET_OT_uv_straighten_uvs, ALLSET_OT_uv_unfold_along,
-           ALLSET_OT_uv_straighten_shell, ALLSET_OT_uv_randomize, ALLSET_OT_uv_tool_settings, ALLSET_OT_uv_measure,
-           ALLSET_OT_uv_measure_pixel_distance)
+classes = (ALLSET_PG_uv_toolkit, ALLSET_OT_uv_align_to, ALLSET_OT_uv_straighten_uvs, ALLSET_OT_uv_linear_align,
+           ALLSET_OT_uv_unfold_along, ALLSET_OT_uv_straighten_shell, ALLSET_OT_uv_randomize, ALLSET_OT_uv_tool_settings,
+           ALLSET_OT_uv_measure, ALLSET_OT_uv_measure_pixel_distance)
 
 
 def register_props():

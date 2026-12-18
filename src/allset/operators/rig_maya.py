@@ -22,7 +22,8 @@ from .joints import _InEditMode
 from .ik_spline_handle import (SPLINE_RESOLUTION, SPLINE_SAMPLES, SPLINE_STATUS,  # noqa: F401
                                ALLSET_OT_ik_spline_handle, create_spline_ik, fit_cubic, fit_spans)
 from .skin_influences import (DROPOFF_PROP, MAX_INFLUENCES, MAX_INFLUENCES_PROP,  # noqa: F401
-                              ALLSET_OT_add_influence, ALLSET_OT_hammer_weights, ALLSET_OT_remove_influence,
+                              ALLSET_OT_add_influence, ALLSET_OT_hammer_weights, ALLSET_OT_smooth_skin_weights,
+                              ALLSET_OT_remove_influence,
                               ALLSET_OT_remove_unused_influences, _influence_groups, _joint_segments, add_influence,
                               hammer, maya_add_weights, normalize, remove_influence, unused_influences)
 from .cluster_soft_mod import (SOFT_MOD_RADIUS, ALLSET_OT_cluster, ALLSET_OT_soft_mod,  # noqa: F401
@@ -198,4 +199,5 @@ class ALLSET_OT_assume_preferred_angle(_PoseBones, bpy.types.Operator):
 
 classes = (ALLSET_OT_reroot_skeleton, ALLSET_OT_set_preferred_angle, ALLSET_OT_assume_preferred_angle,
            ALLSET_OT_ik_spline_handle, ALLSET_OT_add_influence, ALLSET_OT_remove_influence,
-           ALLSET_OT_remove_unused_influences, ALLSET_OT_hammer_weights, ALLSET_OT_cluster, ALLSET_OT_soft_mod)
+           ALLSET_OT_remove_unused_influences, ALLSET_OT_hammer_weights, ALLSET_OT_smooth_skin_weights,
+           ALLSET_OT_cluster, ALLSET_OT_soft_mod)

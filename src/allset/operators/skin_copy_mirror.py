@@ -306,8 +306,7 @@ def mirror_weights(mesh, axis=0, positive_to_negative=True, modes=("CLOSEST_JOIN
         total = out[np.ix_(dst, infl)].sum(axis=1, keepdims=True)
         out[np.ix_(dst, infl)] = np.divide(out[np.ix_(dst, infl)], total, out=out[np.ix_(dst, infl)],
                                            where=total > 0)
-    skin_basics.write(mesh, groups, out, dst)
-    skin_basics.enforce_max(mesh)
+    skin_basics.write(mesh, groups, out, dst)       # like Maya: the mirror keeps every influence it copies
     return len(dst)
 
 

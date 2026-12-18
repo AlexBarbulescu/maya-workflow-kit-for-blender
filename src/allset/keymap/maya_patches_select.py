@@ -139,7 +139,8 @@ def patch_select_2d(kd, touched):
 # view's X-ray flag for the drag, then PASS_THROUGH to view3d.select_box / select_lasso.
 SELECT_DRAG_KEYMAPS = ("3D View Tool: Select Box", "3D View Tool: Select Box (fallback)",
                        "3D View Tool: Select Lasso", "3D View Tool: Select Lasso (fallback)",
-                       "3D View Tool: Tweak (fallback)")       # issue #205: the marquee copied there (below)
+                       "3D View Tool: Tweak (fallback)",       # issue #205: the marquee copied there (below)
+                       "3D View Tool: Move", "3D View Tool: Rotate", "3D View Tool: Scale")      # #754 (below)
 
 
 def patch_select_through(kd):
@@ -161,10 +162,23 @@ TWEAK_FALLBACK_MARQUEE = (("3D View Tool: Tweak (fallback)", "3D View Tool: Sele
                           ("Image Editor Tool: Uv, Tweak (fallback)", "Image Editor Tool: Uv, Select Box (fallback)"))
 
 
+# #754: the Maya pre-selection highlight is a gizmo, so over a mesh Blender hands a Move / Rotate / Scale tool drag to
+# the tool's own keymap (drag = move / rotate / scale the selection) instead of its Select Box fallback. In Maya a drag
+# off the manipulator is a marquee wherever it starts: those keymaps get the fallback's marquee in place of their drag
+# item (the manipulator's handles run from the gizmo map, ahead of the tool keymap).
+TRANSFORM_TOOL_DRAG = (("3D View Tool: Move", "transform.translate"), ("3D View Tool: Rotate", "transform.rotate"),
+                       ("3D View Tool: Scale", "transform.resize"))
+TRANSFORM_TOOL_MARQUEE_FROM = "3D View Tool: Select Box (fallback)"
+
+
 def patch_tweak_fallback(kd):
     for tweak, box in TWEAK_FALLBACK_MARQUEE:
         for idname, event, props in list(kd.items(box)):
             _add(kd, tweak, idname, dict(event), patch.props_dict(props), shadows=(tweak,))
+    for km, idname in TRANSFORM_TOOL_DRAG:
+        kd.remove(km, idname, type="LEFTMOUSE", value="CLICK_DRAG")
+        for box_id, event, props in list(kd.items(TRANSFORM_TOOL_MARQUEE_FROM)):
+            _add(kd, km, box_id, dict(event), patch.props_dict(props), shadows=(km,))
 
 
 # #172: Maya UV Shell selection (operators/uv_shell_select.py) — a click picks the whole UV shell, a box /

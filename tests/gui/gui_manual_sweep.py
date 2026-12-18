@@ -3210,7 +3210,7 @@ def _m64_2_one_setup():
     src = min(b.verts, key=lambda v: vdepth(ob, v.co))
     nbrs = sorted((e.other_vert(src) for e in src.link_edges), key=lambda v: vdepth(ob, v.co))
     C["src"], C["dst"], C["other"] = src.co.copy(), nbrs[0].co.copy(), nbrs[1].co.copy()
-    set_selected(ob, [C["other"]])     # a selected vertex elsewhere; drag an unselected one
+    set_selected(ob, [C["other"]])     # a selected vertex elsewhere; drag an unselected one: it goes too
     C["n0"] = nverts(ob)
 
 
@@ -3219,8 +3219,10 @@ drag("m64_2_one", lambda: wpt(OB(), C["src"]), lambda: wpt(OB(), C["dst"]), move
 
 @named("m64_2_one_check")
 def _m64_2_one_check():
-    check(f"[M64-2] dragging an unselected vertex merges only it ({C['n0']} -> {nverts(OB())})",
-          nverts(OB()) == C["n0"] - 1)
+    ob = OB()
+    check(f"[M64-2] dragging an unselected vertex takes the selected one too, like Maya ({C['n0']} -> {nverts(ob)})",
+          nverts(ob) == C["n0"] - 2)
+    check("[M64-2] nothing is selected after the weld", not any(v.select for v in emesh(ob).verts))
     hover()
     key('Z', ctrl=True)
 
@@ -3890,6 +3892,12 @@ def _m65_4_redo_check():
     rec = iv().cb_record(bpy.context, ob)
     b.verts[rec.cap_verts[0]].co.x += 0.1 * k()      # a vertex of the extruded faces moved by hand
     bmesh.update_edit_mesh(ob.data)
+
+
+@named("m65_4_hand_check")
+def _m65_4_hand_check():
+    # the next step: the rows are a redraw's answer, which the mesh's geometry update drops before the next redraw
+    ob = OB()
     check(f"[M65-4] after moving its vertices by hand the rows are gone ({iv().cb_record(bpy.context, ob)})",
           iv().cb_record(bpy.context, ob) is None)
 

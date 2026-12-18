@@ -447,10 +447,10 @@ def unregister_props():
     del bpy.types.Scene.allset_live
 
 
-# --- Step Snap (Move/Rotate/Scale tool option, S3) -----------------------------------------------
+# --- Step Snap (Move/Rotate/Scale tool option) -----------------------------------------------
 
 STEP_FLAGS = {'TRANSLATE': "use_snap_translate", 'ROTATE': "use_snap_rotate", 'RESIZE': "use_snap_scale"}
-MAYA_ROTATE_STEP = 0.2617993877991494      # 15 degrees (Rotate tool snapValue, S3)
+MAYA_ROTATE_STEP = 0.2617993877991494      # 15 degrees (Rotate tool snapValue)
 
 
 # Issue #139: Blender's use_snap_translate / rotate / scale ("Affect") switch *all* snapping off for that

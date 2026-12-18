@@ -196,8 +196,8 @@ def _rings(bm, v, k):
 
 def extrude_vertices(bm, verts, width=0.5, length=1.0, divisions=1, unit=1.0, **_unused):
     """Maya polyExtrudeVertex: the vertex becomes the tip of a cone, ``length`` (Maya units) along the mean normal
-    of its faces; the base ring sits at ``width`` x each edge from it; ``divisions`` rings in between. The tip
-    vertices end up selected. Returns the new / moved vertices."""
+    of its faces; the base ring sits at ``width`` x each edge from it; ``divisions`` rings in between. Like Maya,
+    the tips and every new vertex (base ring and rings) end up selected. Returns the new / moved vertices."""
     bm.normal_update()
     verts = [v for v in verts if v.is_valid and v.link_faces]
     tips = {v: v.co + _unit_or(sum((f.normal for f in v.link_faces), Vector()), (0.0, 0.0, 1.0)) * (length * unit)
@@ -214,8 +214,9 @@ def extrude_vertices(bm, verts, width=0.5, length=1.0, divisions=1, unit=1.0, **
         if k > 1:
             out += _rings(bm, v, k)
     deselect_all(bm)
-    for v in verts:
-        v.select_set(True)
+    for v in out:
+        if v.is_valid:
+            v.select_set(True)
     bm.select_flush_mode()
     bm.normal_update()
     return out

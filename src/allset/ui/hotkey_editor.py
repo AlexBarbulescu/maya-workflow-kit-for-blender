@@ -56,6 +56,9 @@ _LINKED = {
     ("3D View", "allset.hold", (("name", "'grid'"),)): (("UV Editor", "allset.hold", {"name": "uv_grid"}),),
     ("3D View", "allset.hold", (("name", "'point'"),)): (("UV Editor", "allset.hold", {"name": "uv_point"}),),
     ("3D View", "allset.hold", (("name", "'step'"),)): (("UV Editor", "allset.hold", {"name": "uv_step"}),),
+    # F8 over the UV Editor (keymap/maya_patches_view.py patch_display)
+    ("Object Non-modal", "allset.toggle_sel_mode", ()): tuple((name, "allset.toggle_sel_mode", {})
+                                                              for name in ("UV Editor", "Image")),
     # F9 - F12 / Alt+F12 over the UV Editor (keymap/maya_patches_mesh.py UV_EDITOR_COMPONENT_KEYS)
     **{(km, op, ((prop, repr(value)),)): tuple((name, "allset.uv_component", {"mode": comp})
                                                 for name in ("UV Editor", "Image"))
@@ -1187,7 +1190,9 @@ def register():
     wm.allset_hk_by = EnumProperty(name="Search by", update=_refresh_update, default="NAME",
                                    items=(("NAME", "Search by Name", "Find commands whose name contains the text"),
                                           ("HOTKEY", "Search by Hotkey", "Find commands bound to a key "
-                                                                         "(e.g. Ctrl+Z, Shift+Q, F8)")))
+                                                                         "(e.g. Ctrl+Z, Shift+Q, F8). A key finds "
+                                                                         "it with more modifiers too; modifiers "
+                                                                         "alone (Shift) find every key using them")))
     wm.allset_hk_category = EnumProperty(name="Category", items=category_items, update=_refresh_update)
     wm.allset_hk_capture = BoolProperty(name="Capturing a Key")
     wm.allset_hk_pending = StringProperty(name="Key in Use")     # the captured key's warning, waiting for Return

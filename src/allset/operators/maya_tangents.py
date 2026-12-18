@@ -5,15 +5,15 @@ Every Maya tangent type computes its own slope m (value per frame) from the keys
 plain cubic Hermite in time, i.e. Bezier handles at a third of each interval: in = (-h-/3, -m h-/3),
 out = (h+/3, m h+/3). Slope rules, key k with neighbours (t-, v-) and (t+, v+):
 
-- auto (the default type in Maya): first / last key flat; a middle key takes the central difference
-  m = (v+ - v-) / (t+ - t-), = 0 when the two secants s-, s+ differ in sign or m's sign differs from theirs (a zero
-  secant counts as positive), else |m| <= min(3|s-|, 3|s+|);
-- spline: the central difference for a middle key, the secant to the one neighbour for an end key;
-- clamped: the spline slope, but flat when a neighbour is within 0.05 in value (an end key compares its one
-  neighbour);
-- plateau: flat for end keys, keys equal to a neighbour and extremes; otherwise the spline slope unless the control
-  polygon of the segment before or after (with the neighbour key's own slope) passes the segment's key values, then
-  flat;
+- auto (the default type in Maya): flat for an end key and where the curve turns (the secants s-, s+ before and
+  after the key differ in sign, or one is 0); otherwise the spline slope held to |m| <= 3 min(|s-|, |s+|);
+- spline: the central difference m = (v+ - v-) / (t+ - t-) for a middle key, the secant to the one neighbour for an
+  end key;
+- clamped: the spline slope, but flat when a neighbour is within 0.05 in value (Maya's internal units: centimetres,
+  radians);
+- plateau: flat for end keys, extremes and keys level with a neighbour; otherwise the spline slope unless the control
+  polygon of the segment before or after (with the neighbour key's own slope on that side) leaves the segment's key
+  values, then flat;
 - flat: m = 0, handles at a third of the interval like every other type;
 - linear: the side points at its neighbouring key, m = the secant to it (0 on the side of an end key that has no
   neighbour). A segment is a straight line only when both of its keys are linear on the sides facing it.
@@ -49,55 +49,61 @@ CHARS = {"AUTO": "A", "SPLINE": "S", "CLAMPED": "C", "PLATEAU": "P", "FLAT": "F"
 KINDS = {c: k for k, c in CHARS.items()}
 # kinds that keep the key's stored type (they only change the handle type)
 KEEP = {"BREAK", "UNIFY"}
-CLAMP_TOL = 0.05            # Maya value units
+CLAMP_TOL = 0.05            # Maya internal units: centimetres, radians
 EQUAL_EPS = 1e-10
 FRAME_TOL = 1e-3
-_PASSES = 5
-
-
-def _sign(x):
-    return -1 if x < 0 else 1           # Maya counts a zero secant as positive
 
 
 # --- slope rules (pure) ---------------------------------------------------------------------------------------
 
-def slopes(times, values):
-    """Maya auto slope (value per frame) of every key of a curve whose keys are (times, values), times rising."""
-    n = len(times)
-    out = [0.0] * n
-    for k in range(1, n - 1):
-        h0, h1 = times[k] - times[k - 1], times[k + 1] - times[k]
-        if h0 <= 0 or h1 <= 0:
-            continue
-        s0 = (values[k] - values[k - 1]) / h0
-        s1 = (values[k + 1] - values[k]) / h1
-        m = (values[k + 1] - values[k - 1]) / (h0 + h1)
-        if _sign(s0) != _sign(s1) or _sign(m) != _sign(s0):
-            continue
-        lim = min(3.0 * abs(s0), 3.0 * abs(s1))
-        out[k] = max(-lim, min(lim, m))
-    return out
+def _secant(times, values, a, b):
+    dt = times[b] - times[a]
+    return (values[b] - values[a]) / dt if abs(dt) > 1e-9 else 0.0
 
 
 def spline_slope(times, values, k):
+    """Central difference for a middle key, the secant to its one neighbour for an end key."""
     n = len(times)
     if n < 2:
         return 0.0
-    a, b = (0, 1) if k == 0 else (n - 2, n - 1) if k == n - 1 else (k - 1, k + 1)
-    dt = times[b] - times[a]
-    return (values[b] - values[a]) / dt if dt > 1e-9 else 0.0
+    if k == 0:
+        return _secant(times, values, 0, 1)
+    if k == n - 1:
+        return _secant(times, values, n - 2, n - 1)
+    return _secant(times, values, k - 1, k + 1)
+
+
+def _monotone(times, values, k):
+    """(secant before, secant after) of a middle key, or None for an end key, an extreme or a key level with a
+    neighbour."""
+    if k == 0 or k == len(times) - 1:
+        return None
+    s0 = _secant(times, values, k - 1, k)
+    s1 = _secant(times, values, k, k + 1)
+    return (s0, s1) if s0 * s1 > 0 else None
+
+
+def auto_slope(times, values, k):
+    """Auto: flat for an end key and wherever the curve turns; otherwise the spline slope, held to at most three
+    times the shallower of the two secants so the curve never overshoots a key."""
+    sec = _monotone(times, values, k)
+    if sec is None:
+        return 0.0
+    lim = 3.0 * min(abs(sec[0]), abs(sec[1]))
+    return max(-lim, min(lim, spline_slope(times, values, k)))
+
+
+def slopes(times, values):
+    """Auto slope (value per frame) of every key of a curve whose keys are (times, values), times rising."""
+    return [auto_slope(times, values, k) for k in range(len(times))]
 
 
 def clamped_slope(times, values, k, tol=CLAMP_TOL):
-    n = len(times)
-    if n < 2:
-        return 0.0
-    v = values[k]
-    vp = values[k - 1] if k > 0 else values[k + 1]
-    vn = values[k + 1] if k < n - 1 else values[k - 1]
-    if abs(v - vp) > tol and abs(v - vn) > tol:
-        return spline_slope(times, values, k)
-    return 0.0
+    """The spline slope, but flat when a neighbouring key is within ``tol`` in value."""
+    for j in (k - 1, k + 1):
+        if 0 <= j < len(times) and abs(values[j] - values[k]) <= tol:
+            return 0.0
+    return spline_slope(times, values, k)
 
 
 def linear_slope(times, values, k, side):
@@ -105,34 +111,28 @@ def linear_slope(times, values, k, side):
     j = k - 1 if side == 0 else k + 1
     if not 0 <= j < len(times):
         return 0.0
-    dt = times[k] - times[j]
-    return (values[k] - values[j]) / dt if abs(dt) > 1e-9 else 0.0
+    return _secant(times, values, j, k)
 
 
-def _polygon(t0, v0, m0, t1, v1, m1):
-    """Lowest and highest point of a segment's control polygon (handles at a third of the segment)."""
+def _inside(t0, v0, m0, t1, v1, m1, eps):
+    """True when the segment's control polygon (handles at a third of the segment) stays between its key values."""
     d = (t1 - t0) / 3.0
-    ys = (v0, v0 + m0 * d, v1 - m1 * d, v1)
-    return min(ys), max(ys)
+    lo, hi = min(v0, v1) - eps, max(v0, v1) + eps
+    return lo <= v0 + m0 * d <= hi and lo <= v1 - m1 * d <= hi
 
 
-def _plateau(times, values, k, m_prev, m_next, eps):
-    n = len(times)
-    if k == 0 or k == n - 1:
+def plateau_slope(times, values, k, m_prev, m_next, eps=EQUAL_EPS):
+    """Plateau: flat for an end key, an extreme and a key level with a neighbour; otherwise the spline slope unless
+    a segment next to the key would leave its key values with it, then flat. ``m_prev`` / ``m_next`` = the slopes of
+    the neighbouring keys' sides facing this key (a Plateau neighbour counts as 0: its own handle stays inside)."""
+    if _monotone(times, values, k) is None:
         return 0.0
-    v, vp, vn = values[k], values[k - 1], values[k + 1]
-    if abs(vp - v) <= eps or abs(vn - v) <= eps:
+    m = spline_slope(times, values, k)
+    if not _inside(times[k - 1], values[k - 1], m_prev, times[k], values[k], m, eps):
         return 0.0
-    if (vp <= v - eps and vn <= v - eps) or (v + eps <= vp and v + eps <= vn):
-        return 0.0                      # extreme
-    s = spline_slope(times, values, k)
-    lo, hi = _polygon(times[k - 1], vp, m_prev, times[k], v, s)
-    if (lo + eps <= v and lo + eps <= vp) or (v <= hi - eps and vp <= hi - eps):
+    if not _inside(times[k], values[k], m, times[k + 1], values[k + 1], m_next, eps):
         return 0.0
-    lo, hi = _polygon(times[k], v, s, times[k + 1], vn, m_next)
-    if (v < lo + eps or vn < lo + eps) and (hi - eps < v or hi - eps < vn):
-        return s
-    return 0.0
+    return m
 
 
 def solve(times, values, kinds, current=None, tol=CLAMP_TOL, eps=EQUAL_EPS):
@@ -141,15 +141,12 @@ def solve(times, values, kinds, current=None, tol=CLAMP_TOL, eps=EQUAL_EPS):
     closeness and ``eps`` the Plateau equality in the curve's own value units."""
     n = len(times)
     cur = list(current) if current is not None else [(0.0, 0.0)] * n
-    auto = None
     out = []
     for k in range(n):
         pair = []
         for side, kind in enumerate(kinds[k]):
             if kind == "AUTO":
-                if auto is None:
-                    auto = slopes(times, values)
-                m = auto[k]
+                m = auto_slope(times, values, k)
             elif kind == "SPLINE":
                 m = spline_slope(times, values, k)
             elif kind == "CLAMPED":
@@ -162,22 +159,17 @@ def solve(times, values, kinds, current=None, tol=CLAMP_TOL, eps=EQUAL_EPS):
                 m = cur[k][side]
             pair.append(m)
         out.append(pair)
-    if any("PLATEAU" in kk for kk in kinds):
-        # a plateau key reads its neighbours' slopes: repeat until nothing changes
-        for _ in range(_PASSES):
-            changed = False
-            for k in range(n):
-                if "PLATEAU" not in kinds[k]:
-                    continue
-                m_prev = out[k - 1][1] if k > 0 else 0.0
-                m_next = out[k + 1][0] if k < n - 1 else 0.0
-                m = _plateau(times, values, k, m_prev, m_next, eps)
-                for side in (0, 1):
-                    if kinds[k][side] == "PLATEAU" and out[k][side] != m:
-                        out[k][side] = m
-                        changed = True
-            if not changed:
-                break
+    # Plateau reads the neighbours' facing sides; those of other kinds are final above, Plateau ones count as 0
+    plateau = {}
+    for k in range(n):
+        if "PLATEAU" in kinds[k]:
+            m_prev = out[k - 1][1] if k > 0 and kinds[k - 1][1] != "PLATEAU" else 0.0
+            m_next = out[k + 1][0] if k < n - 1 and kinds[k + 1][0] != "PLATEAU" else 0.0
+            plateau[k] = plateau_slope(times, values, k, m_prev, m_next, eps)
+    for k, m in plateau.items():
+        for side in (0, 1):
+            if kinds[k][side] == "PLATEAU":
+                out[k][side] = m
     return [tuple(p) for p in out]
 
 
@@ -359,17 +351,14 @@ def set_linear_sides(fc, pre, post):
 
 def tolerances(fc):
     """(Clamped closeness, Plateau equality) in the curve's own units: lengths are Maya units x ``maya_unit()``,
-    rotations Maya degrees."""
-    unit = _unit(fc)
+    rotations radians (Blender stores them in radians, like Maya inside)."""
     k = 1.0
-    if unit == 'LENGTH':
+    if _unit(fc) == 'LENGTH':
         from . import units
         try:
             k = units.maya_unit()
         except (AttributeError, RuntimeError):
             k = 1.0
-    elif unit == 'ROTATION':
-        k = 0.017453292519943295
     return CLAMP_TOL * k, EQUAL_EPS * k
 
 

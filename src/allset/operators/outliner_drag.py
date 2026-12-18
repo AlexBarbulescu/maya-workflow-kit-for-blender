@@ -339,7 +339,8 @@ class ALLSET_OT_outliner_drag(bpy.types.Operator):
             items = [(o, b) for o, b in edit.selected_items(context) if b is not None and o.name == row.ob]
             self.rows = [('JOINT', o.name, b) for o, b in items] or [('JOINT', row.ob, row.sub)]
         elif picked:
-            self.rows = [('OBJECT', o.name, "") for o in context.selected_objects]
+            # hidden picked rows go along (Maya drags hidden nodes like visible ones)
+            self.rows = [('OBJECT', o.name, "") for o in tree.picked_objects(context)]
         else:
             self.rows = [(row.kind if row.kind != 'MEMBER' else 'OBJECT', row.ob, row.sub)]
         self.pressed = row.ob if row.kind != 'JOINT' or row.top else ""

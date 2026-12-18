@@ -219,3 +219,78 @@ def test_kit_cube_isolated_vertex():
     assert bpy.ops.allset.menu_item(item="Select/Grow Along Loop") == {'FINISHED'}
     assert _result(ob, "cube", 'VERT') == want, (_result(ob, "cube", 'VERT'), want)
     bpy.ops.object.mode_set(mode='OBJECT')
+
+
+def _faces_result(ob):
+    return sorted(f.index for f in _bm(ob).faces if f.select)
+
+
+def test_shrink_loop_face_shapes():
+    """Shrink Along Loop on faces: a face with fewer than two selected neighbours is a strip tip; a face is an end
+    when one side of it is selected and the opposite side is not; an open border never makes an end."""
+    cases = [([1, 4, 5, 6, 9], [5]),            # plus: only the middle stays
+             ([0, 1, 4], [0]),                  # corner L: the corner stays
+             ([0, 1, 2, 5], [1]),               # T on the border
+             ([0, 1, 2, 4, 5, 6], [0, 1]),      # 3 x 2 block in a corner
+             ([0, 1, 2, 3], [1, 2]),            # row along the border
+             ([5, 6], [])]
+    for start, want in cases:
+        ob = _make("plane")
+        _select(ob, 'FACE', start)
+        assert bpy.ops.allset.select_convert(kind='SHRINK_LOOP') == {'FINISHED'}
+        assert _faces_result(ob) == want, (start, _faces_result(ob), want)
+    bpy.ops.object.mode_set(mode='OBJECT')
+
+
+def _sphere():
+    _clear()
+    bm = bmesh.new()
+    bmesh.ops.create_uvsphere(bm, u_segments=8, v_segments=6, radius=1.0)
+    me = bpy.data.meshes.new("sphere")
+    bm.to_mesh(me)
+    bm.free()
+    ob = bpy.data.objects.new("sphere", me)
+    bpy.context.scene.collection.objects.link(ob)
+    bpy.context.view_layer.objects.active = ob
+    ob.select_set(True)
+    bpy.ops.object.mode_set(mode='EDIT')
+    bm = _bm(ob)
+    pole = next(v for v in bm.verts if len(v.link_edges) == 8)
+    return ob, pole.index
+
+
+def test_shrink_loop_pole_triangles():
+    """The triangles round a pole: one with two selected neighbours stays, one with a single selected neighbour goes."""
+    ob, pole = _sphere()
+    bm = _bm(ob)
+    fan = sorted(f.index for f in bm.verts[pole].link_faces)
+    _select(ob, 'FACE', fan)
+    assert bpy.ops.allset.select_convert(kind='SHRINK_LOOP') == {'FINISHED'}
+    assert _faces_result(ob) == fan, (_faces_result(ob), fan)
+    bm = _bm(ob)
+    t0 = bm.faces[fan[0]]
+    side = [g for e in t0.edges for g in e.link_faces if g is not t0 and len(g.verts) == 3]
+    start = sorted({t0.index, side[0].index})
+    _select(ob, 'FACE', start)
+    assert bpy.ops.allset.select_convert(kind='SHRINK_LOOP') == {'FINISHED'}
+    assert _faces_result(ob) == [], (start, _faces_result(ob))
+    bpy.ops.object.mode_set(mode='OBJECT')
+
+
+def test_grow_loop_edge_across_a_pole():
+    """Grow Along Loop from an edge that ends at a pole goes on to the edge straight across the pole."""
+    ob, pole = _sphere()
+    bm = _bm(ob)
+    p = bm.verts[pole]
+    e0 = p.link_edges[0]
+    rim = e0.other_vert(p)
+    across = min(p.link_edges, key=lambda e: (e.other_vert(p).co - p.co).dot(rim.co - p.co))
+    _select(ob, 'EDGE', [e0.index])
+    assert bpy.ops.allset.select_convert(kind='GROW_LOOP') == {'FINISHED'}
+    bm = _bm(ob)
+    got = {e.index for e in bm.edges if e.select}
+    assert len(got) == 3 and across.index in got, (got, across.index)
+    up = [e for e in bm.edges[e0.index].other_vert(bm.verts[pole]).link_edges
+          if e.index in got and e.index != e0.index]
+    assert len(up) == 1, got
+    bpy.ops.object.mode_set(mode='OBJECT')

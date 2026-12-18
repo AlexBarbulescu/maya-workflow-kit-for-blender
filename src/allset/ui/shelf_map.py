@@ -69,7 +69,7 @@ BY_COMMAND = {
     "MergeToCenter": (("item", "Edit Mesh/Merge to Center"), 'PIVOT_MEDIAN'),
     "FlipTriangleEdge": ("mesh.edge_rotate", 'MOD_TRIANGULATE'),
     "DuplicateFace": (("v3d", "mesh.duplicate_move", {}), 'DUPLICATE'),
-    "PolygonCollapse": ("mesh.edge_collapse", 'FULLSCREEN_EXIT'),
+    "PolygonCollapse": ("allset.collapse", 'FULLSCREEN_EXIT'),
     "MultiCutTool": (("tool", "allset.multi_cut_tool", True), 'SCULPTMODE_HLT'),
     "MergeVertexTool": (("tool", "allset.target_weld_tool", True), 'AUTOMERGE_OFF'),   # Target Weld
     "QuadDrawTool": ("allset.quad_draw_start", 'MESH_DATA'),        # #30

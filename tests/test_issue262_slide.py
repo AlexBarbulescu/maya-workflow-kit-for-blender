@@ -45,13 +45,14 @@ def test_vertex_only():
 def test_marking_menu_radio_items():
     p = prefs.get(bpy.context)
     sub = dict(menus._constraints())["Transform Constraints"]
-    labels = [label for label, _action in sub.items]
+    items = [it for it in sub.items if it != menus.DIVIDER]      # Maya's divider line before Along Normals
+    labels = [label for label, _action in items]
     assert labels == ["Off", "Edge Slide", "Surface Slide", "Along Normals"]
     p.transform_constraint = 'SURFACE'
-    states = [draw.checked(action) for _label, action in sub.items]
+    states = [draw.checked(action) for _label, action in items]
     assert states == [False, False, True, False], states
     assert bpy.ops.allset.xform_constraint(mode='NORMAL') == {'FINISHED'}
-    assert [draw.checked(action) for _label, action in sub.items] == [False, False, False, True]
+    assert [draw.checked(action) for _label, action in items] == [False, False, False, True]
     p.transform_constraint = 'NONE'
 
 

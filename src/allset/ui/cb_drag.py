@@ -13,7 +13,8 @@ from ..operators import auto_key
 from . import cb_entry
 
 from .cb_nodes import full_path, is_root_joint, lead, targets
-from .cb_pane import _filled, _hover, _is_cb_dock, _redraw, _unit, cb_share, in_channel_part, row_pitch
+from .cb_pane import (_filled, _hover, _is_cb_dock, _redraw, _unit, bar_drag, bar_press, cb_share, in_channel_part,
+                      note_bar_hover, row_pitch)
 from .cb_keys import (HISTORY_PREFIX, MAIN_BY_KEY, is_hidden, is_history_key, is_input_key, is_locked, is_shape_key,
                       row_key)
 from .cb_inputs import constrained_keys
@@ -265,6 +266,7 @@ class ALLSET_OT_cb_hover(bpy.types.Operator):
             return {'PASS_THROUGH'}
         hit = _hovered_cell(context)
         _hover[window.as_pointer()] = hit
+        note_bar_hover(context, getattr(context, "property", None))
         # also over the Channel Box part's empty space / headers: RMB there is Maya's Channels menu
         if ((hit is not None or in_channel_part(context, event)) and window.as_pointer() not in _watching
                 and context.region is not None):
@@ -294,6 +296,7 @@ class ALLSET_OT_cb_channel_drag(bpy.types.Operator):
         self._rect = (region.x, region.y, region.x + region.width, region.y + region.height)
         self._pitch = row_pitch(context)
         self._press = None
+        self._bar = None      # (area pointer, first line, press y, row pitch) while the scroll bar is dragged
         # the Channel Box part of a Maya dock: from the region top down to the Layer Editor split (None: no dock)
         self._cb_bottom = None
         self._rows_bottom = None
@@ -321,10 +324,18 @@ class ALLSET_OT_cb_channel_drag(bpy.types.Operator):
         except ReferenceError:
             _watching.discard(self._win)
             return {'CANCELLED', 'PASS_THROUGH'}
+        if self._bar is not None:
+            return self._bar_modal(event)
         if self._press is None:
             if event.type == 'MOUSEMOVE' and not self._inside(event):
                 return self._finish()
             if event.type == 'LEFTMOUSE' and event.value == 'PRESS' and self._inside(event):
+                bar = bar_press(context, self._window)
+                if bar == 'PAGE':
+                    return {'RUNNING_MODAL'}
+                if bar is not None:       # Maya: the thumb follows the mouse until the button is let go
+                    self._bar = (bar[0], bar[1], event.mouse_y, row_pitch(context))
+                    return {'RUNNING_MODAL'}
                 hit = _hover.get(self._win)
                 if hit is not None:
                     return self._on_press(context, event, hit)
@@ -357,6 +368,17 @@ class ALLSET_OT_cb_channel_drag(bpy.types.Operator):
             redraw_selection()
             return {'RUNNING_MODAL'}
         return {'PASS_THROUGH'}
+
+    def _bar_modal(self, event):
+        area_ptr, first, y0, pitch = self._bar
+        if event.type == 'MOUSEMOVE':
+            bar_drag(area_ptr, self._window, first, y0 - event.mouse_y, pitch)
+        elif event.type == 'LEFTMOUSE' and event.value == 'RELEASE':
+            self._bar = None
+        elif event.type in {'ESC', 'RIGHTMOUSE'} and event.value == 'PRESS':
+            bar_drag(area_ptr, self._window, first, 0, pitch)
+            self._bar = None
+        return {'RUNNING_MODAL'}
 
     def _set_key(self):
         """Maya S over a Channel Box cell: Set Key, like S anywhere else. Blender's button handler takes a key press

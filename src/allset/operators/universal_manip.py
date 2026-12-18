@@ -401,7 +401,9 @@ class _Drag:
 
     def modal(self, context, event):
         if event.type in {'MOUSEMOVE', 'INBETWEEN_MOUSEMOVE'}:
-            self._update(context, event)
+            if event.type == 'MOUSEMOVE':
+                # in-between moves are skipped: one preview for the newest mouse position (#741)
+                self._update(context, event)
             return {'RUNNING_MODAL'}
         if event.type == 'LEFTMOUSE' and event.value == 'RELEASE':
             self._update(context, event)

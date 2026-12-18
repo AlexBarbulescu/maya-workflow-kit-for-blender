@@ -315,6 +315,17 @@ def distribute(groups, uv, padding=0.0, direction='RIGHT'):
     return len(groups)
 
 
+def gather(groups, uv):
+    """Maya Gather Shells: each shell moves by whole tiles into the 0-1 tile, keeping its size, turn and place inside
+    the tile (the tile is the one under the shell's bounding-box centre). Returns the number of shells looked at."""
+    for isl in groups:
+        c = bbox_centre(isl, uv)
+        d = Vector((-math.floor(c.x), -math.floor(c.y)))
+        if d.x or d.y:
+            _move(isl, uv, d)
+    return len(groups)
+
+
 def normalize(loops, uv, along='UV', keep_aspect=False, closest_tile=True):
     """The bbox of ``loops`` stretched to the tile under its centre (``closest_tile``; else the 0-1 tile), u and v
     separately (``along`` 'UV'; 'U' / 'V' = only that direction), or by one factor when ``keep_aspect``."""
@@ -588,6 +599,16 @@ class ALLSET_OT_uv_distribute(_ShellOp, bpy.types.Operator):
 
 
 @undo_steps.no_redo_panel
+class ALLSET_OT_uv_gather(_ShellOp, bpy.types.Operator):
+    """Move the selected UV shells by whole tiles into the 0-1 tile, keeping their size (Maya Gather Shells)"""
+    bl_idname = "allset.uv_gather"
+    bl_label = "Gather Shells"
+
+    def run(self, context, bm, uv, synced):
+        return gather(target_shells(bm, uv, synced, self._fallback), uv)
+
+
+@undo_steps.no_redo_panel
 class ALLSET_OT_uv_normalize(_ShellOp, bpy.types.Operator):
     """Scale the UVs of the faces the selection touches to fill the 0-1 tile under them, u and v separately (Maya
     Normalize); UVs shared with untouched faces split off"""
@@ -769,5 +790,5 @@ class ALLSET_OT_uv_merge(_ShellOp, bpy.types.Operator):
 
 
 classes = (ALLSET_OT_uv_merge, ALLSET_OT_uv_stack, ALLSET_OT_uv_orient_shells, ALLSET_OT_uv_orient_edges, ALLSET_OT_uv_snap_stack,
-           ALLSET_OT_uv_snap_together, ALLSET_OT_uv_distribute, ALLSET_OT_uv_normalize, ALLSET_OT_uv_unstack,
-           ALLSET_OT_uv_move_sew, ALLSET_OT_uv_create_shell, ALLSET_OT_uv_delete)
+           ALLSET_OT_uv_snap_together, ALLSET_OT_uv_distribute, ALLSET_OT_uv_gather, ALLSET_OT_uv_normalize,
+           ALLSET_OT_uv_unstack, ALLSET_OT_uv_move_sew, ALLSET_OT_uv_create_shell, ALLSET_OT_uv_delete)

@@ -51,6 +51,7 @@ _U_DEFAULTS = (0.0, 1.0, 1.0, 0.5, 0.0, 1.0, 1.0, 1.0) * 2
 NODES = {
     "polySuperShape": [
         _a("radius", "Radius", 1.0, "length", 0.001),
+        _a("heightBaseline", "Height Baseline", 0.0, "float", -1.0, 1.0),
         _a("shape", "Shape", 0, SHAPE_ENUM),
         _a("ellipse0", "Ellipse 0", 1.0, "float"), _a("ellipse1", "Ellipse 1", 1.0, "float"),
         *[_a(f"harmonics{i}", f"Harmonics {i}", d, "float", None if i % 2 == 0 else 0.0)
@@ -191,6 +192,9 @@ def poly_super_shape(a):
             faces.append(face)
             if uvs is not None:
                 uvs.append(fuv)
+    dy = -a.get("heightBaseline", 0.0) * a["radius"]   # Height Baseline: -1 = bottom on the origin, 1 = top
+    if dy:
+        verts = [(x, y + dy, z) for x, y, z in verts]
     return Mesh(verts, faces, uvs, _hard_edges(verts, faces))
 
 

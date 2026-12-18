@@ -230,8 +230,8 @@ def _redraw(context):
 
 
 class ALLSET_OT_ae_focus(bpy.types.Operator):
-    """Set Attribute Editor focus to this node (it stays on this node and tab; List > Auto Load Selected
-    Attributes follows the selection again)"""
+    """Set Attribute Editor focus to this node (it stays on this node and tab; turn List > Pin Tab off to follow
+    the selection again)"""
     bl_idname = "allset.ae_focus"
     bl_label = "Focus"
     bl_options = {'INTERNAL'}

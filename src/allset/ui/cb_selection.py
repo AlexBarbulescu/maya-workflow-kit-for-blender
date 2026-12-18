@@ -144,7 +144,7 @@ def history_keys(ob):
     if node is None or not is_open(ob, history_node(node["name"])):
         return []
     from . import creation_inputs
-    return [HISTORY_PREFIX + n for n in creation_inputs.node_rows(node["type"])]
+    return [HISTORY_PREFIX + n for n in creation_inputs.cb_rows(node["type"])]
 
 
 def channel_range(ob, first, last):

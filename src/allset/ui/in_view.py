@@ -66,6 +66,7 @@ from .extrude_manipulator import (ALLSET_GGT_extrude, ALLSET_GT_extrude_handle, 
                                   CUBE_HALF, HANDLES, LOCAL_ROT, PLANE_AT, PLANE_HALF, SCALE_PX, SIZE, VIEW_RING_R,
                                   _no_tooltip, flags, handle_fields, handle_role, handle_shapes, handles_hit,
                                   manip_frame, space_button, tc_state, turnable, unit_px)
+from . import projection_manipulator
 from .cb_model_node import (ALLSET_OT_model_channel_entry, ALLSET_PG_history, HISTORY_TIP,  # noqa: F401
                             cb_record, draw_cb_node)
 
@@ -108,6 +109,7 @@ DRAG_LIMITS = {
     "polyChamfer": {"width": (0.0, 1.0)},
     "polySmoothFace": {"divisions": (0, 4), "continuity": (0.0, 1.0), "subdivision_levels": (0, 4),
                        "divisions_per_edge": (0, 4), "push_strength": (-1.0, 2.0), "roundness": (-10.0, 10.0)},
+    "polyRemesh": {"max_edge_length": (1e-4, None), "collapse_threshold": (0.0, 100.0), "smooth_strength": (0.0, 1.0)},
 }
 DRAG_LIMITS["polyBevel"].update(offset=(0.0, 5.0), smoothing_angle=(0.0, 180.0))
 DRAG_LIMITS["polyExtrudeFace"].update(divisions=(1, 25), twist=(-180.0, 180.0), taper=(0.0, 15.0))
@@ -333,8 +335,13 @@ def _plain_middle(context, event):
 
 
 def _middle_drag_here(context, event):
-    """A plain middle press in a view that shows the In-View Editor."""
-    return _plain_middle(context, event) and current_layout(context)[1] is not None
+    """A middle press in a view that shows the In-View Editor: plain, or with Ctrl / Shift held for a finer / coarser
+    drag (#721: like Maya, Ctrl+middle drag anywhere in the view changes the row at a tenth of the rate). Alt and the
+    emulated Alt drag stay the view's."""
+    if event.alt:
+        return False
+    from ..operators import view
+    return not view.emulated_alt_drag(context) and current_layout(context)[1] is not None
 
 
 def mmb_drag(context, event):
@@ -932,7 +939,7 @@ classes = (ALLSET_OT_model_channel_entry, ALLSET_PG_history, ALLSET_GT_in_view_r
            ALLSET_GGT_in_view, ALLSET_GT_extrude_handle, ALLSET_GT_tc_space, ALLSET_GGT_extrude,
            ALLSET_OT_inview_drag, ALLSET_OT_inview_fan, ALLSET_OT_inview_move, ALLSET_OT_inview_type,
            ALLSET_OT_inview_choice,
-           ALLSET_OT_extrude_drag, ALLSET_OT_tc_space, *in_view_modifiers.classes)
+           ALLSET_OT_extrude_drag, ALLSET_OT_tc_space, *in_view_modifiers.classes, *projection_manipulator.classes)
 
 
 def register():

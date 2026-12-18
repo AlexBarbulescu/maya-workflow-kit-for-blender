@@ -373,6 +373,26 @@ def dock(context, window=None):
     return True
 
 
+def dock_tool_settings(context, side, window=None):
+    """A floating Tool Settings (its own window, or a tab torn off the stack) docked ``side`` = 'LEFT' (a column left
+    of the viewport) or 'RIGHT' (a tab of the right dock, beside the Channel Box and the Attribute Editor; Maya: drag
+    it onto that tab group, #739). The side is kept in the Tool Settings Tab preference, so the Tool Settings opens
+    there next time."""
+    from .. import preferences
+    from . import tool_dock
+    window = window or context.window
+    area = window.screen.areas[0] if window is not None and window.screen.areas else None
+    if area is None or not (tool_dock.is_dock(area) or role(area) == 'TOOL_SETTINGS'):
+        return False
+    preferences.get(context).tool_settings_tab = side == 'RIGHT'
+    # ``dock`` puts a TOOL_SETTINGS role back into the stack and the plain Tool Settings left of the viewport
+    if side == 'RIGHT' and role(area) != 'TOOL_SETTINGS':
+        set_role(area, 'TOOL_SETTINGS', window)
+    elif side == 'LEFT' and role(area) == 'TOOL_SETTINGS':
+        set_role(area, None, window)
+    return dock(context, window)
+
+
 def close_floating():
     """Switch to Blender: close windows whose only area is a kit role or the Tool Settings (they would show Blender's
     Tool tab)."""

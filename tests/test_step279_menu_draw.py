@@ -107,7 +107,9 @@ def _context():
 
 
 # Menus that read their own editor's space: drawn with an area of that type when the file has one.
-SPACE_OF = {"ALLSET_MT_outliner_show": 'OUTLINER'}
+SPACE_OF = {name: 'OUTLINER' for name in ("ALLSET_MT_outliner_show", "ALLSET_MT_outliner_show_objects",
+                                          "ALLSET_MT_outliner_sort_order", "ALLSET_MT_outliner_display",
+                                          "ALLSET_MT_outliner_tree_display")}
 
 
 def _area(window, kind):

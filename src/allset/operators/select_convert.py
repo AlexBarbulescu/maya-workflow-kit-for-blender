@@ -158,12 +158,8 @@ def grow_loop(kind, elems):
                     out.add(g)
         return out
     if kind == 'EDGE':
-        for e in sel:
-            for v in e.verts:
-                n = loop_next(e, v)
-                if n is not None and not n.hide:
-                    out.add(n)
-        return out
+        from .loop_pick import contiguous_edges
+        return out | {e for e in contiguous_edges(list(sel), either_side=1) if not e.hide}
     inner = {e for v in sel for e in v.link_edges if e.other_vert(v) in sel}
     for e in grow_loop('EDGE', inner):
         out.update(e.verts)
@@ -178,16 +174,17 @@ def shrink_loop(kind, elems):
     if kind == 'FACE':
         out = set()
         for f in sel:
-            nb = [g for _e, g in _face_neighbours(f) if g in sel]
-            if not nb:
+            # a face with fewer than two selected neighbours is the tip of a strip
+            if sum(1 for _e, g in _face_neighbours(f) if g in sel) < 2:
                 continue
             end = False
             for e in f.edges:
                 o = opposite_edge(f, e)
-                if o is None:
-                    end = across(f, e) not in sel
-                else:
-                    end = (across(f, e) in sel) != (across(f, o) in sel)
+                if o is None:       # triangles and n-gons: two selected neighbours are enough
+                    break
+                # an open border (no face across) never makes an end
+                a, b = across(f, e), across(f, o)
+                end = a is not None and b is not None and (a in sel) != (b in sel)
                 if end:
                     break
             if not end:
@@ -548,6 +545,9 @@ class ALLSET_OT_select_convert(bpy.types.Operator):
         if from_uvs and targets:
             uv_tools.sync_on(ts)
         if len(targets) == 1:
+            if not from_uvs:
+                from . import mode_selection
+                mode_selection.remember(context, mode)  # #750: the mode converted from keeps its selection, like Maya
             ts.mesh_select_mode = _MODES[targets.pop()]
         uv_tools.match_sticky(ts)
         for ob, bm, _uv, res in results:

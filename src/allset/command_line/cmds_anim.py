@@ -148,6 +148,8 @@ def insert_key(ob, key, frame, value=None, breakdown=False):
             raise RuntimeError(f"{ob.name} is in an animation layer: key it at the current time without -value")
         return bool(cb.keyframe(ob, key, keytype))
     internal = _internal_value(ob, key) if value is None else to_internal(key, value)
+    from ..operators import references
+    references.editable_action(ob.id_data)     # a referenced node animated in its file (#745)
     if not ob.keyframe_insert(path, index=idx, frame=frame, keytype=keytype):
         return False
     fc = cb.fcurve(ob, key)

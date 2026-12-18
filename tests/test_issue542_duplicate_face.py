@@ -92,7 +92,7 @@ def test_offset_moves_the_edges_inward():
     assert xs == [1.25, 2.75] and ys == [-0.75, 0.75], (xs, ys)
 
 
-def test_separate_makes_objects_and_selects_the_copies():
+def test_separate_makes_objects_and_selects_the_pieces():
     ob = _cube()
     bm = bmesh.from_edit_mesh(ob.data)
     picked = sorted(f.index for f in bm.faces if f.calc_center_median().z > 0.5 or f.calc_center_median().z < -0.5)
@@ -105,8 +105,11 @@ def test_separate_makes_objects_and_selects_the_copies():
     assert len(kids) == 3 and all(k.startswith("polySurface") for k in kids), kids
     faces = sorted(len(o.data.polygons) for o in grp.children)
     assert faces == [1, 1, 6], faces
+    # like Maya: the mesh and the copies are selected, the last copy is the lead (active)
     sel = sorted(o.name for o in bpy.context.selected_objects)
-    assert len(sel) == 2 and all(len(bpy.data.objects[n].data.polygons) == 1 for n in sel), sel
+    assert sel == kids, sel
+    act = bpy.context.view_layer.objects.active
+    assert act.name == kids[-1] and len(act.data.polygons) == 1, act
     assert all("allset_duplicate_copy" not in o.data.attributes for o in grp.children)
 
 
@@ -117,7 +120,8 @@ def test_menu_and_marking_menu_run_it():
     top = _top_face_index(ob)
     _cube((top,))
     assert bpy.ops.allset.menu_item(item="Edit Mesh/Duplicate") == {'FINISHED'}
-    assert bpy.context.mode == 'OBJECT' and len(bpy.context.selected_objects) == 1
+    assert bpy.context.mode == 'OBJECT' and len(bpy.context.selected_objects) == 2     # the mesh and the copy
+    assert len(bpy.context.view_layer.objects.active.data.polygons) == 1
 
 
 def test_object_mode_warns():

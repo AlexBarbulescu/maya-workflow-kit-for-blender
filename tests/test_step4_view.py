@@ -89,6 +89,10 @@ def test_view_history_timer_registered():
 class _RV3D:
     def __init__(self, persp, side):
         self.view_perspective, self.is_orthographic_side_view = persp, side
+        self.view_rotation = (1.0, 0.0, 0.0, 0.0)
+
+    def as_pointer(self):
+        return id(self)
 
 
 def test_tumble_lock_rule():

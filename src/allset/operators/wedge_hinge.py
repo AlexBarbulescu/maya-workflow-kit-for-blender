@@ -15,8 +15,10 @@ The active edge counts as a hinge only on a face that was picked as a face. Like
 look the same, with nothing marking the last one: four edges picked around a face (Blender then selects the face
 too), or every edge selected and one clicked, draw no hinge. Blender forgets picked faces when edge mode comes on, so
 ``remember_faces`` (kit F10 / marking menu) and ``follow_faces`` (the first draw in edge mode, any other route) keep
-the faces that were selected while faces were shown. In Multi-Component mode a face counts when it was clicked, or
-when not every one of its edges was picked as an edge (box selected, kept from face mode). Vertex mode draws none.
+the faces that were selected while faces were shown (kit F10 itself shows the edge mode's own picks, like Maya, so
+faces stay selected only on routes such as Blender's header buttons; operators/mode_selection.py). In
+Multi-Component mode a face counts when it was clicked, or when not every one of its edges was picked as an edge (box
+selected, kept from face mode). Vertex mode draws none.
 """
 
 import bmesh

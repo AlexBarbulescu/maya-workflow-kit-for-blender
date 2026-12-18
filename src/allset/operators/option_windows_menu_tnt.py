@@ -46,8 +46,6 @@ def _run(context, path, values, action=None):
     if area is None:
         raise RuntimeError('Open a 3D View to apply these settings.')
     with context.temp_override(area=area, region=region):
-        if path == 'Select/Similar' and context.mode == 'EDIT_MESH':
-            return bpy.ops.allset.component_command('EXEC_DEFAULT', item=path)
         if target == 'allset.snap_together':
             result = bpy.ops.allset.snap_together('INVOKE_DEFAULT', **kwargs)
             return {'FINISHED'} if result & {'FINISHED', 'RUNNING_MODAL'} else result
@@ -77,13 +75,11 @@ def _native(key, path, names, native_target=None):
     label = path.rsplit('/', 1)[-1]
     return Window('tnt_' + key, label + ' Options', label, (target, fixed), fields,
                   lambda c, v: _run(c, path, v, action), paths=(path,),
-                  missing=tuple(name for name in names if name not in rna.properties),
-                  enabled=(lambda v, name: bpy.context.mode == 'OBJECT') if path == 'Select/Similar' else None)
+                  missing=tuple(name for name in names if name not in rna.properties))
 
 
 WINDOWS = [
     _native('optimize_scene', 'File/Optimize Scene Size', ('do_local_ids', 'do_linked_ids', 'do_recursive')),
-    _native('select_similar', 'Select/Similar', ('extend',)),
     Window('tnt_align_objects', 'Align Objects Options', 'Align Objects', ('allset.align_objects', {}), [
         F('mode', 'Align mode:', 'enum', 'MID', items=['MIN', 'MID', 'MAX']),
         F('axis_x', 'Axes:', 'bool', True, text='X'),

@@ -21,7 +21,7 @@ def maya_edge_ids(bm):
 def vertex_edges(v, ids):
     """Maya's vertex -> edge order (MItMeshVertex.getConnectedEdges): start at the edge with the highest Maya id (on
     a border: the border edge the face winding leaves v along), then each next edge = the edge coming into v in the
-    face the current edge leaves v in. 477 / 477 vertices of 24 meshes match Maya.
+    face the current edge leaves v in.
     None for a vertex that isn't a single fan of faces."""
     nxt = {}
     for loop in v.link_loops:

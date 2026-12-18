@@ -366,8 +366,9 @@ def patch_key_batch_2(kd):
     for km in SELECT_MM_KEYMAPS:
         for mods, binding in SELECT_MM_KEYS:
             _add(kd, km, "allset.tap_hold", make_event("Q", **mods), {"binding": binding})
-    _add(kd, "Mesh", "mesh.edge_rotate", make_event("LEFT_ARROW", ctrl=True, alt=True), {"use_ccw": True})
-    _add(kd, "Mesh", "mesh.edge_rotate", make_event("RIGHT_ARROW", ctrl=True, alt=True), {"use_ccw": False})
+    # Spin Edge Backward / Forward (Forward = counter-clockwise seen from the faces' normal side, like Maya)
+    _add(kd, "Mesh", "mesh.edge_rotate", make_event("LEFT_ARROW", ctrl=True, alt=True), {"use_ccw": False})
+    _add(kd, "Mesh", "mesh.edge_rotate", make_event("RIGHT_ARROW", ctrl=True, alt=True), {"use_ccw": True})
     _add(kd, "3D View", "allset.repeat_at_mouse", make_event("G", shift=True), shadows=REPEAT_SHADOWS)
     _add(kd, "Object Mode", "allset.camera_from_view", make_event("C", shift=True, ctrl=True))
 
@@ -445,7 +446,12 @@ def patch_blender_render(kd):
 #               Tab in the 3D View (the search stays on Ctrl+F).
 #   LOCAL_VIEW  Alt+E = Local View toggle. Takes the place of the Industry Compatible Alt+E Clear Rotation of Object
 #               Mode and Pose Mode (Modify > Reset Transformations stays).
-BLENDER_KEYS = ("TAB", "LOCAL_VIEW")
+#   TUMBLE_SNAP Shift pressed during an Alt+LMB tumble = Blender's view snapping to the nearest axis view, Shift let go
+#               = free tumble again (#737; its own preference "Snap Tumble to Axis Views", not under "Keep Blender
+#               Keys"), in place of Maya's one-axis tumble on that Shift. Blender snaps on Alt, which is the Maya
+#               tumble key itself (#288). Alt+Shift+LMB pressed together stays Maya's one-axis tumble: that drag is
+#               the kit's own modal, not Blender's rotate.
+BLENDER_KEYS = ("TAB", "LOCAL_VIEW", "TUMBLE_SNAP")
 
 
 def patch_blender_keys(kd, keys=()):
@@ -458,3 +464,8 @@ def patch_blender_keys(kd, keys=()):
         kd.remove("Object Mode", "object.rotation_clear", type="E", alt=True)
         kd.remove("Pose", "pose.rot_clear", type="E", alt=True)
         _add(kd, "3D View", "view3d.localview", make_event("E", alt=True))
+    if "TUMBLE_SNAP" in keys:
+        for shift in ("LEFT_SHIFT", "RIGHT_SHIFT"):
+            kd.remove("View3D Rotate Modal", "CONFIRM", type=shift, any=True)     # not the one-axis tumble
+            kd.add("View3D Rotate Modal", "AXIS_SNAP_ENABLE", make_event(shift, any=True))
+            kd.add("View3D Rotate Modal", "AXIS_SNAP_DISABLE", make_event(shift, "RELEASE", any=True))

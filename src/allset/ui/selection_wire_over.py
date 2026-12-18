@@ -10,11 +10,29 @@ edges orange).
 This pass draws the selected wire of such objects with the same per-pixel rule: it reads the view's depth once a
 redraw and keeps a fragment when it is no further than the surface plus the depth change to the neighbouring pixels
 (``selection_wire_gpu.DEPTH_OVER``; the instanced wire of many objects has the same test). Where Blender's wire shows,
-the kit's lead green / white is drawn over it. Related: ``selection_wire`` (calls it), ``selection_wire_gpu`` (the
+the kit's lead green / white is drawn over it.
+
+#721: Blender draws that wire antialiased (Preferences > Viewport > Smooth Wires: Overlay, on by default), about two
+pixels wide where it is strongest (silhouettes), so beside the kit's one-pixel line its orange edge pixels still
+showed (dashed orange along outlines). While Blender smooths its wire on shaded objects, this pass draws the selected wire antialiased
+too (as the Smooth Wireframe option does), which covers Blender's. Related: ``selection_wire`` (calls it), ``selection_wire_gpu`` (the
 position code, the edge strips).
 """
 
 _shaders = {}
+
+
+def blender_smooth(context):
+    """Blender draws its overlay wire on shaded objects antialiased (a preference the kit only reads). Wireframe shading
+    keeps the plain line: there the Maya way is X-ray (no Blender wire under the kit's), and without X-ray the plain
+    line stays the same picture drawn one by one or instanced."""
+    space = getattr(context, "space_data", None)
+    if space is None or space.shading.type == 'WIREFRAME':
+        return False
+    try:
+        return bool(context.preferences.system.use_overlay_smooth_wire)
+    except AttributeError:
+        return False
 
 
 def view_wire(space):

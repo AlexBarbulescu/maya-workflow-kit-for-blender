@@ -5,6 +5,311 @@ All notable changes to Maya Workflow Kit (earlier versions were called Allset fo
 
 ## [Unreleased]
 
+## [0.32.0] — 2026-12-17
+
+**UV projection nodes and manipulator, saved layouts of your own, Maya's menus in the Channel Box, Attribute Editor,
+Outliner and Reference Editor, and the reports since 0.31.0:** each component mode keeps its own selection, Vertex
+mode redraws at once, a drag over the mesh with the Move / Rotate / Scale Tool draws a marquee, the Channel Box gets a
+scroll bar, and edge loops, Contiguous Edges, Grow / Shrink, Select Similar, Smooth, Collapse, Spin Edge, Slide Edge,
+Target Weld, Extrude, Extract, Duplicate, the UV tools, Insert Key and skin weight smoothing give Maya's results in
+more cases.
+
+### Added
+- **Your own saved layouts** (pull request #746 by @johnturello-source): Panels > Saved Layouts > Save Current Layout... keeps the panels shown (their
+  arrangement, the editor in each pane and the pane sizes) under a name. Your layouts are listed under Panels > Saved
+  Layouts after Maya's, in every scene, with Delete Saved Layout to remove one; they are kept in the extension's user
+  folder (`saved_layouts.json`).
+- **Tool Box quick layout buttons take any saved layout** (#746): right-click one of the three quick layout buttons for
+  Maya's saved layouts and yours, like Maya's Tool Box: the one you pick goes on that button and is shown, and the
+  button keeps it. Save Current Layout... in that menu saves the layout shown and puts it on the button.
+- **Channel Box menus follow Maya 2026**: Channels has Copy / Paste Selected Attribute Values (paste puts the copied
+  values on every selected object that has those attributes, whatever channels are selected); Show All moves to
+  Show > Show All. Edit > Settings lists the slider speeds, Hyperbolic, the manipulator choices and Reset to Default
+  in Maya's order, Edit > Channel Names is a submenu, and the Edit and Show menus list Maya's other rows (greyed out
+  where the kit has no matching command).
+- **Attribute Editor menus follow Maya 2026**: List starts with Pin Tab (on, the Attribute Editor keeps its node and
+  tab; off, it follows the selection), and Load Selected Attributes and the Dynamics / Kinematics / Deformers / Lights /
+  Shading submenus are greyed until the tab is pinned, like Maya. The Show menu lists Maya's rows in Maya's order, and
+  the Presets button names the node type of the tab shown (Save mesh Preset...).
+- **Outliner menus follow Maya 2026** (#762): the Show menu has Maya's Objects submenu, where a checked type is shown alone
+  (check several to show all of them; Clear Below or Show > Show All shows every type again), and Show Selected
+  Type(s) shows only the types of the selected objects; while a type is picked the set rows leave too. Display lists
+  Maya's rows in Maya's order with Sort Order (Scene Hierarchy / Alphabetical Within Type), and the right-click menu
+  follows Maya's order (Sets has Create Partition; Add / Remove Selection to Set are always there). The kit's own
+  Display items (Blender's columns, Blender Collections) come last.
+- **Right-click a row in the Reference Editor** for Maya's File / Reference / Proxy / View menus; the row you
+  right-click becomes the selected reference, so Reload, Unload, Replace and the other commands act on it.
+- **Create Reference options like Maya's**: the File > Create Reference option box opens the Reference Options
+  window: Lock (the new reference comes in locked), Group (its top objects go under a new group, named
+  `<reference node>group` or the Group Name you type), Load Settings (Load no references brings it in unloaded) and
+  the namespace (the file name or a string). Create Reference and Ctrl+R use the saved values; the Maya options
+  Blender has no counterpart for are listed greyed out.
+- **Edits on referenced objects are kept like Maya's reference edits** (#763): List Reference Edits also lists a new
+  parent, the keys and an assigned material. Assign New / Existing Material works on a referenced object (it used
+  to stop with an error) and the material stays after saving and reloading the reference; a referenced mesh
+  whose source has no material slot gets a warning instead. An attribute added to a referenced object or joint
+  (Add Attribute) keeps its value, limits and keys after saving, opening and reloading (it used to be lost).
+- **UV > Planar, Cylindrical and Spherical keep their projection node** (#748): the Channel Box INPUTS shows
+  polyPlanarProj1 / polyCylProj1 / polySphProj1 with Maya's rows in Maya's order (Projection Center, Image Center,
+  Rotate, Projection Width and Height or the sweeps, Image Scale, Rotation Angle), filled in from the selection; a
+  value typed there projects the same faces again. Like the kit's other modeling nodes, only the last one can be
+  changed. The projection manipulator shows right after the projection (and on T while the projected faces stay
+  selected): the projection's outline with handles for its size (corners scale both values together), Planar's centre
+  handle and the Cylindrical / Spherical turn rings; a click on its red cross switches to move arrows, plane handles
+  and a ring that turns the projection about the view axis, like Maya. Dragging a handle updates the UVs as you drag.
+
+### Fixed
+- **Component mode keys redraw the view at once** (#749): F9 (and any key you give Vertex mode) shows the vertices
+  right away after faces or edges were picked; the view used to keep drawing the old mode until the camera moved or
+  something was selected.
+- **Each component mode keeps its own selection** (#750): Vertex, Edge and Face mode (F9 / F10 / F11, the marking
+  menu) each remember what was picked in them, like Maya: going back to a mode shows its picks again instead of the
+  other mode's picks turned into vertices, edges or faces, and a mode used for the first time starts with nothing
+  picked. Convert Selection (Ctrl+F9 / F10 / F11 and the Ctrl+right-click menu) still converts. Multi-Component mode
+  (F7) converts as before.
+- **Dragging over a mesh with the Move, Rotate or Scale Tool draws a marquee** (#754): with an edge selected, a drag
+  that started on the mesh but off the manipulator moved the edge; it now draws a selection marquee, like Maya. The
+  manipulator handles move, rotate and scale as before.
+- **UV > Cylindrical / Spherical at the poles** (#748): a point on the projection axis (the top and bottom of a
+  sphere) gets the middle U column, like Maya; it used to take the angle of each face around it.
+- **Smooth Skin Weights and Hammer Skin Weights** (#759): Smooth Skin Weights works on every joint of the skin at once, like
+  Maya (it used to smooth only the active vertex group, so the weights often didn't change or no longer added up to
+  1). Both commands now give the same result, like Maya's: each selected vertex takes its neighbours' average, vertex
+  after vertex and Maximum iterations times over (5; in Smooth Skin Weights' option box), so a block of selected
+  vertices blends between the vertices around it.
+- **Channel Box scroll bar** (#747): while the Channel Box's rows don't all fit above the Layer Editor, a scroll bar
+  shows on their right like Maya's: drag it, or click above or below it to move one page (the wheel still scrolls).
+  It replaces the small arrows on the name line.
+- **Primitive nodes in the Channel Box** (#747): like Maya, the INPUTS rows of polyCylinder1 and the other creation
+  nodes leave out Axis X / Y / Z (and a NURBS surface's Pivot); NURBS Circle lists Normal and Center first. The
+  Attribute Editor still has them all.
+- **Height Baseline on Disc, Gear and Super Shape** (#752): their input nodes have Height Baseline like Maya's (-1 puts the
+  bottom of the shape on the origin, 1 the top; the Disc moves along its Z side). The Channel Box leaves out Helix
+  Direction and Super Shape Shape, which Maya keeps in the Attribute Editor.
+- **Edge loops on n-gon rims and open borders** (#753): double-clicking an edge, and Select > Convert Selection >
+  To Edge Loop, go on only through vertices with four edges like Maya, so on the rim of an n-gon cap (a Cylinder or
+  Cone with Subdivisions Caps 0) they keep just that edge instead of running round the cap. Double-clicking an edge
+  on an open border now selects the whole border, round the corners, like To Edge Loop.
+- **Insert Key keeps the curve's shape** (#755): like Maya, the inserted key and the keys on either side get Fixed tangents,
+  so moving other keys afterwards no longer reshapes the span around the new key (Insert Key and the Graph Editor's
+  Insert Keys Tool).
+- **UV Gather Shells** (#756): Modify > Gather Shells and the UV Toolkit button move each selected shell (every shell
+  when none is selected) by whole tiles into the 0-1 tile, keeping its size, rotation and place inside the tile, like
+  Maya, instead of packing and scaling the shells.
+- **UV Linear Align** (#757): Modify > Linear Align and the UV Toolkit button put the selected UVs on one straight
+  line through the middle of them like Maya (the direction of the two UVs farthest apart, turned toward U to whole
+  degrees, half-way between the UVs farthest out on either side), instead of Blender's Straighten between the end UVs.
+- **Smooth Keep Border** (#758): Mesh > Smooth now keeps the vertices of an open mesh border where they are while
+  Keep Border is on (the default), like Maya; before, they always slid along the border, which pulled in the rims of
+  an open cylinder. Off, they slide along the border; with only some faces smoothed, the border of those faces counts
+  as border too (mesh corners included).
+- **Right-click Paint submenu** (#761): the Paint submenu in a mesh's right-click list now follows Maya: Paint Select and
+  3D Paint, then one submenu per paintable node sorted by type (`mesh` vertex colours, `skinCluster` paintWeights,
+  `blendShape` paintTargetWeights / weights, and the weights of each deformer such as `cluster` or `deltaMush`).
+  A row starts painting that attribute on the object; a deformer without weights yet starts at weight 1. Before, it
+  only had Paint Skin Weights, also on meshes without a skin.
+- **Marking menu dividers**: the Mapping, Polygon Display, Polygon Display All and Transform Constraints submenus of
+  the Shift+right-click and Ctrl+Shift+right-click menus have Maya's divider lines between their groups of rows.
+- **Select > Contiguous Edges like Maya** (#764): through each vertex the selection goes on along the straightest other
+  edge while it bends little, seen along the surface and in space. It goes over a sphere's poles and a cap's centre
+  to the opposite edge and round a cube's bent sides, and stops at a cube's corners, a mesh corner and a ring
+  tilted toward a pole. Before, it took Blender's edge loop.
+  Its option box opens Maya's Select Contiguous Edges Options window: Maximum 2D angle (30) and Maximum 3D angle
+  (90) set how much the next edge may bend, and Limit number of edges selected with Edges either side (10) stops the
+  selection that many edges past each selected edge. The selection never forks: where two edges are equally
+  straight it takes one, and it stops at an edge already selected. The menu item and the Ctrl+right-click marking
+  menu's To Contiguous Edges use the saved values.
+- **Shrink on edges** (#765): Select > Shrink (`<`) with edges selected lets go of each edge that has a vertex
+  with an unselected edge, and of the edges on an open border of the mesh, like Maya. With a whole plane selected
+  the inner edges stay; before, border edges could stay.
+- **Ctrl+double-click on an edge** (#766) removes the same edge loop a double-click selects: on an n-gon cap's
+  rim only the clicked edge comes off, not the whole rim.
+- **Grow / Shrink Along Loop like Maya**: Grow Along Loop on edges takes one step of Contiguous Edges from each end,
+  so an edge ending at a pole goes on to the edge straight across it. Shrink Along Loop on faces lets go of a face
+  with fewer than two selected neighbours (the tip of a strip) and of a face whose one side is selected and the
+  opposite side is not; an open border of the mesh never makes an end, and the triangles round a pole stay while
+  two of their neighbours are selected. Shrink after Grow Along Loop from one face gives back that face.
+- **Select > Similar on components like Maya**: faces with the same area and perimeter are selected (a plane's
+  quads all match, a stretched row does not), vertices with the same edge lengths and angles around them (a plane's
+  inner vertices, corners or border vertices), and edges of the same length whose ends are alike. Before, vertices
+  were matched by their normal only, so every vertex of a flat plane was selected. Its option box opens Maya's
+  Select Similar Options window with Similarity Tolerance (0.0010); the menu item uses the saved value.
+- **Edit Mesh > Spin Edge Forward / Backward turn the right way**: Forward turns the edge counter-clockwise seen from
+  the faces' normal side and Backward clockwise, like Maya (they were the other way round between quads). The same for
+  Ctrl+Alt+Right / Left and Spin Forward / Backward in the Shift+right-click edge marking menu.
+- **Edit Mesh > Collapse puts the vertex where Maya does**: a face collapses edge by edge along its vertex order (on
+  a quad the point lands nearer its last corners, not in the middle), several faces one after another in face order,
+  and a chain of edges one edge after the other. Before, every group went to its centre.
+- **UV Straighten Shell keeps a bent loop's straight length**: the straightened line is as long as its two end UVs
+  were apart, like Maya, so a loop that curved in UV space comes out shorter than it ran (before, it kept its curved
+  length and the strip came out longer).
+- **Extrude on vertices selects the whole new cone**: after Edit Mesh > Extrude with vertices selected, the tips and
+  every new vertex (the base ring and the Divisions rings) are selected, like Maya, so moving the selection moves the
+  cone. Before, only the tips were selected.
+- **Slide Edge follows Maya beside caps, on borders, at corners and on separate paths**: a loop on the rim of an
+  n-gon cap no longer turns around the rim when slid towards the cap (it stays; only the ends of a partial rim path
+  slide along the rim), a border path also slides outward, the outside corner of a bent path moves between both of
+  its side edges, the two sides of a bent path no longer swap at the corner, and Absolute takes one distance for each
+  connected path instead of one for the whole selection.
+- **Target Weld with selected vertices follows Maya**: dragging a vertex onto the target also merges every selected
+  vertex into it, whether the dragged vertex is selected or not; a middle-button drag puts them all half-way between
+  the dragged vertex and the target (before, at the average of all of them); and nothing is selected afterwards.
+- **Extract and Duplicate select like Maya**: after Edit Mesh > Extract or Duplicate (Separate on) the rest of the
+  mesh is selected together with the new pieces, and the last piece is the active one (Maya's lead). When Extract
+  leaves the mesh in one piece (every face picked), nothing is separated: the faces stay selected in face mode with
+  the Extract node, and a warning says so.
+
+## [0.31.0] — 2026-12-15
+
+**Game Exporter presets, add-on tabs on the shelf, Shift while tumbling and the reports since 0.30.0:** Mesh > Remesh
+builds real triangles, UV Optimize, UV > Automatic, Circularize, IK, tangents, constraints and skinning give Maya's
+results in more cases, and the reports that came in after 0.30.0 are fixed (manipulator lag in heavy rigs, Smooth,
+Transfer Attributes, marking menu options, Four View, deselecting shells, UV snapping, F8 and texture borders in the
+UV Editor, the Game Exporter, the Outliner, wireframe display, referenced files and more).
+
+### Added
+- **Game Exporter presets** (#735): each tab of the Game Exporter has a preset list like Maya's. "Model Default" and
+  "Anim Default" are made when the window opens, and a preset holds every setting of its tab (clips, Path and File
+  Name too). New Preset starts from a template (the two defaults or a saved preset file), Rename keeps names unique on
+  the tab, Delete asks first, Save Preset writes the preset to a file in the kit's own user folder and Load Preset adds
+  a file as a new preset on its own tab. A scene that already has Game Exporter settings keeps them in its first
+  presets.
+- **Other add-ons' sidebar tabs on the shelf** (#727): Shelf menu > Add-on Tabs lists the 3D View sidebar tabs of
+  other add-ons and adds a button for one to the shown shelf, the way a Maya plug-in's tools start from a shelf. The
+  button shows that tab in the sidebar; pressed again on the shown tab it hides the sidebar. The preference "Add-on
+  Tabs on the Custom Shelf" (off unless turned on) adds a button to the Custom shelf for every add-on tab, also for
+  add-ons installed later; a button deleted from the shelf is not added again.
+- **Shift during a tumble or track** (#737): like Maya, Shift held at any time during an Alt+LMB tumble or Alt+MMB
+  track keeps the rest of the drag on one axis (the direction the mouse moves after Shift went down); letting go of
+  Shift tumbles or tracks freely again. The new preference "Snap Tumble to Axis Views" (off unless turned on, under
+  Display > View) makes Shift during a tumble snap the view to the nearest axis view instead.
+- **Viewport background stays for new scenes** (#738): like Maya, the background cycled to with Alt+B (grey, light
+  grey, the blue-to-black gradient, black) is kept for the next scenes started in the Maya layout, File > New Scene and
+  Ctrl+N. Preferences > Display > View > Background sets it directly; it starts at Grey. Blender's own File > New and
+  opened files keep their own background.
+- **Backface culling for new scenes** (#731): Preferences > Display > Polygons > Backface culling (off unless turned
+  on) starts new Maya scenes with Backface Culling on in every 3D View.
+- **Dock a floating Tool Settings** (#739): the ::::: handle menu of a floating Tool Settings (its own window, or the
+  tab torn off the right dock) offers Dock Left (a column left of the viewport) and Dock Right (a tab of the right
+  dock, raised), like Maya's Tool Settings. The side is kept in the Tool Settings Tab preference, so a Tool Box
+  double-click opens it there again.
+- **Texture border edges in the 3D View** (#729): in edit mode the UV shell borders of a mesh are drawn white and
+  thick over the component wire (a selected border edge in the selected-edge colour), from the UVs, also on a new
+  cube. They show while a UV Editor is open with View > Texture Borders (9) on, with Display > Polygons > Texture
+  Border Edges on (off at first; Reset Display turns it off) or with the 3D Cut and Sew UV Tool active. Before, the
+  3D View showed Blender's red seam overlay instead.
+- **In-View Editor: Ctrl / Shift middle drag anywhere in the view** (#721): like Maya's slider keys, a middle drag in
+  an empty part of the view with Ctrl held changes the In-View Editor's selected row at a tenth of the plain rate,
+  Ctrl+Shift at a hundredth and Shift ten times faster. The Move / Rotate / Scale tools keep their own Ctrl / Shift
+  middle drags.
+- **Hotkey Editor: Search by Hotkey with modifiers** (#734): typing modifiers alone ("Shift", "Ctrl+Shift") lists
+  every hotkey that uses them, and a typed key finds that key with at least the typed modifiers, like Maya's Hotkey
+  Editor: "R" lists Ctrl+R and Shift+R, "Shift+R" lists Ctrl+Shift+R too.
+
+### Changed
+- **Mesh > Remesh** (#658): builds real triangles and keeps an editable polyRemesh node (Max Edge Length, Collapse
+  Threshold, Smooth Strength in Channel Box INPUTS and the In-View Editor) instead of adding Blender's voxel Remesh
+  modifier. Faces become triangles like Mesh > Triangulate, edges longer than Max Edge Length are split at their
+  middle (the longest first), edges shorter than Collapse Threshold % of it are collapsed to their middle, and Smooth
+  Strength moves the points off the mesh border a little toward their neighbours. UVs and materials follow the new
+  triangles. Near open borders and on curved surfaces Maya can split a little less. Scenes saved with an earlier
+  version keep their Remesh modifier.
+- **UV Optimize on a whole shell** (#521): a shell with nothing held keeps its UV area and is turned and moved as one
+  piece to lie as close to its old UVs as it can, instead of keeping one of its UVs exactly in place. Quads still
+  split along their shorter 3D diagonal.
+- **UV > Automatic** (#488, #150): each face takes the plane closest to its own normal (on a tie, the plane along
+  X), faces on one plane that share an edge form a shell, and the shells are packed in rows into 0-1 at one scale.
+  The planes are the same as before for every Planes choice. Fewer pieces now gives the same shells as Less
+  distortion.
+- **Circularize** (#465, #658): Normal Orientation Edge Loop takes the plane that fits the edge loop best. On a
+  block of faces the inner points are relaxed twice toward their neighbours, all at once, so a symmetric block
+  stays symmetric and the same input always gives the same result.
+- **IK handles on chains of three or more bones** (#181): Blender's IK constraint now solves the whole chain. The end
+  joint still goes to the handle, the Pole Vector and Twist still set the bend plane, and a straight chain still
+  stays straight without rolling; the joints in between can bend differently than before. A scene saved with an
+  earlier version drops the kit's old helper pieces (a hidden empty and a Copy Rotation per bone) the first time
+  its handle updates.
+- **Clamped tangents on rotation curves** (#210): a key is held flat when a neighbouring key is within 0.05 radians
+  of it, as on Maya rotation curves, so keys a few degrees apart keep it flat; before, the kit used 0.05 degrees.
+- **Orient and parent constraint Interp Type** (#168): with Average, a target whose parent is turned is read the way
+  Maya reads it, so the blend between targets goes the same way round as in Maya. No Flip on an owner whose rotate
+  order is not xyz picks the same side as Maya.
+- **Orient Joint** (#161): an end joint keeps its frame unless the secondary axis is set with auto orient, like Maya
+  (joints made with the Joint Tool still end lined up with the world). A joint that sits on the line to its parent
+  takes its second axis from its own frame instead of its parent's.
+- **Default pole vector of an RP IK handle** (#162): it is worked out with the start joint at its preferred angle
+  too, so a start joint turned by hand no longer changes it, and in the start joint's parent space, so an unevenly
+  scaled skeleton gets the same pole vector as in Maya. A straight 2-bone chain gets the preferred angle 90° about
+  its middle joint's own Y axis, and only when that joint has no joint orient, rotation or preferred angle, like
+  Maya.
+- **UV Optimize on quads with diagonals of the same length** (#521): such a quad is split along its corners 1 - 3,
+  like Maya.
+- **Default pole vector of a straight RP chain**: when two axes are equally good, the last one is taken, like Maya.
+- **Parent constraint offset**: the offset rotation of a target is read as a plain Euler rotation.
+- **RP handle on a 2-bone chain** (#162): the elbow keeps bending toward the pole vector when the upper bone turns
+  far away from the line from the start joint to the handle; before, it could flip to the other side.
+- **Skinning** (#164): Maintain max influences drops the earlier of two equal weights and gives the weight to the first
+  influence when only locked influences stay; Mirror Skin Weights keeps every influence it copies; Closest in
+  hierarchy starts at the joint closest to the point and takes joints along the hierarchy until it has Max
+  influences, every end joint included; at equal distances (a left / right pair) the earlier joint is kept.
+- **Tension deformer**: meshes with quads and faces of five or more corners bend and stretch like in Maya.
+- **Bevel Force Parallel** (#658): each side of a bevel band takes the larger of the distances at its two ends, and a
+  point on two band sides goes where the two sides meet.
+- **Marking menu items with Shift / Ctrl held** (#742): letting go on an item of a Shift+RMB or Ctrl+RMB marking menu
+  runs the command with its saved options, like Maya; only the option box (□) opens the options window. Before, the
+  held key was read as a Shift / Ctrl+click on the item, which opened the options window of Layout UV, Unfold,
+  Optimize, Extrude, Bevel and the like.
+- **Backface culling from Display > Polygons** (#731): the check items, Reset Display and the marking menu's
+  "Backface Culling on / off for All Polys" set every 3D View and the Four View panels kept for later, like Maya's
+  polygon display; before, only the largest view changed.
+- **Shaded display (5) shows metal and roughness** (#721): kit materials keep their viewport display Metallic /
+  Roughness equal to the material's own values, so the kit's 5 shows a metal material's shine without switching to 7.
+  A value fed by a texture keeps the display value; materials made in Blender keep Blender's own display values.
+
+### Fixed
+- **Manipulator drags in heavy scenes** (#741): the Move, Rotate and Scale manipulators, the Universal Manipulator and
+  the edge-constrained Rotate drag no longer work through every queued mouse move: in a rig with hundreds of bones and
+  drivers a short drag froze for seconds. Only the newest mouse position is previewed; the result and the single undo
+  step are the same.
+- **Picking vertices after Smooth** (#720): every viewport redraw checked the whole smoothed mesh to find whether it
+  was still the result of its Smooth node, so vertex picking lagged after Mesh > Smooth. The answer is now kept until
+  the mesh changes, is undone or redone.
+- **Transfer Attributes, Component sample space** (#728): every face corner takes the source corner at the same vertex
+  of the face with the same vertices, like Maya, so a mirrored copy (faces running the other way round, same point
+  numbers) takes the right UVs, and the UVs stay live. Points, normals and point colors go by point number. The
+  matching through UVs that Component did before is now the UV sample space, which no longer reports an error.
+- **Four View pressed twice** (#732): pressing a layout again (or tapping Space again) while it was still being made
+  split a panel again, and after that every press added three panels. A press while a layout is still being made now
+  changes nothing, Single Pane joins every 3D View panel beside the kept one back into one, and Four View, Space or a
+  panel arrangement on a viewport of stray panels first joins them into one.
+- **Ctrl+double-click deselects a shell** (#733): on a face or vertex it removes the shell under the mouse from the
+  selection (on an edge its edge loop, with Symmetry the mirrored side too), and Ctrl+Shift+double-click adds it, like
+  Maya. Before, it ran Blender's loop deselect, which removed nothing or a face loop.
+- **UV snapping with X** (#740): while D / Insert edit the UV Editor's pivot, and while moving UVs with the Move
+  manipulator or the middle drag, X puts the pivot or manipulator on the UV grid every 0.05 (the 0.1 grid lines and the
+  halves between them) at any zoom and with every Snap Base, like Maya; an arrow snaps only its own axis. Before, the
+  snapping used Blender's zoom-dependent UV grid steps, which did not line up with the drawn grid. A middle drag during
+  the pivot edit moves the pivot instead of the UVs.
+- **F8 over the UV Editor** (#730): F8 (Object / Component) and a key given to it in the Hotkey Editor now work with
+  the mouse over the UV Editor too.
+- **Game Exporter Model tab** (#723): Export All left the startup cameras (persp, top, front, side) in, so Multiple
+  Files wrote a file for each. The Model tab now leaves the startup cameras and control shapes out, as the Animation
+  Clips tab did, and Multiple Files writes no file for a top object with nothing the Cameras / Lights boxes let through.
+- **Middle-dragging hidden objects in the Outliner** (#724): a hidden object picked in the Outliner (or hidden with H
+  while selected) is dragged with the others and parented or reordered like a visible one; it stays hidden.
+- **Wireframe display** (#721): Wireframe on Shaded no longer shows orange pixels beside the green selection wire
+  along outlines, and in wireframe shading the wire of many unselected objects is drawn in one pass, so orbiting and
+  dollying a big scene is about as fast as with Maya mode off.
+- **Shift during a navigation gizmo drag** (#737): Shift no longer ends a drag of Blender's navigation gizmo.
+- **Referenced files that changed** (#744): objects and collections the referenced file added after it was referenced
+  come in when the scene is opened and on Reload Reference (at the top of the file's scene and as new members of its
+  collections, named ns:name), and nodes the file deleted go. The reference's existing nodes keep their edits, and a
+  file referenced twice gives each reference its own copies.
+- **Keying referenced joints animated in their file** (#745): S and Key Selected set nothing on the joints of an
+  animated referenced skeleton. The first key now gives the node its own copy of the file's animation, the file's keys
+  kept: S, Shift+W / E / R, Channel Box Key Selected (only the chosen channels), Auto Key, character sets and
+  setKeyframe.
+
 ## [0.30.0] — 2026-12-10
 
 **Smooth Linear, Target Weld, hotbox zone menus and snapping on the extrude manipulator:** more greyed-out rows of the

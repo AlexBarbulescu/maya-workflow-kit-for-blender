@@ -119,6 +119,26 @@ def test_bone_owner_runs():
     assert ang(got, want) < TOL_KIT
 
 
+
+def test_average_reads_a_target_parent_as_xyz_euler():
+    # a target parent turned (170, -20, 170) reads as an XYZ Euler whose quaternion has w < 0: Average of it and an
+    # unturned target goes that way, not through the canonical (w >= 0) quaternion
+    _reset()
+    p = _node("P", (170, -20, 170))
+    t0, t1 = _node("T0", parent=p), _node("T1")
+    c = _node("C")
+    group = _constrain(c, [t0, t1], 'COPY_ROTATION')
+    assert ci.mode_of(c, group) == ci.AVERAGE
+    _settle(c, group)
+    qp = ci.xyz_quat(ci.q_matrix(mq((170, -20, 170))))
+    assert qp[0] < 0.0
+    want = ci.qnorm(tuple(a + b for a, b in zip(qp, ci.IDENTITY)))
+    canonical = ci.qnorm(tuple(-a + b for a, b in zip(qp, ci.IDENTITY)))
+    assert ang(want, canonical) > 90.0
+    cp_inv = ci.parent_frame(c).inverted()
+    got = (cp_inv @ ci.frame(c)).to_quaternion()
+    assert ang(got, want) < TOL_KIT, (ang(got, want), ang(got, canonical))
+
 # --- aim world up types ------------------------------------------------------------------------------------------------
 
 

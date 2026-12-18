@@ -16,8 +16,55 @@ from .. import live_refs
 
 
 def tumble_locked(rv3d, lock):
-    """Maya top/front/side views do not tumble."""
-    return bool(lock) and rv3d.view_perspective == 'ORTHO' and rv3d.is_orthographic_side_view
+    """Maya top/front/side views do not tumble. A view the tumble itself snapped to an axis view (#737) is still the
+    tumbled view, not a top / front / side view: it tumbles on."""
+    return (bool(lock) and rv3d.view_perspective == 'ORTHO' and rv3d.is_orthographic_side_view
+            and not snapped_by_tumble(rv3d))
+
+
+# --- #737: Shift during the tumble snaps to the nearest axis view (opt-in) ------------------------------------------
+# Blender's rotate snaps on the "View3D Rotate Modal" AXIS_SNAP items (keymap TUMBLE_SNAP: Shift) and, with its Auto
+# Perspective preference, makes the snapped view orthographic: an orthographic side view, which the ortho tumble lock
+# would then hold still. A watcher in front of the rotate notes the Shift press; when the rotate has ended on such a
+# view it keeps the view's pointer and rotation here, and the lock leaves that view alone until it turns elsewhere.
+_SNAPPED = {}
+
+
+def snapped_by_tumble(rv3d):
+    rot = _SNAPPED.get(rv3d.as_pointer())
+    if rot is None:
+        return False
+    if max(abs(a - b) for a, b in zip(rot, rv3d.view_rotation)) < 1e-4:
+        return True
+    del _SNAPPED[rv3d.as_pointer()]
+    return False
+
+
+class ALLSET_OT_tumble_snap_watch(bpy.types.Operator):
+    """Note a tumble that Shift snapped to an axis view"""
+    bl_idname = "allset.tumble_snap_watch"
+    bl_label = "Tumble Snap Watch"
+    bl_options = {'INTERNAL'}
+
+    def invoke(self, context, event):
+        self._snapped = False
+        self._rv3d = context.region_data
+        context.window_manager.modal_handler_add(self)
+        return {'RUNNING_MODAL'}
+
+    def modal(self, context, event):
+        if event.type in {'LEFT_SHIFT', 'RIGHT_SHIFT'} and event.value == 'PRESS':
+            self._snapped = True
+        window = context.window
+        if window is not None and any(op.bl_idname == "VIEW3D_OT_rotate" for op in live_refs.running_modals(window)):
+            return {'PASS_THROUGH'}
+        try:
+            rv3d = self._rv3d
+            if self._snapped and rv3d.view_perspective == 'ORTHO' and rv3d.is_orthographic_side_view:
+                _SNAPPED[rv3d.as_pointer()] = tuple(rv3d.view_rotation)
+        except ReferenceError:
+            pass
+        return {'FINISHED', 'PASS_THROUGH'}
 
 
 def camera_navigation(context):
@@ -39,7 +86,7 @@ class ALLSET_OT_tumble(bpy.types.Operator):
         return context.region_data is not None
 
     def invoke(self, context, event):
-        start_tumble(context, chord=event.type == 'LEFTMOUSE')
+        start_tumble(context, chord=event.type == 'LEFTMOUSE', button=nav_button(event, 'LEFTMOUSE'))
         return {'FINISHED'}
 
 
@@ -53,7 +100,7 @@ class ALLSET_OT_track_view(bpy.types.Operator):
         return context.region_data is not None
 
     def invoke(self, context, event):
-        start_track(context, chord=event.type == 'MIDDLEMOUSE')
+        start_track(context, chord=event.type == 'MIDDLEMOUSE', button=nav_button(event, 'MIDDLEMOUSE'))
         return {'FINISHED'}
 
 
@@ -88,22 +135,94 @@ def chord_mode(held):
     return CHORD_MODES.get(frozenset(held))
 
 
-def start_tumble(context, chord=False):
-    """Start Blender's tumble (not in a locked ortho view); ``chord``: LMB is held, watch the middle button."""
+def nav_button(event, default):
+    """The mouse button that drives a navigation started by ``event`` (a middle press under Emulate 3 Button Mouse)."""
+    return event.type if event.type in {'LEFTMOUSE', 'MIDDLEMOUSE'} else default
+
+
+def start_tumble(context, chord=False, button='LEFTMOUSE'):
+    """Start Blender's tumble (not in a locked ortho view); ``chord``: LMB is held, watch the middle button.
+    ``button``: the button held for it (Shift then keeps the drag on one axis until that button is let go)."""
     from .. import preferences
     if tumble_locked(context.region_data, preferences.get(context).lock_ortho_tumble):
         return
+    _SNAPPED.pop(context.region_data.as_pointer(), None)    # the tumble turns it away from the snapped view
     camera_navigation(context)
     started = bpy.ops.view3d.rotate('INVOKE_DEFAULT')
-    if chord and 'RUNNING_MODAL' in started:
+    if 'RUNNING_MODAL' not in started:
+        return
+    if preferences.get(context).tumble_snap:
+        bpy.ops.allset.tumble_snap_watch('INVOKE_DEFAULT')
+    else:
+        bpy.ops.allset.nav_shift_watch('INVOKE_DEFAULT', mode='TUMBLE', button=button)
+    if chord:
         bpy.ops.allset.nav_chord('INVOKE_DEFAULT', held={'LEFTMOUSE'})
 
 
-def start_track(context, chord=False):
+def start_track(context, chord=False, button='MIDDLEMOUSE'):
     """Start Blender's track; ``chord``: MMB is held, watch the left button."""
     started = bpy.ops.view3d.move('INVOKE_DEFAULT')
-    if chord and 'RUNNING_MODAL' in started:
+    if 'RUNNING_MODAL' not in started:
+        return
+    bpy.ops.allset.nav_shift_watch('INVOKE_DEFAULT', mode='TRACK', button=button)
+    if chord:
         bpy.ops.allset.nav_chord('INVOKE_DEFAULT', held={'MIDDLEMOUSE'})
+
+
+# --- #737: Shift during an Alt+LMB tumble / Alt+MMB track: one axis while it is held ----------------------------------
+# Maya keeps a tumble / track on one axis for as long as Shift is held, whether Shift came before the click (Alt+Shift
+# drag) or in the middle of the drag; the axis is the direction the mouse moves after Shift went down, and letting go
+# of Shift tumbles / tracks freely again. This watcher sits in front of Blender's tumble / track: on the Shift press it
+# starts the kit's one-axis drag from there and passes the press on, which ends Blender's ("View3D Rotate / Move
+# Modal" CONFIRM on Shift). The one-axis drag starts Blender's again when Shift is let go. Those CONFIRM items are on
+# only while a watcher runs: a drag of Blender's navigation gizmo (no watcher) goes on when Shift is pressed.
+SHIFT_KEYS = {'LEFT_SHIFT', 'RIGHT_SHIFT'}
+SHIFT_WATCHED = {"VIEW3D_OT_rotate", "VIEW3D_OT_move"}
+
+
+def _shift_confirm(on):
+    from .. import keymap
+    keymap.nav_shift_confirm(on)
+
+
+def _shift_confirm_off_later():
+    """Switch the Shift CONFIRM items off once no watcher runs. Later, not at once: the Shift press that ends a watcher
+    still has to end Blender's tumble / track behind it."""
+    def off():
+        wm = bpy.context.window_manager
+        if not any(op.bl_idname == "ALLSET_OT_nav_shift_watch"
+                   for w in (wm.windows if wm is not None else ()) for op in live_refs.running_modals(w)):
+            _shift_confirm(False)
+    bpy.app.timers.register(off, first_interval=0.0)
+
+
+class ALLSET_OT_nav_shift_watch(bpy.types.Operator):
+    """Keep a running tumble / track on one axis while Shift is held"""
+    bl_idname = "allset.nav_shift_watch"
+    bl_label = "Navigation Shift Watch"
+    bl_options = {'INTERNAL'}
+
+    mode: bpy.props.EnumProperty(items=(("TUMBLE", "Tumble", ""), ("TRACK", "Track", "")), options={'SKIP_SAVE'})
+    button: bpy.props.EnumProperty(items=[(b, b, "") for b in CHORD_BUTTONS], options={'SKIP_SAVE'})
+
+    def invoke(self, context, event):
+        context.window_manager.modal_handler_add(self)
+        _shift_confirm(True)
+        return {'RUNNING_MODAL'}
+
+    def modal(self, context, event):
+        window = context.window
+        if window is not None and not any(op.bl_idname in SHIFT_WATCHED for op in live_refs.running_modals(window)):
+            _shift_confirm_off_later()
+            return {'FINISHED', 'PASS_THROUGH'}      # the tumble / track ended (button let go, chord, cancel)
+        if event.type in SHIFT_KEYS and event.value == 'PRESS':
+            bpy.ops.allset.view_axis_lock('INVOKE_DEFAULT', mode=self.mode, button=self.button)
+            _shift_confirm_off_later()
+            return {'FINISHED', 'PASS_THROUGH'}
+        return {'PASS_THROUGH'}
+
+    def cancel(self, context):
+        _shift_confirm_off_later()
 
 
 def start_chord_dolly(context):
@@ -414,8 +533,8 @@ class ALLSET_OT_dolly(bpy.types.Operator):
 
 
 # --- Alt+Shift drag: tumble / track locked to one axis ---------------------
-# Maya : the first dominant drag direction (horizontal or
-# vertical) is kept for the whole drag.
+# Maya: the first dominant drag direction (horizontal or vertical) is kept while Shift is held; Shift let go = the
+# free tumble / track again (#737).
 
 AXIS_THRESHOLD = 4   # px of movement before the axis is chosen
 
@@ -449,6 +568,9 @@ class ALLSET_OT_view_axis_lock(bpy.types.Operator):
     bl_options = {'BLOCKING'}
 
     mode: bpy.props.EnumProperty(items=(("TUMBLE", "Tumble", ""), ("TRACK", "Track", "")))
+    # the button held for the drag when it starts in the middle of a tumble / track (on the Shift press)
+    button: bpy.props.EnumProperty(items=(("NONE", "None", ""),) + tuple((b, b, "") for b in CHORD_BUTTONS),
+                                   default="NONE", options={'SKIP_SAVE', 'HIDDEN'})
 
     @classmethod
     def poll(cls, context):
@@ -459,7 +581,7 @@ class ALLSET_OT_view_axis_lock(bpy.types.Operator):
         rv3d = context.region_data
         if self.mode == "TUMBLE" and tumble_locked(rv3d, preferences.get(context).lock_ortho_tumble):
             return {'FINISHED'}
-        self._button = event.type
+        self._button = event.type if self.button == "NONE" else self.button
         self._start = (event.mouse_region_x, event.mouse_region_y)
         self._rot0 = rv3d.view_rotation.copy()
         self._loc0 = rv3d.view_location.copy()
@@ -491,6 +613,13 @@ class ALLSET_OT_view_axis_lock(bpy.types.Operator):
             self._apply(context, event.mouse_region_x, event.mouse_region_y)
             context.area.tag_redraw()
         elif event.type == self._button and event.value == 'RELEASE':
+            return {'FINISHED'}
+        elif event.type in SHIFT_KEYS and event.value == 'RELEASE' and self._button in CHORD_BUTTONS:
+            # Maya: letting go of Shift tumbles / tracks freely again, the button still held (#737)
+            if self.mode == "TUMBLE":
+                start_tumble(context, chord=self._button == 'LEFTMOUSE', button=self._button)
+            else:
+                start_track(context, chord=self._button == 'MIDDLEMOUSE', button=self._button)
             return {'FINISHED'}
         elif event.type in {'ESC', 'RIGHTMOUSE'} and event.value == 'PRESS':
             rv3d = context.region_data

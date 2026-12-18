@@ -13,9 +13,8 @@ Maya 2026:
   plain click on nothing clears.
 - A box (or lasso) picks every face under it — occluded ones too in the 3D View (camera-based selection off; the kit's
   box already selects through) — and grows each to its shell: plain = replace, Shift = add, Ctrl = remove.
-- Shell = UVs connected through faces in the **current UV set** (Maya's shell selection takes
-  ``currentMapSetId`` and grows a UV bit field with ``extendToShell``; a shared corner UV joins faces, a second
-  UV set has other shells). Blender's active UV layer is the current set; ``uv_arrays.uv_points`` + ``components``
+- Shell = UVs connected through faces in the **current UV set**, like Maya (a shared corner UV joins faces, a
+  second UV set has other shells). Blender's active UV layer is the current set; ``uv_arrays.uv_points`` + ``components``
   give the same shells as ``uv_hud.maya_shells``.
 """
 

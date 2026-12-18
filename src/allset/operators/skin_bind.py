@@ -26,8 +26,7 @@ BIND_METHODS = (("CLOSEST_DISTANCE", "Closest distance", "Default bind (like May
                  "skeleton (and the end joints) take weight"),
                 ("HEAT_MAP", "Heat Map", "Blender's automatic weights (bone heat)"))
 DROPOFF = 4.0
-# Maya treats a vertex within 1e-4 of joints as on them: those share it equally
-# (the kit used 1e-9 before)
+# a vertex within 1e-4 of joints counts as on them: those joints share it equally
 ON_JOINT = 1e-4
 SKINNING = (("CLASSIC_LINEAR", "Classic linear", "Weights blend the joint matrices (the default, like Maya)"),
             ("DUAL_QUATERNION", "Dual quaternion", "Volume-preserving blend (Blender Preserve Volume)"),
@@ -72,40 +71,40 @@ def closest_distance_weights(points, segments, dropoff=DROPOFF, max_influences=5
         w = np.where(on.any(axis=1)[:, None], on.astype(np.float64), dist ** -float(dropoff))
     w = np.where(np.isfinite(w), w, 0.0)
     if 0 < max_influences < len(names):
-        cut = np.argsort(-w, axis=1)[:, max_influences:]
-        np.put_along_axis(w, cut, 0.0, axis=1)
+        # equal distances (a left / right pair): the earlier joint stays, like Maya
+        near = np.where(np.isfinite(dist), np.round(dist, 9), np.inf)
+        rank = np.lexsort((np.broadcast_to(np.arange(len(names)), w.shape), np.where(w > 0.0, near, np.inf)), axis=1)
+        np.put_along_axis(w, rank[:, max_influences:], 0.0, axis=1)
     total = w.sum(axis=1, keepdims=True)
     return names, np.divide(w, total, out=np.zeros_like(w), where=total > 0)
 
 
 def hierarchy_candidates(dist, names, hierarchy, max_influences):
-    """Maya Closest in hierarchy: per vertex the
-    closest joint *with children*; candidates = its breadth-first list (each listed joint's children, then its parent,
-    at most ``max_influences`` joints) plus every end joint. (V, J) bool mask."""
+    """Maya Closest in hierarchy: the joints a vertex may take weight from. It starts at the closest joint that has
+    children; going down the list from there, each joint adds its children (in the skeleton's order) and then its
+    parent, until the list holds ``max_influences`` joints. Every end joint is a candidate too. (V, J) bool mask."""
     import numpy as np
     col = {n: j for j, n in enumerate(names)}
-    kids = {n: [c for c in hierarchy[n][1] if c in col] for n in names}
-    par = {n: hierarchy[n][0] if hierarchy[n][0] in col else None for n in names}
-    ends = np.array([not kids[n] for n in names])
-    inner = [j for j, n in enumerate(names) if kids[n]]
-    mask = np.tile(ends, (len(dist), 1))
-    if not inner:
-        return np.ones_like(mask)
-    cache = {}
-    for i, j in enumerate(np.asarray(inner)[np.argmin(dist[:, inner], axis=1)]):
-        lst = cache.get(j)
-        if lst is None:
-            lst, k = [names[j]], 0
-            while k < len(lst) and len(lst) < max_influences:
-                for c in kids[lst[k]]:
-                    if c not in lst and len(lst) < max_influences:
-                        lst.append(c)
-                p = par[lst[k]]
-                if len(lst) < max_influences and p is not None and p not in lst:
-                    lst.append(p)
-                k += 1
-            lst = cache[j] = [col[n] for n in lst]
-        mask[i, lst] = True
+    children = [[col[c] for c in hierarchy[n][1] if c in col] for n in names]
+    parent = [col.get(hierarchy[n][0]) for n in names]
+    has_children = [j for j in range(len(names)) if children[j]]
+    mask = np.zeros(dist.shape, dtype=bool)
+    if not has_children:
+        mask[:] = True
+        return mask
+    mask[:, [j for j in range(len(names)) if not children[j]]] = True
+    start = np.asarray(has_children)[np.argmin(dist[:, has_children], axis=1)]
+    for first in np.unique(start):
+        picked = [int(first)]
+        for joint in picked:              # grows while it is read
+            for nb in children[joint] + ([parent[joint]] if parent[joint] is not None else []):
+                if len(picked) >= max_influences:
+                    break
+                if nb not in picked:
+                    picked.append(nb)
+            if len(picked) >= max_influences:
+                break
+        mask[np.ix_(start == first, picked)] = True
     return mask
 
 

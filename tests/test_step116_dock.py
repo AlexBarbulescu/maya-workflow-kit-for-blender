@@ -186,3 +186,31 @@ def test_template_stack_and_no_viewport_sidebar():
     assert view.x + view.width <= stack.x, "viewport and tab stack side by side, no overlap"
     assert not any(r.type == 'NAVIGATION_BAR' and r.width > 1 for r in stack.regions)
     assert not hasattr(preferences.get(), "maya_dock_only")
+
+
+def test_floating_tool_settings_docks_left_or_right():
+    """#739: a floating Tool Settings (its own window, or the tab torn off the right dock) offers Dock Left / Dock
+    Right in its handle menu (Maya docks it on either side, also into the right tab group); other panels keep Dock."""
+    areas = _properties_areas(1)
+    area = areas[0]
+
+    def actions():
+        rec = Recorder()
+        with bpy.context.temp_override(area=area):
+            maya_dock._draw_float_menu(SimpleNamespace(layout=rec), bpy.context)
+        return [p.action for k, _t, a, p in rec.log if k == "operator" and a and a[0] == "allset.dock_back"]
+
+    try:
+        assert maya_dock.set_role(area, None)              # the Tool Settings: Tool tab, no role flag
+        assert tool_dock.is_dock(area)
+        assert actions() == ['LEFT', 'RIGHT', 'CLOSE'], actions()
+        assert maya_dock.set_role(area, 'TOOL_SETTINGS')    # the tab torn off the right dock
+        assert actions() == ['LEFT', 'RIGHT', 'CLOSE'], actions()
+        assert maya_dock.set_role(area, 'CHANNEL_BOX')
+        assert actions() == ['DOCK', 'CLOSE'], actions()
+        with bpy.context.temp_override(area=area):
+            assert not maya_dock.dock_tool_settings(bpy.context, 'RIGHT'), "only a Tool Settings window docks so"
+        assert preferences.get().tool_settings_tab is False
+    finally:
+        _properties_areas(1)
+        preferences.get().tool_settings_tab = False

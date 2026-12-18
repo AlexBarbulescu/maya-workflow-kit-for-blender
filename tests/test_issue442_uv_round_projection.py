@@ -105,3 +105,24 @@ def test_edit_mode_selected_faces_only():
             else:
                 assert tuple(lp[uv].uv) == (9.0, 9.0), lp[uv].uv
     bpy.ops.object.mode_set(mode='OBJECT')
+
+
+def test_point_on_the_axis_sits_on_the_middle_column():
+    """A pole of a UV sphere lies on the projection axis: its corners take angle 0 (U 0.5), like Maya."""
+    bpy.ops.wm.read_homefile(use_empty=True)
+    me = bpy.data.meshes.new("ball")
+    bm = bmesh.new()
+    bmesh.ops.create_uvsphere(bm, u_segments=12, v_segments=8, radius=2.0)
+    bm.to_mesh(me)
+    bm.free()
+    ob = bpy.data.objects.new("ball", me)
+    bpy.context.scene.collection.objects.link(ob)
+    ob.matrix_world = Matrix.Translation(AT)
+    bpy.context.view_layer.objects.active = ob
+    ob.select_set(True)
+    for item in ("UV/Cylindrical", "UV/Spherical"):
+        _run(item)
+        poles = [(p, uv) for _n, k in _faces(ob) for p, uv in k if math.hypot(p.x - AT.x, p.y - AT.y) < 1e-6]
+        assert len(poles) == 24, (item, len(poles))
+        for _p, uv in poles:
+            assert abs(uv.x - 0.5) < 1e-6, (item, uv)

@@ -24,15 +24,30 @@ class ALLSET_OT_quick_layout(bpy.types.Operator):
         ('FOUR', "Four View", "Top, perspective, front and side views (Maya quick layout 2)"),
         ('FRONT_PERSP', "Front/Persp", "Front and perspective views side by side (Maya quick layout 3)"),
     ))
+    # the Tool Box button it is (0..2, top to bottom): shows the saved layout put on that button from its right-click
+    # menu (ui/user_layouts.py); -1 = the layout itself (keys, scripts)
+    slot: bpy.props.IntProperty(default=-1, options={'SKIP_SAVE', 'HIDDEN'})
 
     @classmethod
-    @i18n.translated
     def description(cls, context, props):
-        return {
-            "SINGLE": "Single Perspective View", "FOUR": "Four View. " + view.FOUR_VIEW_NOTE,
-            "FRONT_PERSP": "Front/Persp: the front and persp views side by side"}[props.layout]
+        from .user_layouts import BUTTONS, button_layout
+        name = button_layout(props.slot) if 0 <= props.slot < len(BUTTONS) else None
+        if name is not None and name != BUTTONS[props.slot]:
+            text = i18n.tip_text(name)
+        else:
+            text = i18n.tip_text({
+                "SINGLE": "Single Perspective View", "FOUR": "Four View. " + view.FOUR_VIEW_NOTE,
+                "FRONT_PERSP": "Front/Persp: the front and persp views side by side"}[props.layout])
+        if name is not None:
+            text += "\n" + i18n.tip("Right-click: put another saved layout on this button, or save the current one")
+        return text
 
     def execute(self, context):
+        from .user_layouts import BUTTONS, button_layout
+        if 0 <= self.slot < len(BUTTONS):
+            name = button_layout(self.slot)
+            if name != BUTTONS[self.slot]:
+                return bpy.ops.allset.saved_layout(name=name)
         if self.layout == 'FRONT_PERSP':
             return bpy.ops.allset.saved_layout(name="Front/Persp")
         from .panel_menus import main_region
@@ -368,10 +383,14 @@ class ALLSET_PT_toolbox_layouts(bpy.types.Panel):
         col.scale_y = 1.75   # = the tool buttons (ToolSelectPanelHelper.draw_cls scale_y)
         # kit-drawn Maya layout icons (#23; Blender's icon until the glyph is made)
         from .kit_icons import button
+        from .user_layouts import BUTTON_KEYS, button_icon, button_layout
         op = ALLSET_OT_quick_layout.bl_idname
-        button(col, op, "layout:SINGLE", 'VIEW_PERSPECTIVE', text="").layout = 'SINGLE'
-        button(col, op, "layout:FOUR", 'VIEW_ORTHO', text="").layout = 'FOUR'
-        button(col, op, "layout:FRONT_PERSP", 'SPLIT_VERTICAL', text="").layout = 'FRONT_PERSP'
+        # each button shows the saved layout put on it from its right-click menu (Maya's Single Perspective View,
+        # Four View and Front/Persp at first)
+        for slot, key in enumerate(BUTTON_KEYS):
+            glyph, icon = button_icon(button_layout(slot))
+            props = button(col, op, glyph, icon, text="") if glyph else col.operator(op, icon=icon, text="")
+            props.layout, props.slot = key, slot
         col.separator()
         # Maya's Outliner check box: shows / hides the Outliner (pressed while one is shown)
         button(col, ALLSET_OT_toggle_outliner.bl_idname, "layout:OUTLINER", 'OUTLINER', text="",

@@ -90,6 +90,33 @@ def output_nodes(ob):
     return out
 
 
+# Maya RMB Paint: the node types with paintable weights and their attributes (``<node>-<attribute>`` rows)
+PAINT_ATTRS = {"skinCluster": ("paintWeights",), "blendShape": ("paintTargetWeights", "weights")}
+WEIGHTS_TYPES = frozenset(("cluster", "softMod", "deltaMush", "ffd", "nonLinear", "tension", "jiggle", "textureDeformer",
+                           "shrinkWrap", "proximityWrap", "wire", "solidify", "morph"))
+
+
+def paint_nodes(ob):
+    """[(paint type, node name, object name, key, [(attribute, kind)])] for Maya's RMB Paint submenu: the shape's
+    vertex colours, the skin, the blend shape and every weighted deformer of ``ob``."""
+    if ob is None or ob.type != 'MESH':
+        return []
+    out = [("mesh", ob.data.name, ob.name, "S", [("vertexColorRGB", 'COLOR'), ("vertexFaceColorRGB", 'COLOR')])]
+    for name, mtype, owner, key, _c, _s in input_nodes(ob):
+        if owner != ob:
+            continue
+        if mtype == "skinCluster":
+            out.append((mtype, name, ob.name, key, [("paintWeights", 'SKIN')]))
+        elif mtype in WEIGHTS_TYPES:
+            out.append((mtype, name, ob.name, key, [("weights", 'WEIGHTS')]))
+    from ..ui import cb_inputs
+    shape_key = cb_inputs.blend_shape_key(ob)
+    if shape_key is not None and len(shape_key.key_blocks) > 1:
+        out.append(("blendShape", shape_key.name, ob.name, "BS",
+                    [(a, 'WEIGHTS') for a in PAINT_ATTRS["blendShape"]]))
+    return out
+
+
 def nodes(ob):
     """The data ``menus.with_nodes`` builds DG Traversal / Inputs / Outputs from (None without an object)."""
     if ob is None:
@@ -114,6 +141,7 @@ def nodes(ob):
         "history": shape + cons,
         "future": shape + groups + named_outs,
         "inputs_named": [e for e in named_ins if not e[2].startswith("C:")],
+        "paint": paint_nodes(ob),
     }
 
 
@@ -181,6 +209,74 @@ class ALLSET_OT_mm_node(bpy.types.Operator):
         _ae().set_tab(context, self.key)
         if self.option_box:
             bpy.ops.allset.dock_show(dock='ATTRIBUTE_EDITOR')
+        _redraw(context)
+        return {'FINISHED'}
+
+
+def _weights_group(ob, key):
+    """The vertex group holding the weights of ``ob``'s node ``key`` (made with weight 1 everywhere, the start
+    weights, when the deformer has none yet); None: nothing to paint."""
+    from ..operators import deformers
+    if key == "BS":
+        return deformers.paint_group(ob, "blendShape")
+    node = _find(ob, key)
+    md = node[5] if node is not None else None
+    if md is None:
+        return None
+    group = deformers.weight_group(md)
+    if group and group in ob.vertex_groups:
+        return group
+    if not hasattr(md, "vertex_group"):
+        return None
+    vg = ob.vertex_groups.new(name=node[0])
+    vg.add(list(range(len(ob.data.vertices))), 1.0, 'REPLACE')
+    md.vertex_group = vg.name
+    return vg.name
+
+
+class ALLSET_OT_mm_paint(bpy.types.Operator):
+    """Paint on the object like Maya's right-click Paint menu: select by painting, texture paint, vertex colours or a
+    node's weights"""
+    bl_idname = "allset.mm_paint"
+    bl_label = "Paint"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    object: StringProperty(options={'HIDDEN', 'SKIP_SAVE'})
+    kind: EnumProperty(items=(('SELECT', "Paint Select", ""), ('TEXTURE', "3D Paint", ""),
+                              ('COLOR', "Vertex Color", ""), ('SKIN', "Skin Weights", ""),
+                              ('WEIGHTS', "Weights", "")), options={'HIDDEN', 'SKIP_SAVE'})
+    key: StringProperty(options={'HIDDEN', 'SKIP_SAVE'})
+
+    @classmethod
+    def poll(cls, context):
+        return context.view_layer is not None
+
+    def execute(self, context):
+        from . import rmb_items
+        ob = bpy.data.objects.get(self.object) if self.object else rmb_items.target(context)
+        if ob is None or ob.type != 'MESH':
+            return {'CANCELLED'}
+        if context.mode != 'OBJECT':
+            bpy.ops.object.mode_set(mode='OBJECT')
+        if not _make_lead(context, ob, True):
+            self.report({'WARNING'}, f"{ob.name} is not in the scene")
+            return {'CANCELLED'}
+        if self.kind == 'SELECT':           # Maya's Paint Selection Tool paints components
+            bpy.ops.object.mode_set(mode='EDIT')
+            bpy.ops.wm.tool_set_by_id(name="builtin.select_circle")
+        elif self.kind == 'TEXTURE':
+            bpy.ops.object.mode_set(mode='TEXTURE_PAINT')
+        elif self.kind == 'COLOR':
+            bpy.ops.object.mode_set(mode='VERTEX_PAINT')
+        elif self.kind == 'SKIN':
+            return bpy.ops.allset.paint_skin_weights()
+        else:
+            group = _weights_group(ob, self.key)
+            if group is None:
+                self.report({'WARNING'}, "This node has no weights to paint.")
+                return {'CANCELLED'}
+            ob.vertex_groups.active_index = ob.vertex_groups[group].index
+            bpy.ops.object.mode_set(mode='WEIGHT_PAINT')
         _redraw(context)
         return {'FINISHED'}
 
@@ -328,7 +424,8 @@ class ALLSET_OT_mm_node_label(bpy.types.Operator):
         return {'CANCELLED'}      # Maya's "History" / "Future" rows have no command
 
 
-classes = (ALLSET_OT_mm_node, ALLSET_OT_mm_node_all, ALLSET_OT_mm_node_table, ALLSET_OT_mm_node_label)
+classes = (ALLSET_OT_mm_node, ALLSET_OT_mm_node_all, ALLSET_OT_mm_node_table, ALLSET_OT_mm_node_label,
+           ALLSET_OT_mm_paint)
 
 
 def register():

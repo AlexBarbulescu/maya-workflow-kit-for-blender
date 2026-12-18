@@ -7,10 +7,8 @@ Insert Key (curves with selected Graph Editor keys, else the Graph Editor's curv
 Nudge = ``cmds.keyframe(animation="keys", relative=True, option="over", timeChange=±1)``, SelectNext/PreviousKey
 (from the last selected key: find the next / previous key, select only it, go there).
 
-An insert keeps the curve's shape. Blender 4.5's ``keyframe_points.insert`` already subdivides a segment between two
-auto-handle keys and keeps the handles auto (= Maya Auto tangents, which follow later edits); with
-free / aligned handles it misses, so those segments are split
-here (de Casteljau) with the touched handles pinned.
+An insert keeps the curve's shape: the segment is split here (de Casteljau) and, like Maya, the new key and the keys
+on either side get Fixed tangents (aligned handles), so a later edit of other keys doesn't reshape the inserted span.
 """
 
 import bpy
@@ -25,7 +23,6 @@ CHANNELS = {"TRANSLATE": ("location",),
             "ROTATE": ("rotation_euler", "rotation_quaternion", "rotation_axis_angle"),
             "SCALE": ("scale",)}
 _PIN = {'AUTO': 'ALIGNED', 'AUTO_CLAMPED': 'ALIGNED', 'VECTOR': 'FREE'}
-AUTO = {'AUTO', 'AUTO_CLAMPED'}
 EPS = 1e-4
 
 
@@ -78,12 +75,6 @@ def insert_keep_shape(fc, frame):
     after = [kp for kp in pts if kp.co.x > frame]
     prev = max(before, key=lambda k: k.co.x) if before else None
     nxt = min(after, key=lambda k: k.co.x) if after else None
-    if (prev is not None and nxt is not None and prev.interpolation == 'BEZIER'
-            and prev.handle_right_type in AUTO and nxt.handle_left_type in AUTO
-            and prev.handle_left_type in AUTO and nxt.handle_right_type in AUTO):
-        pts.insert(frame, value)                          # Blender subdivides auto segments itself
-        fc.update()
-        return True
     for kp in (prev, nxt):
         if kp is not None:
             _pin(kp)

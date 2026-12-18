@@ -190,7 +190,11 @@ def _extrude_vertices(context, ob):
     if not tips:
         return
     before = set(bm.verts)
-    extrude.record_new(context, ob, bm, extrude.VERTEX, dict(VERTEX_DRAG), units.maya_unit(context.scene))
+    rec = extrude.record_new(context, ob, bm, extrude.VERTEX, dict(VERTEX_DRAG), units.maya_unit(context.scene))
+    if rec is not None:
+        # the drag goes on with the Move manipulator: the node's extrude manipulator shows on T only (it took the
+        # press once the extrusion left its own selection)
+        rec.dismissed = True
     for v in tips + [v for v in bm.verts if v not in before]:
         if v.is_valid:
             v.select_set(True)

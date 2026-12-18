@@ -116,11 +116,7 @@ def _draw():
         region = context.region
         shader = gpu.shader.from_builtin('POLYLINE_UNIFORM_COLOR')
         gpu.state.blend_set('ALPHA')
-        gpu.state.depth_test_set('LESS_EQUAL')
-        for ob in context.objects_in_mode_unique_data or ():
-            if ob.type == 'MESH':
-                _lines(shader, region, _border_lines(ob), BORDER_RGB, BORDER_PX * scale)
-        gpu.state.depth_test_set('NONE')
+        # the shell borders themselves are drawn by ui/uv_borders_3d.py while this tool is active (#729)
         for ptr, idx in _stroke["edges"].items():
             c = preselect._cache_of(ptr)
             if c is None:

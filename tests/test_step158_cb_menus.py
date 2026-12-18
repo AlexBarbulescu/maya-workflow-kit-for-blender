@@ -77,8 +77,9 @@ def test_channels_menu_has_every_maya_item_in_order():
     menus = [e[1][0] for e in log if e[0] == "menu"]
     want = ["Key Selected", "Key All Keyable", "Breakdown Selected", "Breakdown All", "Mute Selected", "Mute All",
             "Unmute Selected", "Unmute All", "Cut Selected", "Copy Selected", "Paste Selected", "Delete Selected",
+            "Copy Selected Attribute Values", "Paste Selected Attribute Values",
             "Duplicate Values", "Break Connections", "Select Connection", "Lock Selected", "Unlock Selected",
-            "Hide Selected", "Lock and Hide Selected", "Show All Channels", "Make Selected Nonkeyable",
+            "Hide Selected", "Lock and Hide Selected", "Make Selected Nonkeyable",
             "Make Selected Keyable", "Add to Selected Layers", "Remove From Selected Layers"]
     got = [t for t in texts if t in want]
     assert got == want, got

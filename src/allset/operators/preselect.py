@@ -541,6 +541,10 @@ def _extrude_block(context, region, rv3d, mouse):
     from ..ui import smart_extrude
     if smart_extrude.handles_hit(context, region, rv3d, mouse, HANDLE_PX * (context.preferences.system.ui_scale or 1.0)):
         return True
+    from ..ui import projection_manipulator
+    if projection_manipulator.handles_hit(context, region, rv3d, mouse,
+                                          HANDLE_PX * (context.preferences.system.ui_scale or 1.0)):
+        return True
     try:
         if not in_view.manip_visible(context):
             return False

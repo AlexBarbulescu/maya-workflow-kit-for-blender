@@ -499,6 +499,8 @@ def redraw_uv_editors():
 
 def _redraw(_self, _context):
     redraw_uv_editors()
+    from . import uv_borders_3d
+    uv_borders_3d.redraw_3d_views()     # the 3D View draws the texture borders too while a UV Editor is open (#729)
 
 
 def _shaded_changed(self, _context):

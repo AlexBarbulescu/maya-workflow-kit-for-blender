@@ -349,7 +349,7 @@ def build_jiggle():
     F = b.vmath('SCALE', F, scale=fac)                                                # noqa: N806
     sw = b.math('MULTIPLY', b.math('MULTIPLY', I["Jiggle Weight"], I["Envelope"]), I["Weight"])
     x_on = b.lerp(g, b.vmath('ADD', b.vmath('ADD', x, v), F), sw)                     # Enable
-    # Enable Only After Object Stops (Maya scales it by about 0.69)
+    # Enable Only After Object Stops: points follow the object while it moves, jiggle once it stops
     moving = b.math('GREATER_THAN', b.vmath('DISTANCE', g, gp, out="Value"), 1e-9)
     F2 = b.vmath('SUBTRACT', b.vmath('SCALE', s, scale=kd), b.vmath('SCALE', v, scale=dmp))   # noqa: N806
     x_still = b.vmath('ADD', b.vmath('ADD', x, v), F2)

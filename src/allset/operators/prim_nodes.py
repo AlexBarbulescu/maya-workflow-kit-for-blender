@@ -88,7 +88,7 @@ NODES = {
                   _a("createUVs", "Create UVs", 2, ("enum", CREATE_UVS_PLANE))],
     "polyDisc": [_a("sides", "Sides", 3, "int", 3),
                  _a("subdivisionMode", "Subdivision Mode", 4, ("enum", ("Quads", "Triangles", "Pie", "Caps", "Circle"))),
-                 _a("subdivisions", "Subdivisions", 3, "int", 0), _a("radius", "Radius", 1.0, "length", 0.0)],
+                 _a("subdivisions", "Subdivisions", 3, "int", 0), _a("radius", "Radius", 1.0, "length", 0.0), BASELINE],
     "polyPlatonic": [_a("primitive", "Primitive", 4,
                         ("enum", ("Tetrahedron", "Cube", "Octahedron", "Dodecahedron", "Icosahedron"))),
                      _a("subdivisionMode", "Subdivision Mode", 0, ("enum", ("Quads", "Triangles", "Pie", "Caps"))),

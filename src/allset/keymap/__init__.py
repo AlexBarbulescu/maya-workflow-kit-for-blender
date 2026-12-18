@@ -245,6 +245,27 @@ def _apply_active(data):
         before = {k.as_pointer() for k in km.keymap_items}
         keymap_init_from_data(km, missing, is_modal=True)
         _state["modal_added"].update(k.as_pointer() for k in _new_items(km, before))
+    nav_shift_confirm(False)
+
+
+# #737: Shift ends Blender's tumble / track ("View3D Rotate / Move Modal" CONFIRM on Shift) only while the kit's
+# Alt+LMB / Alt+MMB drag watcher runs in front of it (operators/view_nav.py nav_shift_watch), which carries the drag on
+# as the one-axis tumble / track. A drag of Blender's navigation gizmo has no watcher: Shift leaves it running.
+NAV_SHIFT_MODALS = ("View3D Rotate Modal", "View3D Move Modal")
+
+
+def nav_shift_confirm(on):
+    """Switch the kit's Shift CONFIRM items of Blender's tumble / track modal maps on or off (in memory)."""
+    kc = _live_keyconfig(_state["kc_ptr"]) if _state["kc_ptr"] else None
+    added = _state["modal_added"]
+    if kc is None or not added:
+        return
+    for name in NAV_SHIFT_MODALS:
+        km = kc.keymaps.get(name)
+        for kmi in (km.keymap_items if km is not None else ()):
+            if (kmi.as_pointer() in added and kmi.propvalue == 'CONFIRM' and kmi.value == 'PRESS'
+                    and kmi.type in {'LEFT_SHIFT', 'RIGHT_SHIFT'} and kmi.active != on):
+                kmi.active = on
 
 
 def _restore_active():
@@ -535,16 +556,17 @@ def wants_maya_keys():
 
 def blender_keys():
     """The Blender keys the add-on preferences keep next to the Maya keys (``maya_patches.BLENDER_KEYS`` names; none
-    while "Keep Blender Keys" is off)."""
+    while "Keep Blender Keys" is off, except TUMBLE_SNAP, which has its own preference)."""
     from .. import preferences
     try:
         prefs = preferences.get()
     except (KeyError, AttributeError):
         return ()
+    snap = ("TUMBLE_SNAP",) if getattr(prefs, "tumble_snap", False) else ()     # its own preference (#737)
     if not prefs.keep_blender_keys:
-        return ()
+        return snap
     return tuple(key for key, on in (("TAB", prefs.blender_key_tab), ("LOCAL_VIEW", prefs.blender_key_local_view))
-                 if on)
+                 if on) + snap
 
 
 def reapply():

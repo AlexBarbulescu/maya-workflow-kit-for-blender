@@ -40,7 +40,7 @@ class ALLSET_TL_target_weld(bpy.types.WorkSpaceTool):
     bl_idname = mesh_tools.TARGET_WELD_TOOL
     bl_label = "Target Weld"
     bl_description = ("Drag a vertex or edge onto the target to merge them (Maya Target Weld); a middle-button "
-                      "drag merges them half-way. A selected vertex takes every selected vertex with it")
+                      "drag merges them half-way. The selected vertices go with the dragged one")
     bl_icon = "ops.transform.vert_slide"
     bl_widget = None
     bl_options = {'KEYMAP_FALLBACK'}

@@ -66,7 +66,7 @@ class ALLSET_OT_mm_object_item(bpy.types.Operator):
         before = [o.name for o in context.selected_objects]
         active = context.view_layer.objects.active
         _select_only(context, [ob], ob)
-        res = bpy.ops.allset.menu_item(item=self.item)
+        res = bpy.ops.allset.menu_item(item=self.item, hotkey=True)     # a held Shift / Ctrl: no option box (#742)
         # The selection comes back (Maya's command only got the object's name); a templated object stays unselected.
         keep = [o for o in (bpy.data.objects.get(n) for n in before) if o is not None and not o.hide_select]
         _select_only(context, keep, active if active is not None and active.name in bpy.data.objects else ob)

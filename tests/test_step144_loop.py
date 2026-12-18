@@ -113,8 +113,8 @@ def test_offset_refuses_border_edges():
 def _slide(bm, edges, f, absolute, towards_x):
     frame = el.slide_frame(edges)
     origins = {v: v.co.copy() for v in bm.verts}
-    v0, (wa, wb) = next(iter(frame.items()))
-    side = 0 if (wa.co.x - v0.co.x) * towards_x > 0 else 1
+    v0, (ta, _tb, _n) = next(iter(frame.items()))
+    side = 0 if (ta[0][0].co.x - v0.co.x) * ta[1] * towards_x > 0 else 1
     for v, co in el.slide_positions(frame, origins, side, f, absolute).items():
         v.co = co
 

@@ -237,7 +237,7 @@ def aim(cons, con, aim_vector=AIM_VECTOR, up_vector=UP_VECTOR, world_up=WORLD_UP
         con.use_target_z = False         # world up = world Z (Maya Y): Maya Scene up / Vector (0, 1, 0)
         return con
     if world_up == "Object rotation up" and up_object is None:
-        world_up = "Vector"              # worldUpMatrix unconnected = identity: w = the vector (A11 formula)
+        world_up = "Vector"              # worldUpMatrix unconnected = identity: w = the vector
     target, sub = con.target, con.subtarget
     h = _aim_helper(con, f"{con.name}_upAxis")
     # the empty's Z axis = w: Vector = the world vector, Object rotation up = the up object's matrix times the vector

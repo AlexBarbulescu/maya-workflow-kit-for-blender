@@ -288,6 +288,20 @@ class ALLSET_MT_panel_bar(bpy.types.Menu):
         draw_bar(self.layout, context)
 
 
+
+class ALLSET_MT_panel_saved_layouts(bpy.types.Menu):
+    """Maya saved panel layouts"""
+    bl_idname = "ALLSET_MT_panel_saved_layouts"
+    bl_label = "Saved Layouts"
+
+    def draw(self, context):
+        # Maya's layouts, then the ones you saved and Save Current Layout... (ui/user_layouts.py), then Edit Layouts...
+        draw_rows(self.layout, context, SAVED_LAYOUTS[:-2], "ALLSET_MT_panel_saved_layouts")
+        from .user_layouts import draw_saved_menu_extra
+        draw_saved_menu_extra(self.layout)
+        draw_rows(self.layout, context, SAVED_LAYOUTS[-2:], "ALLSET_MT_panel_saved_layouts")
+
+
 _generated = [
     _menu("ALLSET_MT_panel_view", "View", VIEW, "Maya panel View menu"),
     _menu("ALLSET_MT_panel_view_axis", "View Along Axis", VIEW_AXIS, "Look along a world axis"),
@@ -299,14 +313,13 @@ _generated = [
     _menu("ALLSET_MT_panel_renderer", "Renderer", RENDERER, "Maya panel Renderer menu"),
     _menu("ALLSET_MT_panel_panels", "Panels", PANELS, "Maya panel Panels menu"),
     _menu("ALLSET_MT_panel_layouts", "Layouts", LAYOUTS, "Maya panel layouts"),
-    _menu("ALLSET_MT_panel_saved_layouts", "Saved Layouts", SAVED_LAYOUTS, "Maya saved panel layouts"),
 ]
 
 classes = (ALLSET_OT_panel_set, ALLSET_OT_panel_run, ALLSET_OT_panel_tear_off, ALLSET_OT_panel_look_through, ALLSET_OT_panel_new_persp,
            isolate_select_tnt.ALLSET_OT_isolate_members,  # tnt: per-viewport membership
            ALLSET_OT_panel_new_ortho, ALLSET_MT_panel_new_ortho, ALLSET_MT_panel_ortho_new,
            ALLSET_MT_panel_perspective, ALLSET_MT_panel_orthographic, ALLSET_MT_panel_panel,
-           ALLSET_MT_panel_blender, ALLSET_MT_panel_bar, *_generated)
+           ALLSET_MT_panel_blender, ALLSET_MT_panel_bar, ALLSET_MT_panel_saved_layouts, *_generated)
 
 
 # --- header patch -----------------------------------------------------------------------

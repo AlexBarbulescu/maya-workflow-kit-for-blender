@@ -39,7 +39,8 @@ from .maya_dock_roles import (KINDS, LABELS, ROLE_FLAGS, WIDTH, _MARK_FLAGS, _fl
                               is_floating, kind_visible, redraw, role, set_role, set_role_later, shown_kind,
                               stack_tabs, tab_kinds, visible_kinds)
 from .maya_dock_windows import (MIN_KEEP_PX, MIN_ROWS, PAD_ROWS, _main_view, close_area,  # noqa: F401
-                                close_floating, close_window_later, content_height, dock, main_window,
+                                close_floating, close_window_later, content_height, dock, dock_tool_settings,
+                                main_window,
                                 floating_window, open_floating, open_stack, show, sized_window, split_side,
                                 to_front, toggle)
 from .maya_dock_menus import (ALLSET_OT_menu_tear_off, TEAR_LINE, _CENTRED, _Holder, _LeftItems,  # noqa: F401
@@ -154,9 +155,24 @@ def _draw_float_menu(self, context):
     from . import editor_panels
     if editor_panels.floating_editor(context):
         editor_panels.draw_dock_items(layout)     # a Graph Editor / Dope Sheet / UV Editor window (#319)
+    elif _tool_settings_window(context):
+        # Maya: the Tool Settings docks on either side, also into the right tab group (#739)
+        for side in ('LEFT', 'RIGHT'):
+            layout.operator(ALLSET_OT_dock_back.bl_idname, text=_SIDES[side], icon='DOCUMENTS').action = side
     elif area_role(context) != 'MENU':
         layout.operator(ALLSET_OT_dock_back.bl_idname, text="Dock", icon='DOCUMENTS').action = 'DOCK'
     layout.operator(ALLSET_OT_dock_back.bl_idname, text="Close", icon='X').action = 'CLOSE'
+
+
+_SIDES = {'LEFT': "Dock Left", 'RIGHT': "Dock Right"}
+TIPS = {'LEFT': "Dock the Tool Settings in a column left of the viewport",
+        'RIGHT': "Dock the Tool Settings as a tab of the right dock, beside the Channel Box and the Attribute Editor"}
+
+
+def _tool_settings_window(context):
+    """The floating window shows the Tool Settings (its own window, or the tab torn off the right dock)."""
+    from . import tool_dock
+    return tool_dock.is_dock(context.area) or area_role(context) == 'TOOL_SETTINGS'
 
 
 class ALLSET_OT_dock_back(bpy.types.Operator):
@@ -165,13 +181,21 @@ class ALLSET_OT_dock_back(bpy.types.Operator):
     bl_label = "Dock Panel"
     bl_options = {'INTERNAL'}
 
-    action: EnumProperty(items=(('DOCK', "Dock", ""), ('CLOSE', "Close", "")), options={'SKIP_SAVE'})
+    action: EnumProperty(items=(('DOCK', "Dock", ""), ('LEFT', "Dock Left", ""), ('RIGHT', "Dock Right", ""),
+                                ('CLOSE', "Close", "")), options={'SKIP_SAVE'})
+
+    @classmethod
+    @i18n.translated
+    def description(cls, context, props):
+        return TIPS.get(props.action, "Dock this floating panel again (or close it)")
 
     def execute(self, context):
         if self.action == 'CLOSE':
             _torn_menus.pop(context.window.as_pointer(), None)
             close_window_later(context.window)   # a closed panel window docks back by itself (stack tabs)
             return {'FINISHED'}
+        if self.action in _SIDES:
+            return {'FINISHED'} if dock_tool_settings(context, self.action) else {'CANCELLED'}
         return {'FINISHED'} if dock(context) else {'CANCELLED'}
 
 

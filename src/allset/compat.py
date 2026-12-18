@@ -60,15 +60,6 @@ def set_outliner_sort_alpha(space, on):
         space.use_sort_alpha = on
 
 
-def draw_outliner_sort(layout, space):
-    """The sort row of a menu: 5.3's enum as a submenu row (``layout.prop`` would split the menu in two), else the
-    Sort Alphabetically check box."""
-    if hasattr(space, "sort_method"):
-        layout.prop_menu_enum(space, "sort_method")
-    else:
-        layout.prop(space, "use_sort_alpha", text="Sort Alphabetically")
-
-
 def primitive_add_args(add, kw):
     """``kw`` for the add operator ``add``: Blender 5.3 renamed text_add's ``radius`` to ``size``."""
     if "radius" in kw and "radius" not in add.get_rna_type().properties:

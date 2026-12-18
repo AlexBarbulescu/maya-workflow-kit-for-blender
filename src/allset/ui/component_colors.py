@@ -872,6 +872,8 @@ def _on_reload(*_args):
 def _on_load(*_args):
     from ..operators import uv_tools
     uv_tools.forget_uv_mode()
+    from ..operators import mode_selection
+    mode_selection.forget()
     _on_reload()
 
 

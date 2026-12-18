@@ -12,7 +12,8 @@ from . import cb_entry, cb_points, chrome
 
 from .cb_nodes import (_drawing_lead, _field_lead, _field_texts, _generation, component_mode, is_bone, lead,
                        placing_joints, target_count)
-from .cb_pane import Lines, ROW_SCALE, _last, _redraw, _reveal, _scroll, _scroll_row, fill_pane, pane_room, window_lines
+from .cb_pane import (Lines, ROW_SCALE, _last, _redraw, _reveal, _scroll, bar_split, draw_bar, fill_pane, pane_room,
+                      window_lines)
 from .cb_keys import CUSTOM_PREFIX, MAIN, MAIN_BY_KEY, custom_keys, is_hidden, is_locked, row_key
 from .cb_inputs import (SHAPE_PROPS, _drawing_sigs, _inputs, _modifier_props, _nth_constraint, _nth_of_type, _virtual,
                         blend_shape_key, blend_shape_node, blend_shape_targets, con_node, constrained_keys,
@@ -582,14 +583,15 @@ class ALLSET_PT_channel_box(bpy.types.Panel):
         first, limit, over = window_lines(count.n, pane_room(context, units), start)
         if over:
             _scroll[ptr] = first
-        col = layout.column(align=True)
+        # Maya: a scroll bar on the right of the rows while they don't all fit (#747)
+        col, bar = bar_split(layout, context) if over else (layout.column(align=True), None)
         # Maya channel rows are 16 px with 11 px text; Blender rows are 20 px at scale 1.0.
         col.scale_y = ROW_SCALE
         lines = Lines(col, first, limit)
         draw(lines, *args)
         shown = lines.shown
-        if over:
-            _scroll_row(head, first, limit, count.n)
+        if bar is not None:
+            draw_bar(bar, context.scene.allset_cb, first, count.n, limit, shown)
         _last[ptr] = (first, count.n, limit)
         return units + shown * ROW_SCALE + 0.3
 

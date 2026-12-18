@@ -6,10 +6,9 @@ What Optimize does (like Maya):
 - Every UV that is not held moves; held UVs (pinned ones, and the UVs outside the selection) stay where they are, so
   a partly selected shell relaxes only its selected part against the rest. The shell border is not held: it moves
   like any other UV.
-- A shell with no held UV keeps its UV area and one of its UVs stays exactly where it was: the first UV of the order
-  Maya visits the shell in (``visit_order``). The shell is then turned back by the mean change of the directions
-  between the UVs that follow each other in that order, so it keeps its place and direction.
-- Quads are split along their shorter 3D diagonal (``quad_split``), like Maya.
+- A shell with no held UV keeps its UV area and is turned and moved as one piece to lie as close to its old UVs as
+  possible, so it keeps its place and direction (``_keep_fit``).
+- Quads are split along their shorter 3D diagonal, along 1-3 when both are as long (``quad_split``), like Maya.
 - Each iteration takes every triangle's current UV shape, finds the nearest undistorted copy of its 3D shape (turned,
   at the shell's UV scale) and moves the UVs so that all triangles get as close to those copies as possible at once
   (a local / global "as rigid as possible" step). A shell that is evenly squashed or stretched comes back undistorted
@@ -179,12 +178,11 @@ def _flipped(U, T, sign, ok):
     return ok & (_uv_signed_areas(U, T) * sign <= 0)
 
 
-def optimize(P, U, T, held, iterations=1, surfangle=1.0, prevent_flips=True, steps=1, keep_centre=False, order=None):
+def optimize(P, U, T, held, iterations=1, surfangle=1.0, prevent_flips=True, steps=1, keep_centre=False):
     """Relax one shell. ``P`` (n, 3) the 3D point of each UV, ``U`` (n, 2) the UVs, ``T`` (m, 3) triangles over UV
     indices, ``held`` (n,) bool = UVs that must not move. ``iterations`` = Maya's Iterations (``steps`` local / global
     steps each). ``keep_centre``: a shell with nothing held keeps the mean of its UVs in place instead of one UV.
-    ``order`` (``visit_order``): a shell with nothing held keeps ``order[0]`` in place and turns back by the mean
-    turn along that order (``_keep_turn``); without it the first UV stays and the turn of the solve is kept.
+    Otherwise a shell with nothing held keeps its UV area and lies as close to its old UVs as it can (``_keep_fit``).
     Returns the new (n, 2) UVs."""
     P = np.asarray(P, float)
     U0 = np.asarray(U, float)
@@ -233,10 +231,8 @@ def optimize(P, U, T, held, iterations=1, surfangle=1.0, prevent_flips=True, ste
     if not held.any():
         if keep_centre:
             U = _keep_centre(U0, U, T, used)
-        elif order is not None and len(order):
-            U = _keep_turn(U0, U, T, order)
         else:
-            U = _keep_place(U0, U, T)
+            U = _keep_fit(U0, U, T, used)
     U[held] = U0[held]
     return U
 
@@ -252,162 +248,30 @@ def _keep_centre(U0, U, T, used):
     return out
 
 
-def _keep_turn(U0, U, T, order):
-    """A shell with nothing held, like Maya: its UV area as before about the UV ``order[0]``, turned back by
-    the mean change of the directions between the UVs ``order[i + 1]`` and ``order[i + 2]``, with ``order[0]``
-    exactly where it was."""
-    r = order[0]
+def _keep_fit(U0, U, T, used):
+    """A shell with nothing held: its UV area as before, then turned and moved as one piece to lie as close to its old
+    UVs as possible (least squares over every UV of the shell, no mirroring)."""
     a0 = float(np.abs(_uv_signed_areas(U0, T)).sum())
     a1 = float(np.abs(_uv_signed_areas(U, T)).sum())
     k = math.sqrt(a0 / a1) if a1 > 1e-18 else 1.0
-    V = (U - U[r]) * k
-    if len(order) >= 3:
-        p, q = np.asarray(order[1:-1]), np.asarray(order[2:])
-        d0, d1 = U0[p] - U0[q], V[p] - V[q]
-        turn = np.arctan2(d0[:, 1], d0[:, 0]) - np.arctan2(d1[:, 1], d1[:, 0])
-        theta = float(np.mean((turn + math.pi) % (2 * math.pi) - math.pi))
-        c, s = math.cos(theta), math.sin(theta)
-        V = np.stack((c * V[:, 0] - s * V[:, 1], s * V[:, 0] + c * V[:, 1]), axis=1)
-    return U0[r] + V
+    c0, c1 = U0[used].mean(axis=0), U[used].mean(axis=0)
+    A, B = (U[used] - c1) * k, U0[used] - c0
+    h = A.T @ B
+    ang = math.atan2(h[0, 1] - h[1, 0], h[0, 0] + h[1, 1])
+    c, s = math.cos(ang), math.sin(ang)
+    R = np.array([[c, s], [-s, c]])
+    return c0 + ((U - c1) * k) @ R
 
-
-# --- the order Maya visits a shell in (decides which UV stays in place and the turn back) -----------------------------
 
 def quad_split(P, quad):
-    """The two triangles of a quad ``quad`` (4 UV indices in face order) like Maya: split along the shorter 3D
-    diagonal (c1-c3 when the two are equally long), corners taken from that diagonal's first end."""
-    c = list(quad)
-    d0, d1 = P[c[0]] - P[c[2]], P[c[1]] - P[c[3]]
-    x = 1 if math.sqrt(float(d0.dot(d0))) < math.sqrt(float(d1.dot(d1))) else 0
-    c = c[x:] + c[:x]
-    return (c[0], c[1], c[3]), (c[3], c[1], c[2])
-
-
-_FNV_OFFSET, _FNV_PRIME, _MASK64 = 14695981039346656037, 1099511628211, (1 << 64) - 1   # 64-bit FNV-1a
-
-
-def _fnv(x):
-    h = _FNV_OFFSET
-    for b in (int(x) % (1 << 32)).to_bytes(4, "little"):
-        h = ((h ^ b) * _FNV_PRIME) & _MASK64
-    return h
-
-
-def _first_of_set(seq):
-    """The first triangle of the shell's triangle set: the triangles go into hashed buckets (FNV-1a of the number,
-    8 buckets to start, x8 while below 512 then x2 once there are more triangles than buckets); a triangle joins the
-    front of its bucket's run, a new bucket's run goes to the end, and growing re-places the runs in list order."""
-    nb, runs, keys = 8, {}, []
-
-    def place(t):
-        b = _fnv(t) & (nb - 1)
-        run = runs.get(b)
-        if run is None:
-            runs[b] = [t]
-            keys.append(b)
-        else:
-            run.insert(0, t)
-
-    seen, count = set(), 0
-    for t in seq:
-        if t in seen:
-            continue
-        seen.add(t)
-        place(t)
-        count += 1
-        if count > nb:
-            old = [y for b in keys for y in runs[b]]
-            nb = nb * 8 if nb < 512 else nb * 2
-            runs, keys = {}, []
-            for y in old:
-                place(y)
-    return runs[keys[0]][0] if keys else None
-
-
-def _fan(T, inc, u):
-    """The triangles around UV ``u`` in turning order, from its lowest-numbered triangle (an open fan: also back)."""
-    ts = inc[u]
-
-    def step(t, side):
-        a = T[t]
-        w = a[(a.index(u) + side) % 3]
-        return next((s for s in ts if s != t and w in T[s]), None)
-
-    r = min(ts)
-    seq, seen = [r], {r}
-    t = step(r, 1)
-    while t is not None and t not in seen:
-        seq.append(t)
-        seen.add(t)
-        t = step(t, 1)
-    if t is None:
-        back = []
-        t = step(r, -1)
-        while t is not None and t not in seen:
-            back.append(t)
-            seen.add(t)
-            t = step(t, -1)
-        seq = back[::-1] + seq
-    return seq
-
-
-def visit_order(T, n):
-    """The UVs of a shell (``T`` triangles over UV indices 0..n-1, numbered in face order) in the order Maya's
-    Optimize visits them: the start triangle is the first of the triangle set (filled UV by UV, each UV's fan
-    backwards), then a depth-first walk over edges shared by exactly two triangles; each UV counts where it first
-    appears."""
-    T = [tuple(int(v) for v in t) for t in T]
-    if not T:
-        return []
-    inc = [[] for _ in range(n)]
-    for t, tri in enumerate(T):
-        for u in tri:
-            if t not in inc[u]:
-                inc[u].append(t)
-    fill = []
-    for u in range(n):
-        if inc[u]:
-            fill += _fan(T, inc, u)[::-1]
-    start = _first_of_set(fill)
-    edges, tri_edges = {}, []
-    for t, (a, b, c) in enumerate(T):
-        ks = [(min(p, q), max(p, q)) for p, q in ((a, b), (b, c), (c, a))]
-        for k in ks:
-            edges.setdefault(k, []).append(t)
-        tri_edges.append(ks)
-    seen, walk = set(), []
-    for s in [start] + list(range(len(T))):
-        if s in seen:
-            continue
-        stack = [s]
-        seen.add(s)
-        while stack:
-            t = stack.pop()
-            walk.append(t)
-            for k in tri_edges[t]:
-                ts = edges[k]
-                if len(ts) != 2:
-                    continue
-                m = ts[1] if ts[0] == t else ts[0]
-                if m not in seen:
-                    stack.append(m)
-                    seen.add(m)
-    order, got = [], set()
-    for t in walk:
-        for u in T[t]:
-            if u not in got:
-                got.add(u)
-                order.append(u)
-    return order
-
-
-def _keep_place(U0, U, T, anchor=0):
-    """A shell with nothing held: its UV area as before, with the UV ``anchor`` back where it was (the shell keeps
-    the turn the solve gave it)."""
-    a0 = float(np.abs(_uv_signed_areas(U0, T)).sum())
-    a1 = float(np.abs(_uv_signed_areas(U, T)).sum())
-    k = math.sqrt(a0 / a1) if a1 > 1e-18 else 1.0
-    return U0[anchor] + (U - U[anchor]) * k
+    """The two triangles of a quad ``quad`` (4 UV indices in face order): split along its shorter 3D diagonal; when
+    both are as long, along 1-3, like Maya."""
+    a, b, c, d = quad
+    P = np.asarray(P, float)
+    ac, bd = float(np.sum((P[a] - P[c]) ** 2)), float(np.sum((P[b] - P[d]) ** 2))
+    if ac < bd * (1.0 - 1e-9):
+        return ((a, b, c), (a, c, d))
+    return ((a, b, d), (b, c, d))
 
 
 # --- Legacy (relax) ------------------------------------------------------------------------------------------------

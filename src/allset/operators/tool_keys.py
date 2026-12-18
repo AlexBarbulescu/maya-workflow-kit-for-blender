@@ -314,6 +314,10 @@ class ALLSET_OT_toggle_sel_mode(bpy.types.Operator):
     bl_label = "Object/Component"
     bl_options = {'UNDO'}
 
+    # a key in the UV / Image Editor's keymaps: only with the mouse over the UV Editor (Maya's F8 works there too,
+    # #730); other Image Editors (the Status Line / Shelf strips) keep the key
+    editor_only: bpy.props.BoolProperty(default=False, options={'HIDDEN', 'SKIP_SAVE'})
+
     @classmethod
     def poll(cls, context):
         if bpy.ops.object.editmode_toggle.poll():
@@ -321,6 +325,13 @@ class ALLSET_OT_toggle_sel_mode(bpy.types.Operator):
         from . import maya_errors       # a hidden active object: run, to say why nothing happens (#187)
         vl = getattr(context, "view_layer", None)
         return vl is not None and maya_errors.is_hidden(vl.objects.active)
+
+    def invoke(self, context, event):
+        if self.editor_only:
+            from .uv_components import _in_uv_editor
+            if not _in_uv_editor(context):
+                return {'PASS_THROUGH'}
+        return self.execute(context)
 
     def execute(self, context):
         ob = context.view_layer.objects.active

@@ -2,11 +2,11 @@
 """Small Maya menu commands Blender has no single operator for.
 
 Each reproduces the Maya result with a few data / bmesh edits: Modify > Naming, Mesh Display > Soften/Harden
-Edges, Edit Mesh > Detach / Edit Edge Flow / Wedge, Deform > Nonlinear, Display > Object Display, Mesh Tools >
+Edges, Edit Mesh > Detach / Edit Edge Flow / Wedge / Collapse, Deform > Nonlinear, Display > Object Display, Mesh Tools >
 Sculpting Tools, UV > Assign Checker Shader, the Audio menu, Stereo > Create, and ``menu_note`` for items whose
 Maya behaviour already is Blender's (only the notice is shown).
 
-Code: soften_harden_edges (Soften/Harden Edges), edit_mesh_items (Detach / Edit Edge Flow / Wedge), uv_checker
+Code: soften_harden_edges (Soften/Harden Edges), edit_mesh_items (Detach / Edit Edge Flow / Wedge / Collapse), uv_checker
 (checker shader and checker display); this module keeps Naming, Nonlinear, Object Display, Sculpting Tools / Paint
 Hair Follicles, Audio, Stereo, menu_note, the classes tuple and re-exports.
 """
@@ -22,7 +22,8 @@ from .. import results
 from .soften_harden_edges import (SMOOTH_BY_ANGLE, ALLSET_OT_soften_harden, giving_way,  # noqa: F401
                                   smooth_by_angle, smooth_by_angle_inputs, smooth_by_angle_mods, soften_harden,
                                   soften_harden_edit)
-from .edit_mesh_items import ALLSET_OT_detach, ALLSET_OT_edge_flow, ALLSET_OT_wedge, detach, edge_flow  # noqa: F401
+from .edit_mesh_items import (ALLSET_OT_collapse, ALLSET_OT_detach, ALLSET_OT_edge_flow, ALLSET_OT_wedge,  # noqa: F401
+                              detach, edge_flow)
 from .uv_checker import (CHECKER_DENSITY, CHECKER_IMAGE, CHECKER_MAT, CHECKER_PREV, DENSITY_NODE,  # noqa: F401
                          ALLSET_OT_checker_density, ALLSET_OT_checker_shader, ALLSET_OT_checker_toggle,
                          _checker_material, checker_density, checker_hide, checker_objects, checker_on,
@@ -458,7 +459,7 @@ class ALLSET_OT_menu_note(bpy.types.Operator):
 
 
 classes = (ALLSET_OT_prefix_hierarchy, ALLSET_OT_search_replace_names, ALLSET_OT_soften_harden,
-           ALLSET_OT_detach, ALLSET_OT_edge_flow, ALLSET_OT_wedge, ALLSET_OT_nonlinear,
+           ALLSET_OT_detach, ALLSET_OT_edge_flow, ALLSET_OT_wedge, ALLSET_OT_collapse, ALLSET_OT_nonlinear,
            ALLSET_OT_object_display, ALLSET_OT_sculpt_tool, ALLSET_OT_checker_shader, ALLSET_OT_checker_toggle, ALLSET_OT_checker_density, ALLSET_OT_import_audio,
            ALLSET_OT_delete_sounds, ALLSET_OT_stereo_camera, ALLSET_OT_menu_note, ALLSET_OT_paint_hair_follicles,
            ALLSET_OT_groom_brush)

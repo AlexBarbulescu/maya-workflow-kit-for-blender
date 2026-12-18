@@ -89,6 +89,7 @@ def _enabled():
 
 
 INSTANCE_FROM = 64     # from this many highlighted objects, the objects sharing a batch are drawn in one call
+DORMANT_INSTANCE_FROM = 64     # the same for the dormant wire of unselected objects in wireframe shading (#721)
 
 
 def _bounds(ob, depsgraph):
@@ -288,13 +289,16 @@ def dormant_objects(context):
     out = []
     from ..operators import live
     scene = getattr(context, "scene", None)
-    live_objects = set(live.objects(scene)) if scene is not None else set()
+    skip = set(live.objects(scene)) if scene is not None else set()
+    skip.update(context.selected_objects)
+    # the types this view shows, read once (#721: per-object reads took a millisecond a redraw in a big scene)
+    types = {t for t in TYPES if getattr(space, TYPE_FLAGS[t], True)}
+    every_object_mode = context.mode == 'OBJECT'      # no object is in another mode then
+    local = space.local_view is not None
     for ob in context.visible_objects:
-        if ob.type not in TYPES or ob.mode != 'OBJECT' or ob.select_get() or (live_objects and ob in live_objects):
+        if ob.type not in types or ob in skip or (not every_object_mode and ob.mode != 'OBJECT'):
             continue
-        if not getattr(space, TYPE_FLAGS[ob.type], True):
-            continue
-        if space.local_view is not None and not ob.local_view_get(space):
+        if local and not ob.local_view_get(space):
             continue
         out.append(ob)
     return out
@@ -501,6 +505,28 @@ def _shows_wire(objs, uids):
     return np.flatnonzero(shows).tolist()
 
 
+def _draw_dormant(sh, dormant, depsgraph, projection, region):
+    """The dormant wire of the unselected objects in wireframe shading (``sh`` bound, depth test set). From
+    ``DORMANT_INSTANCE_FROM`` objects on they go through ``_draw_many`` with one colour and the fixed offset (#721:
+    one draw call per object made each redraw of a big scene in wireframe shading milliseconds slower, and every
+    orbit / dolly redraws it); each object keeps the same matrix and offset as one by one. Its own threshold, apart
+    from the selection wire's ``INSTANCE_FROM``, so either pass can be drawn one by one alone."""
+    many = _sh_many() if len(dormant) >= DORMANT_INSTANCE_FROM else None
+    color = dormant_color()
+    if many is not None:
+        many.bind()
+        _draw_many(many, dormant, [False] * len(dormant), [ob.session_uid for ob in dormant], depsgraph, projection,
+                   (region.width, region.height), True, (color, color), (region.as_pointer(), "dormant"))
+        sh.bind()
+        return
+    sh.uniform_float("color", color)
+    for ob in dormant:
+        batch = _batch(ob, depsgraph)
+        if batch is not None:
+            sh.uniform_float("mvp", projection @ ob.matrix_world)
+            batch.draw(sh)
+
+
 def _draw():
     context = bpy.context
     _draws[0] += 1
@@ -534,14 +560,9 @@ def _draw():
         sh.bind()
         sh.uniform_float("bias", DEPTH_BIAS)
         pm = rv3d.perspective_matrix
-        if dormant:
-            sh.uniform_float("color", dormant_color())
-            for ob in dormant:
-                batch = _batch(ob, depsgraph)
-                if batch is not None:
-                    sh.uniform_float("mvp", pm @ ob.matrix_world)
-                    batch.draw(sh)
         region = context.region
+        if dormant:
+            _draw_dormant(sh, dormant, depsgraph, pm, region)
         smooth = bool(objs) and antialiasing(context)
         # #689: where Blender draws its own wire on the object too (Wireframe on Shaded, wireframe shading without
         # X-ray, the object's Wireframe display) the wire is drawn over it with the per-pixel test of
@@ -552,6 +573,8 @@ def _draw():
                 depth = selection_wire_over.depth_texture()
                 if depth[0] is None:
                     depth = None
+                else:
+                    smooth = smooth or selection_wire_over.blender_smooth(context)
             else:
                 over = _shows_wire(objs, uids)
                 if over:
@@ -617,7 +640,8 @@ def _draw():
             o_biases = depth_biases(o_objs, depsgraph, pm, (region.width, region.height),
                                     boxes=[e[2] if len(e) > 2 else _bounds(ob, depsgraph)
                                            for ob, e in zip(o_objs, o_entries)], uids=o_uids)
-            selection_wire_over.draw(pm, o_objs, o_leads, o_entries, o_biases, (lead, other), smooth)
+            selection_wire_over.draw(pm, o_objs, o_leads, o_entries, o_biases, (lead, other),
+                                     smooth or selection_wire_over.blender_smooth(context))
             sh.bind()
         sh.uniform_float("bias", DEPTH_BIAS)  # preserve 0.7 Make Live pass behavior
         sh.uniform_float('color', _linear(live.COLOR))

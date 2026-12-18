@@ -160,6 +160,10 @@ def patch_in_view_mmb(kd):
     slider item (first there) starts it when no channel is picked; with the other tools of edit mode this item does.
     It passes the event on where no In-View Editor shows and for the emulated Alt drag (3D View, #242)."""
     _add(kd, "Mesh", "allset.inview_drag", make_event("MIDDLEMOUSE"), {"row": -1}, shadows=("3D View",))
+    # #721: Ctrl / Shift / Ctrl+Shift held from the press = the same drag, finer / coarser (Maya's slider keys); the
+    # Move / Rotate / Scale tools' own Ctrl / Shift middle drags run first in their tool keymaps
+    for mods in ({"ctrl": True}, {"shift": True}, {"ctrl": True, "shift": True}):
+        _add(kd, "Mesh", "allset.inview_drag", make_event("MIDDLEMOUSE", **mods), {"row": -1}, shadows=("3D View",))
 
 
 # --- Edge slide / along normals with the Move tool (#262, #391, #394); local rotate / scale (#430) ------------

@@ -64,7 +64,14 @@ def set_prop(context, target, props):
     owner, attr = prop_owner(context, target)
     if owner is None:
         return {'CANCELLED'}
-    setattr(owner, attr, props["value"] if "value" in props else not getattr(owner, attr))
+    value = props["value"] if "value" in props else not getattr(owner, attr)
+    parts = target.split(".")
+    if parts[0] == "view3d" and len(parts) == 3:
+        # Display > Polygons: Maya keeps it on the meshes, so every panel shows it (#731)
+        from ..operators import poly_display
+        poly_display.set_all(parts[1], attr, value)
+    else:
+        setattr(owner, attr, value)
     return {'FINISHED'}
 
 
@@ -130,7 +137,8 @@ class ALLSET_OT_menu_item(ClickModifiers, bpy.types.Operator):
     item: StringProperty(options={'SKIP_SAVE'})
     # drawn in a Maya menu (not run from Python / a marking menu): Ctrl+Shift+click adds it to the shelf
     clicked: BoolProperty(options={'SKIP_SAVE', 'HIDDEN'})
-    # run by a key the user gave it in the Hotkey Editor: the key's own Ctrl / Shift don't open the option box
+    # run by a key the user gave it in the Hotkey Editor, a marking menu, the shelf or G: the Ctrl / Shift held for
+    # that (the key's own, the Shift+RMB / Ctrl+RMB that opened the marking menu) don't open the option box (#742)
     hotkey: BoolProperty(options={'SKIP_SAVE', 'HIDDEN'})
 
     @classmethod

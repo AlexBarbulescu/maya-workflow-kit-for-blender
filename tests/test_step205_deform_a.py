@@ -2,6 +2,7 @@
 (operators/deformers_205a.py) against the expected results;
 every "O" case must match within its tol (1e-4); "U" cases only print their residual."""
 
+import math
 from importlib import import_module
 
 import bpy
@@ -32,6 +33,77 @@ def _select(*obs):
     for o in obs:
         o.select_set(True)
     bpy.context.view_layer.objects.active = obs[-1]
+
+
+# --- Tension: partner table and normals ---------------------------------------------------------------------------
+
+def _bend(faces, n):
+    return {i: sorted(j for j, fl in row if fl & 4) for i, row in enumerate(dfa.partners(faces, n))}
+
+
+def test_tension_partners():
+    # a quad: both face diagonals (shear), bend partners corners 0 and 2
+    rows = dfa.partners([[0, 1, 2, 3]], 4)
+    assert [sorted(j for j, fl in r if fl & 2) for r in rows] == [[2], [3], [0], [1]]
+    assert _bend([[0, 1, 2, 3]], 4) == {0: [2], 1: [], 2: [0], 3: []}
+    # two quads in a row: across the shared edge's points along the row, and each quad's corners 0 and 2
+    b = _bend([[0, 1, 2, 3], [1, 4, 5, 2]], 6)
+    assert b == {0: [2, 4], 1: [5], 2: [0], 3: [5], 4: [0], 5: [1, 3]}, b
+    # a hexagon: corners k and k + 2 for k < 4
+    assert _bend([[0, 1, 2, 3, 4, 5]], 6) == {0: [2], 1: [3], 2: [0, 4], 3: [1, 5], 4: [2], 5: [3]}
+
+
+def _hexagon_run(inp, attrs):
+    _clear()
+    rest = [(math.cos(k * math.pi / 3), math.sin(k * math.pi / 3), 0.0) for k in range(6)]
+    me = bpy.data.meshes.new("hex")
+    me.from_pydata(rest, [], [tuple(range(6))])
+    ob = bpy.data.objects.new("hex", me)
+    bpy.context.scene.collection.objects.link(ob)
+    ob.shape_key_add(name="Basis")
+    k = ob.shape_key_add(name="input")
+    for i, p in enumerate(inp):
+        k.data[i].co = p
+    k.value = 1.0
+    _select(ob)
+    dfa.create(bpy.context, 'TENSION')
+    md = ob.modifiers["tension1"]
+    for name, v in attrs.items():
+        wire.set_(md, name, v)
+    dg = bpy.context.evaluated_depsgraph_get()
+    dg.update()
+    eob = ob.evaluated_get(dg)
+    m2 = eob.to_mesh()
+    out = [v.co.copy() for v in m2.vertices]
+    eob.to_mesh_clear()
+    return rest, out
+
+
+def test_tension_ngon_normal():
+    """Inward / Outward Constraint 1 removes the normal part of each move; a hexagon's corner normal is
+    cross(P[k+2] - p, P[k-2] - p) (h = round(6 / 3))."""
+    inp = [Vector((math.cos(k * math.pi / 3), math.sin(k * math.pi / 3), 0.0)) for k in range(6)]
+    lift = (0.3, -0.2, 0.25, 0.1, -0.3, 0.05)
+    inp = [p + Vector((0.07 * ((k * 5) % 3 - 1), 0.05 * ((k * 7) % 3 - 1), lift[k])) for k, p in enumerate(inp)]
+    attrs = {"Smoothing Iterations": 1, "Smoothing Step": 1.0, "Pin Border Vertices": False, "Shear Strength": 0.0,
+             "Inward Constraint": 1.0, "Outward Constraint": 1.0}
+    rest, out = _hexagon_run(inp, attrs)
+
+    def expected(h):
+        res = []
+        for i in range(6):
+            ts = []
+            for j in ((i + 1) % 6, (i - 1) % 6):          # edge neighbours, stretch / squash 1: rest length
+                d = inp[i] - inp[j]
+                ts.append(inp[j] + d * ((Vector(rest[i]) - Vector(rest[j])).length / d.length))
+            delta = (ts[0] + ts[1]) / 2 - inp[i]
+            n = (inp[(i + h) % 6] - inp[i]).cross(inp[(i - h) % 6] - inp[i]).normalized()
+            res.append(inp[i] + delta - n * delta.dot(n))
+        return res
+
+    err = max((a - b).length for a, b in zip(out, expected(2)))
+    off = max((a - b).length for a, b in zip(out, expected(1)))
+    assert err < 1e-5 and off > 1e-3, (err, off)
 
 
 # --- Tension: every "O" case -------------------------------------------------------------------------------------

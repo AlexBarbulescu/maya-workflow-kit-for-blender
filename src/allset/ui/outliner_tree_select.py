@@ -90,6 +90,17 @@ def picked_unselectable(context):
     return [ob for ob in (bpy.data.objects.get(n) for n in sorted(names)) if ob is not None]
 
 
+def picked_objects(context):
+    """The objects whose rows are picked: the selection, then the hidden or selection-locked ones that stay picked
+    (``is_picked``), so a middle-drag of picked rows takes hidden objects along like Maya (#724)."""
+    picked = list(context.selected_objects)
+    signature = visible_signature(context)
+    have = set(picked)
+    picked += [ob for ob in context.view_layer.objects
+               if ob not in have and unselectable(ob) and is_picked(ob, signature)]
+    return picked
+
+
 def deselect_all(context):
     """Maya: a click on empty Outliner space selects nothing."""
     _object_mode(context, True)

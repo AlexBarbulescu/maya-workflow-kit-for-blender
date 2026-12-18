@@ -251,8 +251,11 @@ def test_dormant_wire_colour_and_objects():
     lin = selection_wire.dormant_color()
     assert abs(lin[0]) < 1e-6 and 0.0 < lin[1] < 0.003 and 0.1 < lin[2] < 0.12 and lin[3] == 1.0, lin
 
+    class Ob(SimpleNamespace):
+        __hash__ = object.__hash__          # objects go into sets, like Blender's
+
     def ob(name, selected, kind='MESH', mode='OBJECT'):
-        return SimpleNamespace(name=name, type=kind, mode=mode, select_get=lambda: selected,
+        return Ob(name=name, type=kind, mode=mode, select_get=lambda: selected,
                                local_view_get=lambda space: True)
 
     a, b, c, lamp = ob("a", True), ob("b", False), ob("c", False, mode='EDIT'), ob("l", False, kind='LIGHT')
@@ -260,7 +263,7 @@ def test_dormant_wire_colour_and_objects():
     def ctx(shading, mesh=True):
         space = SimpleNamespace(type='VIEW_3D', shading=SimpleNamespace(type=shading), local_view=None,
                                 show_object_viewport_mesh=mesh)
-        return SimpleNamespace(space_data=space, visible_objects=[a, b, c, lamp])
+        return SimpleNamespace(space_data=space, visible_objects=[a, b, c, lamp], selected_objects=[a], mode='EDIT_MESH')
     assert [o.name for o in selection_wire.dormant_objects(ctx('WIREFRAME'))] == ["b"]
     assert selection_wire.dormant_objects(ctx('SOLID')) == []
     assert selection_wire.dormant_objects(ctx('WIREFRAME', mesh=False)) == []     # the Tool Box column

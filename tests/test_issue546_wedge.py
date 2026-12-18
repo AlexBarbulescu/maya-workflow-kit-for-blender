@@ -207,13 +207,17 @@ def test_an_edge_picked_before_the_face_is_the_hinge():
 
 
 def test_the_active_edge_on_a_selected_face_is_drawn():
-    """In edge mode the edge picked on a face picked in face mode (the active edge) is drawn as the hinge."""
+    """In edge mode the edge picked on a face picked in face mode (the active edge) is drawn as the hinge. Kit F10
+    shows the edge mode's own selection (#750), so the face stays selected only on Blender's header route."""
     hinge_mod = __import__(kit.MODULE + ".operators.wedge_hinge", fromlist=["x"])
     ob = _cube_top(edge_x=-1.0)
     bm = bmesh.from_edit_mesh(ob.data)
     hinge = bm.select_history.active
     bpy.context.tool_settings.mesh_select_mode = (False, False, True)
-    assert bpy.ops.allset.component_mode(type='EDGE') == {'FINISHED'}
+    hinge_mod.follow_faces(ob, bm, (False, False, True))                  # a viewport draw in face mode
+    bpy.context.tool_settings.mesh_select_mode = (False, True, False)     # the header's edge button
+    bm = bmesh.from_edit_mesh(ob.data)
+    hinge_mod.follow_faces(ob, bm, (False, True, False))                  # the first draw in edge mode
     bm = bmesh.from_edit_mesh(ob.data)
     bm.select_history.clear()
     bm.select_history.add(hinge)

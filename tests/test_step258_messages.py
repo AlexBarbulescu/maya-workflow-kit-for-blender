@@ -1,6 +1,6 @@
 """#152: Maya's messages on wrong selections instead of Python errors or silence.
 
-Maya's messages + the step-258 additions (constraints with one
+Maya's messages, also for constraints with one
 object, Set Blend Shape Target Weight Keys on a skeleton, nothing selected for Remesh / Reduce). Maya's Errors are the
 kit's ERROR reports: a menu item called from Python raises ``RuntimeError("Error: <Maya text>")`` (no traceback).
 Cases where Maya works silently must work without an error.
@@ -121,7 +121,7 @@ def test_remesh_on_a_mesh_still_works():
     cube = _cube()
     _select(cube)
     assert _run("Mesh/Remesh") is None
-    assert [m.type for m in cube.modifiers] == ['REMESH']
+    assert not cube.modifiers and all(len(p.vertices) == 3 for p in cube.data.polygons)
 
 
 def test_conform_needs_a_live_surface():

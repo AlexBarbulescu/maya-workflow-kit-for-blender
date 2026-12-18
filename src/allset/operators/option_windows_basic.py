@@ -9,6 +9,7 @@ Related: ``option_windows_spec`` (F / Window and the shared run helpers).
 """
 
 import bpy
+from bpy.props import StringProperty
 from mathutils import Vector
 
 from ..preferences import NEW_SCENE_TIMES
@@ -181,6 +182,41 @@ def _run_save(context, v):
     if not bpy.data.filepath:
         return bpy.ops.allset.save_scene_as('INVOKE_DEFAULT')
     return bpy.ops.wm.save_mainfile('EXEC_DEFAULT', compress=v["compressed"])
+
+
+class FText(F):
+    """A text field (Maya: textField)."""
+
+    def __init__(self, name, label, text=None):
+        super().__init__(name, label, "text", "", text=text)
+
+    def prop(self):
+        return StringProperty(name=self.label.rstrip(":"), default="")
+
+
+def _run_create_reference(context, v):
+    from .project import _reference_options
+    # the file browser, then the reference with these options (Maya: Reference opens the browser)
+    res = bpy.ops.allset.create_reference('INVOKE_DEFAULT', **_reference_options(v))
+    return {'FINISHED'} if 'RUNNING_MODAL' in res else res     # the browser is open: the command ran
+
+
+def _create_reference_enabled(values, name):
+    """Group Name only with Group on, the namespace string only with "this string:" (like Maya)."""
+    if name == "group_name":
+        return bool(values.get("group"))
+    if name == "namespace":
+        return values.get("namespace_from") == "this string:"
+    return True
+
+
+def _dropdown(field):
+    field.dropdown = True
+    return field
+
+
+REFERENCE_LOADS = ("Load saved reference load state", "Load all references", "Load top-level references only",
+                   "Load no references")
 
 
 # --- the windows (labels / defaults) ------------------------------
@@ -366,4 +402,16 @@ WINDOWS = [
         F("incremental", "", "bool", False, text="Incremental save"),
         F("compressed", "", "bool", False, text="Compressed save")], _run_save, paths=("File/Save Scene",),
         missing=("Limit incremental saves", "Save Thumbnail/Playblast", "USD edits")),
+    Window("create_reference", "Reference Options", "Reference", ("allset.create_reference", {}), [
+        F("lock", "", "bool", False, text="Lock"),
+        F("group", "", "bool", False, text="Group"),
+        FText("group_name", "Group Name:"),
+        _dropdown(F("load", "Load Settings:", "enum", REFERENCE_LOADS[0], items=REFERENCE_LOADS)),
+        _dropdown(F("namespace_from", "Namespace:", "enum", "the file name", items=("the file name", "this string:"))),
+        FText("namespace", "String:"),
+        F("editable", "", "bool", True, text="Editable (Library Override)")],
+        _run_create_reference, paths=("File/Create Reference...",), enabled=_create_reference_enabled,
+        missing=("Deferred", "Locator", "File type (.blend only)", "Reserve unloaded namespaces",
+                 "Shared Nodes / Display layers / Shading networks", "Use namespaces off / merge into a namespace",
+                 "Proxy Options")),
 ]

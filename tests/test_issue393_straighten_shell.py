@@ -1,5 +1,6 @@
 """#393: Straighten Shell (UV Toolkit > Unfold, UV Editor > Modify, the UV Shift+RMB menu) works like Maya's: the
-selected UV edge loop becomes a straight line along U or V (its length kept) and the rest of its shell is unfolded
+selected UV edge loop becomes a straight line along U or V (as long as the distance between its two ends, so a
+bent loop comes out shorter) and the rest of its shell is unfolded
 around it, so a ribbon shell such as a cylinder side becomes a straight strip. It runs at once (no dialog) and needs
 no active face; fewer than two selected UVs is a warning. GUI: tests/gui/gui_issue392_393_uv.py."""
 
@@ -152,9 +153,11 @@ def _straighten(sync):
     assert height > 2 * width, ("still standing upright", width, height)
     tol = 1e-4 * height
     line = [grid[i, RING] for i in range(N + 1)]
-    # the loop: a straight line along V, its length kept, where it was
+    # the loop: a straight line along V, as long as its two ends were apart, where it was
     assert max(p.x for p in line) - min(p.x for p in line) < tol, [round(p.x, 5) for p in line]
-    assert abs(_length(line) - _length(line0)) < 1e-3 * _length(line0), (_length(line), _length(line0))
+    chord0 = (line0[-1] - line0[0]).length
+    assert chord0 < _length(line0) - 1e-3, "the loop starts bent"
+    assert abs(_length(line) - chord0) < 1e-3 * chord0, (_length(line), chord0)
     mid0 = (line0[0] + line0[-1]) / 2
     mid = (line[0] + line[-1]) / 2
     assert (mid - mid0).length < 0.05 * height, (mid, mid0)

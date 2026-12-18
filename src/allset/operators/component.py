@@ -266,6 +266,8 @@ class ALLSET_OT_convert_selection(bpy.types.Operator):
         for ob in context.objects_in_mode_unique_data:
             bm = bmesh.from_edit_mesh(ob.data)
             found.append((ob, bm, touching(bm, mode, self.type)))
+        from . import mode_selection
+        mode_selection.remember(context, mode)      # #750: the mode converted from keeps its selection, like Maya
         ts.mesh_select_mode = _MODES[self.type]
         for ob, bm, elements in found:
             select_only(bm, self.type, elements)
@@ -445,17 +447,68 @@ class ALLSET_OT_select_loops(bpy.types.Operator):
         name="Whole Border", options={'SKIP_SAVE'},
         description="A selected open-border edge takes in its whole border, round the corners too "
                     "(Maya Convert Selection > To Edge Loop)")
+    contiguous: bpy.props.BoolProperty(
+        name="Contiguous", options={'SKIP_SAVE'},
+        description="Go on through each vertex along the straightest edge while it bends little "
+                    "(Maya Select > Contiguous Edges)")
+    # Select Contiguous Edges Options
+    max_2d: bpy.props.FloatProperty(
+        name="Maximum 2D angle", options={'SKIP_SAVE'}, default=30.0, min=0.0, max=180.0, precision=4,
+        description="Go on only while the next edge turns at most this much seen along the vertex normal (degrees)")
+    max_3d: bpy.props.FloatProperty(
+        name="Maximum 3D angle", options={'SKIP_SAVE'}, default=90.0, min=0.0, max=180.0, precision=4,
+        description="Go on only while the next edge turns at most this much in space (degrees)")
+    limit: bpy.props.BoolProperty(
+        name="Limit number of edges selected", options={'SKIP_SAVE'},
+        description="Stop after Edges either side edges on each side of each selected edge")
+    either_side: bpy.props.IntProperty(
+        name="Edges either side", options={'SKIP_SAVE'}, default=10, min=1, soft_max=50, max=100000,
+        description="Edges at most added on each side of each selected edge")
 
     @classmethod
     def poll(cls, context):
         return context.mode == 'EDIT_MESH'
 
+    def draw(self, context):
+        col = self.layout.column()
+        if self.contiguous and not self.ring:
+            col.prop(self, "max_2d")
+            col.prop(self, "max_3d")
+            col.prop(self, "limit")
+            sub = col.column()
+            sub.enabled = self.limit
+            sub.prop(self, "either_side")
+        else:
+            col.prop(self, "ring")
+
     def execute(self, context):
-        starts = {}
-        if self.border and not self.ring:
+        if self.contiguous and not self.ring:
+            from .loop_pick import contiguous_edges, set_edge_selection
             for ob in context.objects_in_mode_unique_data:
+                if ob.type != 'MESH':
+                    continue
                 bm = bmesh.from_edit_mesh(ob.data)
-                starts[ob.name] = [e.index for e in bm.edges if e.select and e.is_boundary]
+                picked = [e for e in bm.edges if e.select]
+                if not picked:
+                    continue
+                bm.normal_update()
+                set_edge_selection(bm, {e.index for e in contiguous_edges(
+                    picked, self.max_2d, self.max_3d, self.either_side if self.limit else 0)})
+                bmesh.update_edit_mesh(ob.data)
+            return {'FINISHED'}
+        if self.border and not self.ring:
+            # To Edge Loop: Maya's loop of each selected edge (#753; Blender's loop also runs round an n-gon's rim)
+            from .loop_pick import maya_loop, set_edge_selection
+            for ob in context.objects_in_mode_unique_data:
+                if ob.type != 'MESH':
+                    continue
+                bm = bmesh.from_edit_mesh(ob.data)
+                picked = [e for e in bm.edges if e.select]
+                if not picked:
+                    continue
+                set_edge_selection(bm, {x.index for e in picked for x in maya_loop(e)})
+                bmesh.update_edit_mesh(ob.data)
+            return {'FINISHED'}
         # Blender 5.0: mesh.loop_multi_select(ring); 5.1+: mesh.select_edge_loop_multi /
         # select_edge_ring_multi (VIEW3D_MT_edit_mesh_select_loops).
         from .. import compat
@@ -464,13 +517,6 @@ class ALLSET_OT_select_loops(bpy.types.Operator):
         else:
             op = bpy.ops.mesh.select_edge_ring_multi if self.ring else bpy.ops.mesh.select_edge_loop_multi
             res = op()
-        for ob in context.objects_in_mode_unique_data:
-            if starts.get(ob.name):
-                bm = bmesh.from_edit_mesh(ob.data)
-                bm.edges.ensure_lookup_table()
-                for e in border_run(bm.edges[i] for i in starts[ob.name]):
-                    e.select_set(True)
-                bmesh.update_edit_mesh(ob.data)
         return res
 
 
@@ -505,6 +551,19 @@ def shrink_off_border(bm, mode):
     bm.select_flush_mode()
 
 
+def shrink_edges(bm):
+    """Maya's Shrink on edges: a selected edge goes when one of its vertices has an unselected edge, and so does a
+    selected edge on an open border of the mesh (the mesh border counts as outside the selection)."""
+    sel = [e for e in bm.edges if e.select]
+    go = [e for e in sel if e.is_boundary or any(not o.select for v in e.verts for o in v.link_edges)]
+    for e in go:
+        e.select_set(False)
+    for e in sel:
+        if e.select:
+            e.select_set(True)      # deselecting a neighbour also cleared the vertices this edge still uses
+    bm.select_flush_mode()
+
+
 @undo_steps.no_redo_panel      # no Adjust Last Operation (Maya has none)
 class ALLSET_OT_grow_selection(bpy.types.Operator):
     """Grow the component selection by one step (Maya Select > Grow, >): vertices and faces take in every vertex
@@ -535,6 +594,13 @@ class ALLSET_OT_shrink_selection(bpy.types.Operator):
         return context.mode == 'EDIT_MESH'
 
     def execute(self, context):
+        if tuple(context.scene.tool_settings.mesh_select_mode) == _MODES['EDGE']:
+            for ob in context.objects_in_mode_unique_data:
+                if ob.type == 'MESH':
+                    bm = bmesh.from_edit_mesh(ob.data)
+                    shrink_edges(bm)
+                    bmesh.update_edit_mesh(ob.data)
+            return {'FINISHED'}
         res = bpy.ops.mesh.select_less()
         kind = next((k for k in ('VERT', 'FACE') if tuple(context.scene.tool_settings.mesh_select_mode) == _MODES[k]),
                     None)

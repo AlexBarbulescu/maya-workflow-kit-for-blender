@@ -11,10 +11,10 @@ the centre of the selected faces' bounding box. Order: local scale, offset, loca
 world scale, rotate and translate. A vertex the joined copies share takes the mean of where each of its faces puts it.
 
 Duplicate Options: Separate duplicated faces (on by default, like Maya) splits the mesh into one object per piece
-afterwards (Mesh > Separate: the pieces become ``polySurfaceN`` under a group with the mesh's name); the copies are
-then selected, each keeps the polyChipOff node (poly_nodes.show_pieces) and its manipulator and In-View Editor show
-on the active one in object mode, like Maya. Off: the copies stay in the mesh with the node's manipulator. Offset is
-the window's second value.
+afterwards (Mesh > Separate: the pieces become ``polySurfaceN`` under a group with the mesh's name); the copies and
+the rest of the mesh are then selected, each copy keeps the polyChipOff node (poly_nodes.show_pieces) and its
+manipulator and In-View Editor show on the last copy (active) in object mode, like Maya. Off: the copies stay in the
+mesh with the node's manipulator. Offset is the window's second value.
 """
 
 import bmesh

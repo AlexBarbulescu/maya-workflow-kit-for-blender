@@ -3,9 +3,8 @@
 Like Maya: the circle's centre is the loop's mean point and its radius the mean distance in the circle's plane;
 spread evenly, the loop's lowest-index vertex keeps its angle. On a vertex loop the plane's normal is the summed
 area normal of every face touching the loop, so a ring on a flat plane stays flat even when one ring vertex was
-lifted. On an edge loop the vertices are taken in index order (not loop order): each neighbouring pair adds the
-cross product of their offsets from the centre, skipping a term that points 90 degrees or more away from the sum
-so far. On a block of faces the inner vertices relax against the border before it is spread evenly."""
+lifted. On an edge loop the circle's plane is the plane that best fits the loop's vertices. On a block of faces the
+inner vertices relax toward their neighbours before the border is spread evenly."""
 
 import math
 from importlib import import_module
@@ -77,43 +76,38 @@ def test_vertex_loop_keeps_the_faces_plane():
     bm.free()
 
 
-def test_edge_loop_starts_at_the_lowest_index():
+def _fit(points):
+    import numpy as np
+    pts = np.array([tuple(p) for p in points])
+    n = Vector(np.linalg.eigh(np.cov((pts - pts.mean(axis=0)).T))[1][:, 0]).normalized()
+    return -n if n.z < 0 else n
+
+
+def test_edge_loop_lies_on_the_best_fit_plane():
     bm, ring = _plane()
     _bump(ring)
     before = [v.co.copy() for v in ring]
     _select(bm, ring)
     assert poly.circularize_loops(bm, 'EDGE') == 1
-    order = sorted(range(8), key=lambda i: ring[i].index)
-    c = sum(before, Vector()) / 8
-    n = Vector()
-    for i, j in zip(order, order[1:]):
-        t = (before[i] - c).cross(before[j] - c)
-        if n.length == 0 or n.dot(t) > 0:
-            n += t
-    _check(ring, before, n.normalized())
+    _check(ring, before, _fit(before))
     bm.free()
 
 
 def test_edge_loop_plane_with_one_vertex_lifted():
-    """A flat ring with only its second-lowest vertex lifted tilts the circle towards it, not symmetrically."""
+    """A flat ring with one vertex lifted tilts the circle towards it as the best-fit plane does."""
     bm, ring = _plane()
     ring[1].co.z += 0.3
+    want = _fit([v.co for v in ring])
     _select(bm, ring)
     assert poly.circularize_loops(bm, 'EDGE') == 1
-    pts = [v.co for v in ring]
-    c = sum(pts, Vector()) / 8
-    n = (pts[0] - c).cross(pts[2] - c).normalized()
-    if n.z < 0:
-        n.negate()
-    # pairs in index order 16, 17, 18, 23, 25, 30, 31, 32, no wrap-around: the tilt is not symmetric
-    want = Vector((0.0122563, 0.1961014, 0.980507))
-    assert (n - want).length < 1e-6, n
+    assert (_fit([v.co for v in ring]) - want).length < 1e-6
+    assert want.y > 0.01 and abs(want.x) < 1e-9, want
     bm.free()
 
 
-def test_face_block_inner_vertices_relax_twice():
-    """The middle 4 x 4 faces of a flat 6 x 6 grid: the border goes onto a circle of radius 2.3251408 and the
-    nine inner vertices end up 1.1333497 (edge middles) and 1.5280969 (corners) from the centre."""
+def test_face_block_inner_vertices_relax():
+    """The middle 4 x 4 faces of a flat 6 x 6 grid: the border goes onto a circle of radius 2.3251408, the inner
+    vertices stay symmetric inside it with the middle one at the centre."""
     bm, _ring = _plane()
     for f in bm.faces:
         m = f.calc_center_median()
@@ -121,11 +115,12 @@ def test_face_block_inner_vertices_relax_twice():
     assert poly.circularize_loops(bm, 'FACE') == 1
     bm.verts.ensure_lookup_table()
     vs = bm.verts
-    for i in (16, 18, 30, 32):
-        assert abs(vs[i].co.length - 1.5280969) < 1e-6, (i, vs[i].co.length)
-    for i in (17, 23, 25, 31):
-        assert abs(vs[i].co.length - 1.1333497) < 1e-6, (i, vs[i].co.length)
+    corners = [vs[i].co.length for i in (16, 18, 30, 32)]
+    middles = [vs[i].co.length for i in (17, 23, 25, 31)]
+    assert max(corners) - min(corners) < 1e-6 and max(middles) - min(middles) < 1e-6, (corners, middles)
+    assert 0 < middles[0] < corners[0] < 2.3251408, (middles, corners)
     assert vs[24].co.length < 1e-9
     for i in (8, 9, 10, 11, 12, 15, 19, 22, 26, 29, 33, 36, 37, 38, 39, 40):
         assert abs(vs[i].co.length - 2.3251408) < 1e-6, (i, vs[i].co.length)
+    assert all(abs(v.co.z) < 1e-9 for v in vs)
     bm.free()

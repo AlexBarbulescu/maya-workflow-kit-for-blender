@@ -376,11 +376,11 @@ MAP = {
     f"{UV}/Cut/Sew/Stitch Together": "allset.uv_stitch_together",
     f"{UV}/Modify/Align": ("allset.uv_align_to", {"axis": 'U', "where": 'MIN'}),     # Align Options default
     f"{UV}/Modify/Flip": "allset.uv_flip",      # Flip UVs Options defaults: Horizontal, Pivot, Cut UV Perimeter
-    f"{UV}/Modify/Linear Align": ("uv.align", {"axis": 'ALIGN_S'}),
+    f"{UV}/Modify/Linear Align": "allset.uv_linear_align",
     f"{UV}/Modify/Match UVs": ("uv.remove_doubles", {"threshold": 0.01}),     # Match UVs Options default
     f"{UV}/Modify/Rotate": ("transform.rotate", {"value": -math.pi / 2}),
     f"{UV}/Modify/Unitize": "allset.uv_unitize",
-    f"{UV}/Modify/Gather Shells": "uv.pack_islands",
+    f"{UV}/Modify/Gather Shells": "allset.uv_gather",
     f"{UV}/Modify/Layout": "allset.uv_layout",
     f"{UV}/Modify/Orient Shells": "allset.uv_orient_shells",
     f"{UV}/Modify/Orient Shells to Edges": "allset.uv_orient_edges",

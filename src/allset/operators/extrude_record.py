@@ -78,6 +78,10 @@ PARKED = {}    # object name -> Record dropped by Delete History
 # leaving object mode, like Maya (so does Bevel run on an object selection); Q / W / E / R (``dismiss``) end it.
 # {"ob": object name} or empty.
 SHOWN = {}
+# Draw-time answers of ``current`` (In-View Editor, manipulator, Channel Box INPUTS ask on every redraw): mesh
+# session_uid -> (key, record or None, record values). A geometry update of the mesh (``_on_depsgraph``), undo, redo
+# and a new file drop it; a selection change keeps it (the answer reads only points and counts).
+_checked = {}
 
 
 def park(name):
@@ -100,6 +104,7 @@ def park(name):
 def _on_undo(*_args):
     from . import model_history
     model_history.invalidate()
+    _checked.clear()
     for name, rec in PARKED.items():
         RECORDS.setdefault(name, rec)
 
@@ -108,6 +113,7 @@ def _on_undo(*_args):
 def _on_redo(*_args):
     from . import model_history
     model_history.invalidate()
+    _checked.clear()
     for name, rec in PARKED.items():
         if RECORDS.get(name) is rec:
             del RECORDS[name]
@@ -138,6 +144,7 @@ def clear():
     RECORDS.clear()
     PARKED.clear()
     SHOWN.clear()
+    _checked.clear()
     from . import model_history
     model_history.clear()
 
@@ -183,8 +190,15 @@ def _store_generic(rec, bm, tracked, params, full_hash=None, preview_data=None):
     rec.live = False
 
 
-def current(ob):
-    """The valid record of ``ob`` (its mesh equals a state the kit made), with that state's values; else None."""
+def _checked_key(rec, bm):
+    last = rec.states[-1] if rec.states else None
+    return id(rec), len(rec.states), id(last), len(bm.verts), len(bm.edges), len(bm.faces)
+
+
+def current(ob, cached=False):
+    """The valid record of ``ob`` (its mesh equals a state the kit made), with that state's values; else None.
+    ``cached``: a redraw's question, answered from the last check while the mesh had no geometry update since (the
+    check reads every point the node made, too slow for every redraw of a big result)."""
     if ob is None or ob.type != 'MESH' or ob.mode != 'EDIT':
         return None
     from . import model_history
@@ -194,6 +208,18 @@ def current(ob):
     if rec.live:
         return rec
     bm = bmesh.from_edit_mesh(ob.data)
+    uid = ob.data.session_uid
+    key = _checked_key(rec, bm)
+    if cached:
+        hit = _checked.get(uid)
+        if hit is not None and hit[0] == key and hit[2] == rec.params:
+            return hit[1]
+    found = _match(rec, bm)
+    _checked[uid] = (key, found, dict(rec.params))
+    return found
+
+
+def _match(rec, bm):
     states = [st for st in reversed(rec.states) if not (rec.history_id and st[0] != rec.params)]
     whole = None
     for k, (params, sig, sel, *_full) in enumerate(states):
@@ -216,6 +242,17 @@ def current(ob):
                 rec.cap_faces = _cap_faces(bm, cap_verts)
             return rec
     return None
+
+
+@bpy.app.handlers.persistent
+def _on_depsgraph(_scene, depsgraph):
+    """A mesh whose geometry changed is checked again at the next redraw."""
+    if not _checked or not depsgraph.id_type_updated('MESH'):
+        return
+    from .. import update_summary
+    for update in update_summary.updates(depsgraph, _on_depsgraph):
+        if update.is_updated_geometry and isinstance(update.id, bpy.types.Mesh):
+            _checked.pop(update.id.original.session_uid, None)
 
 
 def coords_hash(bm):
@@ -367,10 +404,11 @@ def _selection_matches(ob, bm, selected):
     return True
 
 
-def active(context):
-    """(object, record) of the active edit object when its last extrusion can be edited."""
+def active(context, cached=False):
+    """(object, record) of the active edit object when its last extrusion can be edited (``cached``: see
+    ``current``)."""
     ob = context.edit_object if context is not None else None
-    rec = current(ob)
+    rec = current(ob, cached)
     return (ob, rec) if rec is not None else (None, None)
 
 

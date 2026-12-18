@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The Channel Box part of a dock: its fixed share of the dock height above the Layer Editor, equal-height lines
-that scroll inside it, and the scroll buttons / wheel step.
+that scroll inside it, the scroll bar on their right and the wheel step.
 Entry points: cb_share, pane_room, Lines, scroll_lines, fill_pane.
 Related: cb_panel.py; the wheel watcher is in channel_box.py."""
 
@@ -60,7 +60,6 @@ _reveal = {"node": None}    # an INPUTS node key to scroll into view at the next
 _last = {}      # area pointer -> (first, total, limit) of the last draw (limit None: every line fits)
 _filled = {}    # area pointer -> UI units from the region top that the Channel Box rows use (empty space below)
 WHEEL_LINES = 3     # Maya: one notch = 15 px x QApplication.wheelScrollLines 3 = 45 px ~ 3 rows (PR #125 check)
-BUTTON_LINES = 3
 
 
 class Lines:
@@ -93,8 +92,7 @@ def as_lines(layout):
 
 
 def window_lines(total, room, first):
-    """(first, limit, overflow) for ``total`` lines in a pane of ``room`` lines. The scroll buttons sit on the lead's
-    name line (on the last content line they took the place of the node that was just expanded)."""
+    """(first, limit, overflow) for ``total`` lines in a pane of ``room`` lines (overflow: the scroll bar shows)."""
     if room is None or total <= room:
         return 0, None, False
     limit = max(1, room)
@@ -193,13 +191,91 @@ class ALLSET_OT_cb_scroll(bpy.types.Operator):
         return {'FINISHED'} if scroll_lines(context, self.lines) else {'CANCELLED'}
 
 
-def _scroll_row(col, first, limit, total):
-    row = col.row(align=True)
-    row.alignment = 'RIGHT'
-    for lines, icon, on in ((-BUTTON_LINES, 'TRIA_UP', first > 0), (BUTTON_LINES, 'TRIA_DOWN', first + limit < total)):
-        sub = row.row(align=True)
-        sub.enabled = on
-        sub.operator(ALLSET_OT_cb_scroll.bl_idname, text="", icon=icon, emboss=False).lines = lines
+# --- scroll bar: like Maya's, a bar on the right of the rows while they don't all fit (#747) ---------------------
+SCROLLBAR_PX = 12     # Maya's Channel Box scroll bar width at 100 %
+
+
+def thumb(first, total, limit):
+    """(start, end) cells of the scroll bar's thumb in a bar of ``limit`` cells (one per shown line)."""
+    if total <= limit or limit <= 0:
+        return 0, limit
+    length = max(1, min(limit, round(limit * limit / total)))
+    start = limit - length if first + limit >= total else round(first * limit / total)
+    start = max(0, min(start, limit - length))
+    return start, start + length
+
+
+def bar_split(layout, context):
+    """(rows column, bar column) of the Channel Box lines: the bar as wide as Maya's on the right."""
+    region = context.region
+    width = region.width if region is not None else 0
+    px = SCROLLBAR_PX * context.preferences.system.ui_scale
+    factor = 1.0 - px / width if width > 8 * px else 0.95
+    split = layout.split(factor=factor, align=True)
+    return split.column(align=True), split.column(align=True)
+
+
+BAR_CELLS = 32         # the bar's cells are elements of one read-only vector property (Blender's longest)
+_bar_hover = {}        # window pointer -> (cell, cells per element) of the scroll bar under the mouse
+
+
+def bar_group(cells):
+    """Lines per bar element: 1 until the shown lines pass BAR_CELLS."""
+    return max(1, -(-cells // BAR_CELLS))
+
+
+def draw_bar(col, props, first, total, limit, cells):
+    """The scroll bar beside the shown lines: the thumb (where the shown lines are in the whole Channel Box) and
+    the empty track above and below it, one cell per line. A press on it is taken by the Channel Box's mouse
+    watcher (``bar_press``): Blender runs a button only on release, too late for a drag."""
+    col.scale_y = ROW_SCALE
+    a, b = thumb(first, total, limit)
+    g = bar_group(cells)
+    for i in range(cells):
+        col.prop(props, "scrollbar", index=min(i // g, BAR_CELLS - 1), text="", toggle=True, emboss=a <= i < b)
+
+
+def note_bar_hover(context, prop):
+    """Remember the scroll bar cell under the mouse (``prop`` = context.property), or that there is none."""
+    window = context.window
+    if prop and len(prop) > 2 and prop[1] == "allset_cb.scrollbar":
+        area = context.area
+        first, total, limit = _last.get(area.as_pointer(), (0, 0, None)) if area is not None else (0, 0, None)
+        g = bar_group(limit or 0)
+        _bar_hover[window.as_pointer()] = (prop[2] * g + g // 2, g)
+        return True
+    _bar_hover.pop(window.as_pointer(), None)
+    return False
+
+
+def bar_press(context, window):
+    """A press on the scroll bar: None when the mouse isn't over it, 'PAGE' after a click on the track (one page
+    towards the click, like Maya), else (area pointer, first line) to drag the thumb from."""
+    got = _bar_hover.get(window.as_pointer())
+    area = context.area
+    if got is None or area is None:
+        return None
+    ptr = area.as_pointer()
+    first, total, limit = _last.get(ptr, (0, 0, None))
+    if limit is None:
+        return None
+    first = _scroll.get(ptr, first)
+    a, b = thumb(first, total, limit)
+    cell, _g = got
+    if cell < a or cell >= b:
+        scroll_lines(context, -limit if cell < a else limit)
+        return 'PAGE'
+    return ptr, first
+
+
+def bar_drag(area_ptr, window, first0, dy, pitch):
+    """Thumb dragged ``dy`` px down from where it was pressed: one cell of bar = total / limit lines."""
+    _f, total, limit = _last.get(area_ptr, (0, 0, None))
+    if not limit or pitch <= 0:
+        return
+    first = round(first0 + dy / pitch * total / limit)
+    _scroll[area_ptr] = max(0, min(first, max(0, total - limit)))
+    _redraw(window)
 
 
 def fill_pane(layout, context, units):

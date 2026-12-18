@@ -1,7 +1,7 @@
-"""#546 in a real UI: pick the top face in face mode (F11), go to edge mode (F10) and Shift+click one of the face's
-edges; Edit Mesh > Wedge then turns the face around that edge (each edge gives its own result). The other order works
-too: an edge clicked in edge mode, then the face Shift+clicked in face mode; and in Multi-Component mode (F7) the
-edge and the face picked in either order."""
+"""#546 in a real UI: an edge clicked in edge mode (F10), then the top face Shift+clicked in face mode (F11 or the
+header button); Edit Mesh > Wedge then turns the face around that edge (each edge gives its own result). In
+Multi-Component mode (F7) the edge and the face picked in either order. The top face picked in face mode, then F10:
+edge mode shows its own picks (#750, like Maya), so an edge clicked there gives Wedge no face."""
 
 import os
 import sys
@@ -103,12 +103,13 @@ def wedge_case(name, edge_mid, hinge_axis, hinge_value):
         top = [v.co for v in bm.verts if v.co.z > 2.99]
         if SHOTS:
             screenshot(os.path.join(SHOTS, f"546_{name}.png"))
-        check(f"{name}: the top face stays selected with the clicked edge active "
+        # F10 shows edge mode's own picks (#750), like Maya: the face is not part of the selection there, so Wedge
+        # has no face (Maya's Wedge does nothing on this route either; Multi-Component picks both)
+        check(f"{name}: F10 shows no face, the clicked edge is active "
               f"(faces {C[name + 'faces']}, active edge {C[name + 'active']})",
-              C[name + "faces"] == 1 and C[name + "active"])
-        check(f"{name}: Wedge stands the face up on the clicked edge ({C[name + 'result']}, top {len(top)})",
-              C[name + "result"] == {'FINISHED'} and len(top) == 2
-              and all(abs(getattr(v, hinge_axis) - hinge_value) < 1e-3 for v in top))
+              C[name + "faces"] == 0 and C[name + "active"])
+        check(f"{name}: Wedge leaves the mesh alone ({C[name + 'result']}, top {len(top)})",
+              C[name + "result"] == {'CANCELLED'} and len(top) == 0)
 
 
 def edge_first_case(name, edge_mid, hinge_axis, hinge_value, header=False):
@@ -233,8 +234,8 @@ def multi_case(name, edge_mid, hinge_axis, hinge_value, edge_first):
 
 
 def unpick_case(name, edge_mid):
-    """Face, F10, Shift+click an edge of it, Shift+click the same edge again: only the edge comes off (the face
-    stays selected, no picked edge), like Maya's toggle in edge mode."""
+    """Face, F10, Shift+click an edge of it, Shift+click the same edge again: the edge comes off, like Maya's toggle
+    in edge mode (F10 shows no face, #750)."""
     @step
     def s_reset():
         ob = bpy.data.objects["Cube"]
@@ -270,9 +271,8 @@ def unpick_case(name, edge_mid):
     @step
     def s_check():
         after = state()
-        check(f"{name}: the second Shift+click takes only the edge off ({C[name + 'picked']} -> {after})",
-              C[name + "picked"][1] == 1 and C[name + "picked"][3] == "BMEdge"
-              and after[1] == 1 and after[3] == "NoneType")
+        check(f"{name}: the second Shift+click takes the edge off ({C[name + 'picked']} -> {after})",
+              C[name + "picked"][1:] == (0, 1, "BMEdge") and after[1:] == (0, 0, "NoneType"))
 
 
 @step

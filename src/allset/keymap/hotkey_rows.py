@@ -241,20 +241,43 @@ def _squash(text):
     return "".join(ch for ch in text.lower() if ch.isalnum())
 
 
+def parse_modifiers(text):
+    """The modifiers of a text that names modifiers only ("Shift", "ctrl+shift", "Alt+" while typing), else None."""
+    parts = [p for p in text.replace(" ", "").split("+")]
+    if text.strip().endswith("++") or not any(parts):
+        return None
+    if parts and parts[-1] == "":
+        parts = parts[:-1]
+    names = [_MOD_WORDS.get(p.lower()) for p in parts]
+    if not names or None in names:
+        return None
+    return {n: True for n in names}
+
+
+def _uses(ev, key, mods):
+    """``ev`` is on ``key`` (any key when None) with at least the modifiers ``mods``."""
+    if ev is None or (key is not None and ev["type"] != key):
+        return False
+    return all(ev.get(m) for m in mods)
+
+
 def matches(row, text, by="NAME", live_events=(), names=()):
     """Maya's Hotkey Editor search: by NAME = the command name or one of ``names`` (the kit command's own name,
     "Last Tool" for NonSacredTool) contains the text (case, spaces and punctuation ignored: "select toggle" finds
     SelectToggleMode); by HOTKEY = the Maya key or one of ``live_events`` (the kit's current events of the row) is
-    that hotkey ("ctrl+z", "Shift+Q", "F8")."""
+    on that key with at least the typed modifiers, like Maya ("R" finds Ctrl+R and Shift+R, "Shift+R" finds
+    Ctrl+Shift+R too, "F8"); modifiers alone ("Shift", "Ctrl+Alt") find every key that uses them (#734)."""
     if not text.strip():
         return True
     if by == "HOTKEY":
-        ev = parse_hotkey(text)
-        if ev is None:
-            return bool(row["maya_key"]) and _squash(text) == _squash(row["maya_key"])
-        want = event_key(ev)
-        return ((row["event"] is not None and event_key(row["event"]) == want)
-                or any(event_key(e) == want for e in live_events))
+        mods = parse_modifiers(text)
+        key = None
+        if mods is None:
+            ev = parse_hotkey(text)
+            if ev is None:
+                return bool(row["maya_key"]) and _squash(text) == _squash(row["maya_key"])
+            key, mods = ev["type"], [m for m in MODIFIERS if ev.get(m)]
+        return _uses(row["event"], key, mods) or any(_uses(e, key, mods) for e in live_events)
     q = _squash(text)
     return (q in _squash(row["command"]) or bool(row["release"] and q in _squash(row["release"]))
             or any(q in _squash(n) for n in (*names, *row.get("names", ())) if n))

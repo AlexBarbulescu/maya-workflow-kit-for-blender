@@ -119,6 +119,8 @@ def _extend():
     WINDOWS.extend(option_windows_trax.WINDOWS)    # Trax Editor Create Clip
     from . import option_windows_match
     WINDOWS.extend(option_windows_match.WINDOWS)    # Modify > Match Transformations
+    from . import option_windows_select
+    WINDOWS.extend(option_windows_select.WINDOWS)    # Select > Contiguous Edges
     from . import option_windows_edit_mesh_tnt
     WINDOWS.extend(option_windows_edit_mesh_tnt.WINDOWS)  # tnt: Edit Mesh settings before applying
     from . import option_windows_mesh_display_tnt
@@ -470,8 +472,9 @@ def draw_fields(window, layout, holder):
         elif f.kind == "enum":
             # an enum without a label is Maya's combo beside the row above (Joint Tool " + "): a drop-down, as
             # expanded buttons without a label Blender stacks it as empty bars
+            # (a field marked ``dropdown`` is Maya's drop-down even with a label and few items)
             cell.row().prop(holder, f.name, text=f.label.rstrip(":") or " ",
-                           expand=bool(f.label) and len(f.items) <= 4)
+                           expand=bool(f.label) and len(f.items) <= 4 and not getattr(f, "dropdown", False))
         elif f.kind == "curve":
             cell.prop_search(holder, f.name, bpy.data, 'objects', text=f.label.rstrip(':'))
         elif f.kind == "ramp":

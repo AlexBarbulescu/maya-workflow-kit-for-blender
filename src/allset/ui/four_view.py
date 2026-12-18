@@ -82,6 +82,19 @@ def _save_state(screen, st):
     screen[PROP] = json.dumps(st)
 
 
+def set_kept(screen, group, attr, value):
+    """Set ``group``.``attr`` ("shading" / "overlay") in every panel the screen keeps for later (the four view's
+    panels not shown now), so they show it when they come back."""
+    st = state(screen)
+    changed = False
+    for rec in (st.get("panes") or {}).values():
+        if isinstance(rec, dict) and isinstance(rec.get(group), dict):
+            rec[group][attr] = value
+            changed = True
+    if changed:
+        _save_state(screen, st)
+
+
 def config(st):
     """The arrangement recorded in ``st`` (a record of an older kit: the four view)."""
     c = st.get("config")
@@ -678,24 +691,147 @@ def enter(context, area, window=None, whole=None):
 
 def _split_later(win_ptr, part_ptr, node, cfg, tries=20):
     from .. import live_refs
+    _pending[win_ptr] = _pending.get(win_ptr, 0) + 1
 
     def tick():
+        nonlocal tries
         window, part = live_refs.find_area(part_ptr, win_ptr)
-        if window is None or part is None:
-            return None                                    # the window / panel went away
-        if part.width < 2 or part.height < 2:
-            nonlocal tries
+        if window is not None and part is not None and (part.width < 2 or part.height < 2):
             tries -= 1
-            return 0.05 if tries > 0 else None
-        st = state(window.screen)
-        tree = TREES[cfg]
-        got = _split_node(bpy.context, window, part, node, factors(st), _inner(tree))
-        if got is not None:
-            o, saved = order(st), st.get("panes", {})
-            for i, a in got[0].items():
-                _place(bpy.context, o[i], a, saved, window)
-            for p, sub in got[1]:
-                _split_later(win_ptr, p.as_pointer(), sub, cfg)
+            if tries > 0:
+                return 0.05
+        try:
+            if window is not None and part is not None and part.width > 1 and part.height > 1:
+                st = state(window.screen)
+                tree = TREES[cfg]
+                got = _split_node(bpy.context, window, part, node, factors(st), _inner(tree))
+                if got is not None:
+                    o, saved = order(st), st.get("panes", {})
+                    for i, a in got[0].items():
+                        _place(bpy.context, o[i], a, saved, window)
+                    for p, sub in got[1]:
+                        _split_later(win_ptr, p.as_pointer(), sub, cfg)
+        finally:
+            _done_later(win_ptr)
+        return None
+    bpy.app.timers.register(tick, first_interval=0.0)
+
+
+# --- a layout still being made, and a viewport split into more panels than its layout (#732) ----------------------
+
+_pending = {}            # window pointer -> layout changes left for a later tick
+
+
+def _done_later(win_ptr):
+    n = _pending.get(win_ptr, 0) - 1
+    if n > 0:
+        _pending[win_ptr] = n
+    else:
+        _pending.pop(win_ptr, None)
+
+
+def settling(window):
+    """True while the layout of ``window`` is still being made: a split left for a later tick, or an area Blender has
+    not laid out yet. A layout pressed again meanwhile would find no layout and split a panel again (#732)."""
+    if window is None:
+        return False
+    if _pending.get(window.as_pointer()):
+        return True
+    if bpy.app.background:
+        return False
+    return any(a.width < 2 or a.height < 2 for a in window.screen.areas)
+
+
+def broken(screen):
+    """The screen records a layout as shown but its panels are not found: the viewport is split into some other set
+    of 3D View panels (a layout pressed again before it was whole, in an older kit)."""
+    return screen is not None and bool(state(screen).get("on")) and not block(screen) and len(panes(screen)) > 1
+
+
+def _joinable(rects, tol, keep_ptr):
+    """Two panels (pointers) whose rects share a whole edge: (the one that stays, the one it takes over) — the kept
+    panel stays when it is one of them. None when no two do."""
+    def near(a, b):
+        return abs(a - b) <= tol
+    ptrs = sorted(rects, key=lambda p: p != keep_ptr)
+    for p in ptrs:
+        r = rects[p]
+        for q in ptrs:
+            if q == p:
+                continue
+            s = rects[q]
+            side = near(r[0], s[0]) and near(r[2], s[2]) and (near(r[1], s[3]) or near(r[3], s[1]))
+            row = near(r[1], s[1]) and near(r[3], s[3]) and (near(r[0], s[2]) or near(r[2], s[0]))
+            if side or row:
+                return p, q
+    return None
+
+
+def merge_panes(context, window, keep=None):
+    """Join the 3D View panels of ``window`` that make one rectangle into one panel (Maya's Single Pane leaves one
+    panel, however many the viewport shows): two panels sharing a whole edge are joined until none are left. ``keep``
+    (a panel) stays, else the largest one. (the panel left, its rect once laid out), or (None, None) when nothing
+    was joined (or without a UI)."""
+    if bpy.app.background:           # screen.area_join crashes without a UI
+        return None, None
+    areas = panes(window.screen)
+    if len(areas) < 2:
+        return None, None
+    if keep is None or keep.as_pointer() not in {a.as_pointer() for a in areas}:
+        keep = max(areas, key=lambda a: a.width * a.height)
+    rects = {a.as_pointer(): rect(a) for a in areas}
+    # a point inside each panel that stays inside it however many it takes over (a joined area's rect is laid out
+    # on the next tick)
+    probe = {p: ((r[0] + r[2]) // 2, (r[1] + r[3]) // 2) for p, r in rects.items()}
+    keep_ptr, tol = keep.as_pointer(), border_gap()
+    joined = False
+    for a in areas:
+        if a.as_pointer() != keep_ptr:
+            set_isolation(context, window, a, None)
+    while len(rects) > 1:
+        pair = _joinable(rects, tol, keep_ptr)
+        if pair is None:
+            break
+        p, q = pair
+        if not _join(context, window, probe[p], probe[q]):
+            break
+        rects[p] = union((rects[p], rects.pop(q)))
+        joined = True
+    if not joined:
+        return None, None
+    kept = next((a for a in window.screen.areas if a.as_pointer() == keep_ptr), None)
+    if kept is not None:
+        kept.tag_redraw()
+    return kept, rects[keep_ptr]
+
+
+def _repair(context, window, area=None):
+    """A ``broken`` viewport back to one panel (``area`` stays when it is a panel), its layout record off. The panel,
+    or None."""
+    screen = window.screen
+    kept, whole = merge_panes(context, window, area)
+    if kept is not None:
+        st = state(screen)
+        st.update(on=False, rect=list(whole))
+        _save_state(screen, st)
+    return kept
+
+
+def _again_later(window, area, action):
+    """Run ``action(context, window, area)`` on the next tick (a panel just joined is laid out by then)."""
+    from .. import live_refs
+    win_ptr, area_ptr = window.as_pointer(), area.as_pointer()
+    _pending[win_ptr] = _pending.get(win_ptr, 0) + 1
+
+    def tick():
+        _done_later(win_ptr)                 # the action itself may make the layout
+        try:
+            win, a = live_refs.find_area(area_ptr, win_ptr)
+            if win is not None and a is not None:
+                with bpy.context.temp_override(window=win):
+                    action(bpy.context, win, a)
+        except (ReferenceError, RuntimeError):
+            pass
         return None
     bpy.app.timers.register(tick, first_interval=0.0)
 
@@ -790,8 +926,9 @@ def _join_into(context, window, placed, keep_role, cfg="quad", order_=FOUR_ORDER
 def tap(context, area=None, window=None):
     """Maya Space tap over ``area``: in the four view the panel under the mouse (any editor) stays alone; the panel
     the four view was folded into (or any 3D View panel) becomes the four view again. Returns 'single' / 'four' when
-    done, 'failed' when Blender refused the split / join (or the four view is folded for a moment, ``busy``), None
-    when ``area`` is no panel of the layout (the caller maximizes it)."""
+    done, 'failed' when Blender refused the split / join (or the four view is folded for a moment, ``busy``), 'busy'
+    while the layout is still being made (``settling``), None when ``area`` is no panel of the layout (the caller
+    maximizes it)."""
     window = window or context.window
     area = area or context.area
     from .toolbox import is_toolbox
@@ -799,8 +936,13 @@ def tap(context, area=None, window=None):
         return None
     if busy(window):
         return "failed"
+    if settling(window):
+        return "busy"                # tapped again while the layout is still being made: it stays as it comes
     screen = window.screen
     _seed(screen)
+    if broken(screen) and area.as_pointer() in {a.as_pointer() for a in panes(screen)}:
+        if _repair(context, window, area) is not None:      # a viewport of stray panels: the one under the mouse
+            return "single"
     four = block(screen)
     if four:
         if area.as_pointer() not in {a.as_pointer() for a in four.values()}:
@@ -843,8 +985,16 @@ def set_layout(context, window, four, area=None):
     screen = window.screen
     if area is not None and area.type == 'VIEW_3D' and is_toolbox(area.spaces.active):
         area = None
+    if settling(window):                  # pressed again before the layout is whole: it stays as it comes (#732)
+        return block(screen) or None
     if four:
         _seed(screen)
+        if broken(screen):                # stray panels: one panel first, the four view from it on the next tick
+            kept = _repair(context, window, area)
+            if kept is None:
+                return None
+            _again_later(window, kept, lambda ctx, win, a: set_layout(ctx, win, True, a))
+            return {"persp": kept}
         placed = block(screen)
         if placed and config(state(screen)) == "quad":
             return placed
@@ -864,10 +1014,24 @@ def set_layout(context, window, four, area=None):
     if is_four(screen):
         kept = leave(context, window=window, role="persp")
     else:
-        kept = single(screen) or area
+        kept = _one_panel(context, window, single(screen) or area)
     if kept is not None and kept.type != 'VIEW_3D':
         kept.ui_type = 'VIEW_3D'          # Maya Single Perspective View = the persp camera's panel
     return kept
+
+
+def _one_panel(context, window, kept):
+    """Single Pane with no layout shown: ``kept`` — and any 3D View panels beside it joined into one first (Maya's
+    Single Pane always leaves one panel)."""
+    if kept is not None and kept.as_pointer() not in {a.as_pointer() for a in panes(window.screen)}:
+        return kept                       # another editor left alone: the 3D Views elsewhere are not its panels
+    joined, whole = merge_panes(context, window, kept)
+    if joined is None:
+        return kept
+    st = state(window.screen)
+    st.update(on=False, rect=list(whole))
+    _save_state(window.screen, st)
+    return joined
 
 
 # --- docks and kit windows beside the whole four view ----------------------------------------------------------
@@ -1061,12 +1225,20 @@ def set_arrangement(context, window, cfg, area=None, order_=None, push=True):
     screen = window.screen
     if area is not None and area.type == 'VIEW_3D' and is_toolbox(area.spaces.active):
         area = None
+    if settling(window):
+        return None
     _seed(screen)
+    if cfg != "single" and broken(screen):
+        kept = _repair(context, window, area)
+        if kept is None:
+            return None
+        _again_later(window, kept, lambda ctx, win, a: set_arrangement(ctx, win, cfg, a, order_, push))
+        return True
     st = state(screen)
     shown = block(screen)
     if cfg == "single":
         if not shown:
-            return single(screen) or area
+            return _one_panel(context, window, single(screen) or area)
         if bpy.app.background:
             return None
         kept = leave(context, keep=_focused(screen, area), window=window)
@@ -1157,6 +1329,9 @@ def saved_plan(name):
     """(arrangement, pane order, {role: editor}, split) of the saved layout ``name``; None for one the kit has not."""
     got = SAVED.get(name)
     if got is None:
+        from .user_layouts import layouts      # the layouts you saved (Save Current Layout...)
+        got = layouts().get(name)
+    if got is None:
         return None
     cfg, panes_, split = got
     shown = [r for r, _t in panes_]
@@ -1178,7 +1353,15 @@ def set_saved(context, window, name, area=None):
     screen = window.screen
     if area is not None and area.type == 'VIEW_3D' and is_toolbox(area.spaces.active):
         area = None
+    if settling(window):
+        return None
     _seed(screen)
+    if broken(screen):
+        kept = _repair(context, window, area)
+        if kept is None:
+            return None
+        _again_later(window, kept, lambda ctx, win, a: set_saved(ctx, win, name, a))
+        return True
     if block(screen):
         if bpy.app.background:
             return None

@@ -274,46 +274,70 @@ class ALLSET_OT_remove_unused_influences(bpy.types.Operator):
         return {'FINISHED'}
 
 
-def hammer(bm, deform, groups):
-    """Selected vertices take the plain average of their edge neighbours' weights over ``groups`` (Maya Hammer Skin
-    Weights). Returns the number of changed vertices."""
-    new = {}
-    for v in (v for v in bm.verts if v.select):
-        nbrs = [e.other_vert(v) for e in v.link_edges]
-        if not nbrs:
-            continue
-        avg = {g: sum(n[deform].get(g, 0.0) for n in nbrs) / len(nbrs) for g in groups}
-        total = sum(avg.values())
-        if total > 1e-12:
-            avg = {g: w / total for g, w in avg.items()}
-        new[v] = avg
-    for v, avg in new.items():
-        dv = v[deform]
-        for g, w in avg.items():
-            if w > 0.0 or g in dv:
-                dv[g] = w
-    return len(new)
+SMOOTH_ITERATIONS = 5
 
 
-class ALLSET_OT_hammer_weights(bpy.types.Operator):
-    """Give the selected vertices the average skin weights of their neighbours (Maya Skin > Hammer Skin Weights)"""
-    bl_idname = "allset.hammer_weights"
-    bl_label = "Hammer Skin Weights"
-    bl_options = {'REGISTER', 'UNDO'}
+def hammer(bm, deform, groups, iterations=SMOOTH_ITERATIONS):
+    """Selected vertices take the plain average of their edge neighbours' weights over ``groups``, normalized, one
+    vertex after the other (vertex order) and ``iterations`` times over, so a block of selected vertices blends
+    between the unselected ones around it (Maya Smooth Skin Weights and Hammer Skin Weights; a single vertex just
+    takes its neighbours' average). Returns the number of changed vertices."""
+    verts = [v for v in bm.verts if v.select and v.link_edges]
+    for _ in range(max(1, iterations)):
+        for v in verts:
+            nbrs = [e.other_vert(v) for e in v.link_edges]
+            avg = {g: sum(n[deform].get(g, 0.0) for n in nbrs) / len(nbrs) for g in groups}
+            total = sum(avg.values())
+            if total > 1e-12:
+                avg = {g: w / total for g, w in avg.items()}
+            dv = v[deform]
+            for g, w in avg.items():
+                if w > 0.0 or g in dv:
+                    dv[g] = w
+    return len(verts)
 
+
+class _SmoothWeights:
+    """Shared by Hammer and Smooth Skin Weights (the same result, like Maya)."""
     @classmethod
     def poll(cls, context):
         ob = context.edit_object
         return ob is not None and ob.type == 'MESH'
 
     def execute(self, context):
+        return self._run(context, SMOOTH_ITERATIONS)
+
+    def _run(self, context, iterations):
         ob = context.edit_object
         groups = [g.index for g in (_influence_groups(ob) or ob.vertex_groups)]
         bm = bmesh.from_edit_mesh(ob.data)
         deform = bm.verts.layers.deform.verify()
-        n = hammer(bm, deform, groups)
+        n = hammer(bm, deform, groups, iterations)
         bmesh.update_edit_mesh(ob.data)
         if not n:
-            self.report({'WARNING'}, "Select vertices to hammer")
+            self.report({'WARNING'}, "Select vertices to hammer" if self.bl_idname == "allset.hammer_weights"
+                        else "Select vertices to smooth")
             return {'CANCELLED'}
         return {'FINISHED'}
+
+
+class ALLSET_OT_hammer_weights(_SmoothWeights, bpy.types.Operator):
+    """Give the selected vertices the average skin weights of their neighbours (Maya Skin > Hammer Skin Weights)"""
+    bl_idname = "allset.hammer_weights"
+    bl_label = "Hammer Skin Weights"
+    bl_options = {'REGISTER', 'UNDO'}
+
+
+class ALLSET_OT_smooth_skin_weights(_SmoothWeights, bpy.types.Operator):
+    """Blend the skin weights of the selected vertices with their neighbours', every joint at once (Maya Skin > Smooth
+    Skin Weights)"""
+    bl_idname = "allset.smooth_skin_weights"
+    bl_label = "Smooth Skin Weights"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    iterations: bpy.props.IntProperty(
+        name="Maximum iterations", default=SMOOTH_ITERATIONS, min=1, soft_max=50,
+        description="How many times the selected vertices are averaged with their neighbours")
+
+    def execute(self, context):
+        return self._run(context, self.iterations)

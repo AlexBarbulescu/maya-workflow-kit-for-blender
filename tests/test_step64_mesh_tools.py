@@ -153,27 +153,40 @@ def test_target_weld_vertex_to_target_and_center():
 
 
 def test_target_weld_selected_vertex_brings_the_selection():
-    """Maya: "All selected vertices or edges will be merged" when the dragged one is selected."""
-    ob = _cube()
-    _select_mode(True, False, False)
-    bm = _bm(ob)
-    _deselect(bm)
-    a, c = _vert_at(bm, (1, 1, 1)), _vert_at(bm, (-1, 1, 1))
-    dst = _vert_at(bm, (1, -1, 1))
-    a.select = c.select = True
-    bmesh.update_edit_mesh(ob.data)
-    assert bpy.ops.allset.target_weld(object=ob.name, element='VERT', source=a.index, target=dst.index) \
-        == {'FINISHED'}
-    bm = _bm(ob)
-    assert len(bm.verts) == 6, len(bm.verts)
-    merged = _vert_at(bm, (1, -1, 1))
-    assert merged.select, "the merged vertex stays selected"
-    # an unselected source merges alone
+    """Like Maya: every selected vertex goes with the dragged one, selected or not; nothing is selected afterwards."""
+    for dragged_selected in (True, False):
+        ob = _cube()
+        _select_mode(True, False, False)
+        bm = _bm(ob)
+        _deselect(bm)
+        a, c = _vert_at(bm, (1, 1, 1)), _vert_at(bm, (-1, 1, 1))
+        dst = _vert_at(bm, (1, -1, 1))
+        a.select = dragged_selected
+        c.select = True
+        bmesh.update_edit_mesh(ob.data)
+        assert bpy.ops.allset.target_weld(object=ob.name, element='VERT', source=a.index, target=dst.index) \
+            == {'FINISHED'}
+        bm = _bm(ob)
+        assert len(bm.verts) == 6, (dragged_selected, len(bm.verts))
+        assert _vert_at(bm, (1, -1, 1)) is not None
+        assert not any(v.select for v in bm.verts), "nothing stays selected"
+    # Center with more selected: all go half-way between the dragged vertex and the target
     ob = _cube()
     bm = _bm(ob)
     _deselect(bm)
     a, c, dst = _vert_at(bm, (1, 1, 1)), _vert_at(bm, (-1, 1, 1)), _vert_at(bm, (1, -1, 1))
-    c.select = True
+    a.select = c.select = True
+    bmesh.update_edit_mesh(ob.data)
+    assert bpy.ops.allset.target_weld(object=ob.name, element='VERT', source=a.index, target=dst.index,
+                                        merge_to='CENTER') == {'FINISHED'}
+    bm = _bm(ob)
+    assert len(bm.verts) == 6 and any((v.co - Vector((1, 0, 1))).length < 1e-6 for v in bm.verts)
+    # the selected target stays where it is and only the dragged vertex merges into it
+    ob = _cube()
+    bm = _bm(ob)
+    _deselect(bm)
+    a, dst = _vert_at(bm, (1, 1, 1)), _vert_at(bm, (1, -1, 1))
+    a.select = dst.select = True
     bmesh.update_edit_mesh(ob.data)
     assert bpy.ops.allset.target_weld(object=ob.name, element='VERT', source=a.index, target=dst.index) \
         == {'FINISHED'}

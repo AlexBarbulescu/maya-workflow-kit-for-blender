@@ -38,6 +38,8 @@ NON_COMMANDS = frozenset({
     "ALLSET_OT_display_mode", "ALLSET_OT_smooth_preview", "ALLSET_OT_smooth_level",
     "ALLSET_OT_frame", "ALLSET_OT_frame_all_views", "ALLSET_OT_view_history", "ALLSET_OT_view_home",
     "ALLSET_OT_toggle_quad_view", "ALLSET_OT_tumble", "ALLSET_OT_track_view", "ALLSET_OT_nav_chord",
+    "ALLSET_OT_tumble_snap_watch",
+    "ALLSET_OT_nav_shift_watch",
     "ALLSET_OT_dolly", "ALLSET_OT_dolly_2d", "ALLSET_OT_nav_2d",
     "ALLSET_OT_box_zoom", "ALLSET_OT_camera_mode_toggle",
     "ALLSET_OT_component_scale", "ALLSET_OT_live_translate",

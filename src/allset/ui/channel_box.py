@@ -23,7 +23,7 @@ cb_drag.py, cb_menus.py and cb_panel.py. Every name those modules define can sti
 
 import bpy
 from bpy.app.handlers import persistent
-from bpy.props import BoolProperty, CollectionProperty, FloatProperty, IntProperty, StringProperty
+from bpy.props import BoolProperty, BoolVectorProperty, CollectionProperty, FloatProperty, IntProperty, StringProperty
 
 from .. import depsgraph_filter, live_refs
 from .. import update_summary
@@ -36,9 +36,9 @@ from .cb_nodes import (is_bone, is_root_joint, root_translate, set_root_translat
                        field_lead, _end_field_reads, region_drawn, lead, targets, target_count, full_path,
                        COMPONENT_TYPES, component_mode)
 from .cb_pane import (CB_SHARE, CB_SHARE_MAX, CB_LINES, cb_share, _hover, _round_half_up, row_pitch, _redraw, ROW_SCALE,
-                      _scroll, _reveal, _last, _filled, WHEEL_LINES, BUTTON_LINES, Lines, reveal, as_lines,
+                      _scroll, _reveal, _last, _filled, WHEEL_LINES, BAR_CELLS, Lines, reveal, as_lines,
                       window_lines, _unit, _split_off, pane_room, _is_cb_dock, in_channel_part, over_pane, scroll_lines,
-                      ALLSET_OT_cb_scroll, _scroll_row, fill_pane, PANE_TOP)
+                      ALLSET_OT_cb_scroll, fill_pane, PANE_TOP)
 from .cb_keys import (MAIN, MAIN_BY_KEY, _LOCK_PROP, HIDDEN_PROP, NONKEYABLE_PROP, CUSTOM_PREFIX, HISTORY_PREFIX,
                       MODEL_PREFIX, INPUT_PREFIX, CON_PREFIX, SHAPE_PREFIX, BLEND_PREFIX, model_key, model_parts,
                       _flag_list, _set_flag_list, is_hidden, is_keyable, is_locked, set_locked, custom_keys,
@@ -67,6 +67,8 @@ from .cb_slider import (SLIDER_STEP, SPEEDS, SPEED_FACTOR, slider_delta, slider_
                         ALLSET_OT_cb_virtual_slider)
 from .cb_menus import (_ChannelAction, _op, _act_key, _act_breakdown, _act_mute, _act_delete, _act_break, _act_lock,
                        _act_hide, _act_keyable, _act_duplicate, CHANNEL_OPS, ALLSET_OT_cb_show_all,
+                       ALLSET_OT_cb_copy_attr_values, ALLSET_OT_cb_paste_attr_values, ALLSET_OT_cb_settings_reset,
+                       ALLSET_MT_cb_channel_names,
                        ALLSET_MT_cb_channels, ALLSET_MT_cb_freeze, ALLSET_MT_cb_settings, ALLSET_MT_cb_edit,
                        ALLSET_OT_cb_make_lead, ALLSET_OT_cb_rotate_order, ALLSET_MT_cb_object, ALLSET_MT_cb_show,
                        MENU_BAR)
@@ -404,6 +406,11 @@ def _make_proxy_annotations():
                                       description="The lead's name: Enter renames it")
     ann["entry_text"] = StringProperty(name="Value", get=_entry_text_get, set=_entry_text_set,
                                        description="A value for every selected channel: Enter sets it")
+    # the scroll bar's cells (cb_pane.draw_bar): read-only, a press on them is taken by the mouse watcher
+    ann["scrollbar"] = BoolVectorProperty(size=BAR_CELLS, get=lambda _self: (False,) * BAR_CELLS,
+                                          set=lambda _self, _value: None, options={'SKIP_SAVE'},
+                                          description="Drag to scroll the Channel Box, or click above or below "
+                                                      "the bar to move one page")
     ann["rows"] = CollectionProperty(type=ALLSET_PG_cb_row)
     ann["rows_sig"] = StringProperty(options={'HIDDEN'})
     return ann
@@ -621,7 +628,8 @@ def _ensure_wheel_watch():
 classes = (ALLSET_PG_cb_row, ALLSET_PG_channel_box, ALLSET_OT_cb_virtual_slider, ALLSET_OT_cb_select_channel,
            ALLSET_OT_cb_deselect_channels, ALLSET_OT_cb_hover, ALLSET_OT_cb_channel_drag, ALLSET_OT_cb_field_drag,
            ALLSET_PT_cb_field, ALLSET_OT_cb_entry_enter, ALLSET_PT_cb_name, ALLSET_OT_cb_rename, ALLSET_OT_cb_node_toggle, ALLSET_OT_cb_scroll, ALLSET_OT_cb_wheel, *CHANNEL_OPS,
-           ALLSET_OT_cb_show_all,
+           ALLSET_OT_cb_show_all, ALLSET_OT_cb_copy_attr_values, ALLSET_OT_cb_paste_attr_values,
+           ALLSET_OT_cb_settings_reset, ALLSET_MT_cb_channel_names,
            ALLSET_MT_cb_channels, ALLSET_MT_cb_freeze, ALLSET_MT_cb_settings, ALLSET_OT_cb_make_lead,
            ALLSET_OT_cb_rotate_order, ALLSET_MT_cb_edit, ALLSET_MT_cb_interp,
            ALLSET_MT_cb_object, ALLSET_MT_cb_show)

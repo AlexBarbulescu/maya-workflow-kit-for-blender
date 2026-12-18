@@ -46,6 +46,12 @@ def _joints_changed():
     joint_display.joints_changed()
 
 
+def _update_shelf_addon_tabs(self, context):
+    if self.shelf_addon_tabs:
+        from .ui import shelf_addon_tabs
+        shelf_addon_tabs.auto_add()
+
+
 class ALLSET_AddonPreferences(bpy.types.AddonPreferences):
     # Must equal the top-level package name: "bl_ext.<repo>.allset" as an
     # extension, "allset" as a legacy add-on.
@@ -115,6 +121,24 @@ class ALLSET_AddonPreferences(bpy.types.AddonPreferences):
     poly_display_limit_selected: bpy.props.BoolProperty(
         name="Limit to Selected", default=False, options={'HIDDEN'},
         description="Polygon display toggles act on the selected meshes only (off: on every mesh)")
+
+    # Preferences > Display > Polygons > Backface culling (operators/poly_display.new_scene_display): a new Maya scene
+    # starts with Backface Culling on in every 3D View, like Maya's polygon display for new objects (#731).
+    polygon_backface_culling: bpy.props.BoolProperty(
+        name="Backface culling", default=False,
+        description="New scenes start with Backface Culling on in every 3D View")
+
+    # Preferences > Display > View > Background (operators/key_batch3.new_scene_background): the background a new Maya
+    # scene starts with in every 3D View. Alt+B sets it too: Maya keeps its background between sessions (#738).
+    viewport_background: bpy.props.EnumProperty(
+        name="Background",
+        items=(("GREY", "Grey", "Flat grey (the start background)"),
+               ("LIGHT", "Light Grey", "Flat light grey"),
+               ("GRADIENT", "Gradient", "Blue-grey at the top to black at the bottom"),
+               ("BLACK", "Black", "Flat black")),
+        default="GREY",
+        description="Background of the 3D Views in new scenes. Alt+B (Cycle Background Color) sets it as well, so "
+                    "the background you cycle to stays for the next scenes, like Maya")
 
     # In-View Editor (ui/in_view_settings.py): the drag speed set with the pie in its title (1 = full speed) and
     # how far its title was dragged from its place beside the manipulator / object (px at UI scale 1). Used only
@@ -226,6 +250,13 @@ class ALLSET_AddonPreferences(bpy.types.AddonPreferences):
         name="Lock Tumble in Ortho Views",
         description="Alt+LMB does nothing in top/front/side orthographic views (Maya)",
         default=True)
+    # #737: opt-in, Blender's view snapping on Shift during the tumble (Alt is the tumble key itself, #288)
+    tumble_snap: bpy.props.BoolProperty(
+        name="Snap Tumble to Axis Views",
+        description="Shift pressed during an Alt+LMB tumble snaps the view to the nearest top, front, side or other "
+                    "axis view, like Blender's view snapping, instead of keeping the tumble on one axis; let go of "
+                    "Shift to tumble freely again. Alt+Shift+LMB pressed together still tumbles along one axis",
+        default=False, update=_update_blender_keys)
 
     # Channel Box virtual slider.
     cb_speed: bpy.props.EnumProperty(
@@ -696,6 +727,12 @@ class ALLSET_AddonPreferences(bpy.types.AddonPreferences):
 
     # Shelf: current tab (factory file name or "USER:<name>").
     shelf_current: bpy.props.StringProperty(options={'HIDDEN'})
+    # Shelf > Add-on Tabs (ui/shelf_addon_tabs.py): a Custom shelf button for each other add-on's sidebar tab (#727)
+    shelf_addon_tabs: bpy.props.BoolProperty(
+        name="Add-on Tabs on the Custom Shelf", default=False, update=_update_shelf_addon_tabs,
+        description="Add a button to the Custom shelf for each 3D View sidebar tab of another add-on; the button "
+                    "shows that tab. New add-on tabs get one when Blender starts or a file is loaded; a button you "
+                    "delete is not added again")
     # The Maya workspace (template name) shown when Maya mode was left: the switch back shows it again, like Maya
     # reopening the last workspace (switch_layout.enter_layout).
     maya_workspace: bpy.props.StringProperty(options={'HIDDEN'})
@@ -830,6 +867,7 @@ class ALLSET_AddonPreferences(bpy.types.AddonPreferences):
         box.prop(self, "maya_layout_on_open")
         col = layout.column()
         col.prop(self, "lock_ortho_tumble")
+        col.prop(self, "tumble_snap")
         col.prop(self, "select_through")
         col.prop(self, "preselect_highlight")
         col.prop(self, "select_priority")

@@ -101,6 +101,24 @@ def test_mesh_keymap_double_click():
     assert by_shift == {False: False, True: True}, by_shift
 
 
+def test_mesh_keymap_ctrl_double_click():
+    # #733: Ctrl+double-click removes the loop / shell, Ctrl+Shift+double-click adds it (Blender's Ctrl item goes)
+    km = kit.maya_kc().keymaps["Mesh"]
+    ctrl = [k for k in km.keymap_items if k.active and k.type == 'LEFTMOUSE' and k.value == 'DOUBLE_CLICK'
+            and k.ctrl and not k.alt]
+    got = {k.shift: (k.idname, k.properties.deselect, k.properties.extend) for k in ctrl
+           if k.idname == "allset.loop_pick"}
+    assert got == {False: ("allset.loop_pick", True, False), True: ("allset.loop_pick", False, True)}, got
+    assert not [k for k in ctrl if k.idname == "mesh.loop_select"], [k.idname for k in ctrl]
+
+
+def test_ctrl_double_click_deselects_shell_and_loop():
+    import inspect
+    src = inspect.getsource(loop_pick.ALLSET_OT_loop_pick._pick)
+    # shells: Blender's pick deselects; edges: Maya's loop of the picked edge comes off (loops_off_like_maya)
+    assert "deselect=self.deselect" in src and "loops_off_like_maya(context, before)" in src, src
+
+
 def _face_row(bm, k):
     y = sorted({round(f.calc_center_median().y, 5) for f in bm.faces})[k]
     return sorted((f for f in bm.faces if abs(f.calc_center_median().y - y) < 1e-4),

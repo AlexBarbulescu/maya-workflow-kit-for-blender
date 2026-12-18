@@ -176,7 +176,7 @@ def object_shown(context):
 def target(context):
     """(object, node) the In-View Editor and manipulator edit: the edit object's last kit node, or in object mode the
     node T showed; else (None, None)."""
-    ob, rec = extrude.active(context)
+    ob, rec = extrude.active(context, cached=True)
     if rec is not None:
         return ob, rec
     return object_shown(context)
@@ -191,7 +191,7 @@ def record(context):
     from .toolbox import is_toolbox
     if is_toolbox(space):
         return None, None
-    ob, rec = extrude.active(context)
+    ob, rec = extrude.active(context, cached=True)
     if rec is None:
         return object_shown(context)
     if rec.dismissed or not rec.spec.in_view or not extrude.caps_selected(ob, rec):

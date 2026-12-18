@@ -3645,6 +3645,7 @@
    "Snap to view planes": "Snap to view planes"
   },
   "Marking menus/Object": {
+   "3D Paint": "3D Paint",
    "<object>...": "<object>...",
    "Actions": "Actions",
    "Assign Existing Material": "Assign Existing Material",
@@ -3668,7 +3669,7 @@
    "Object Mode": "Object Mode",
    "Outputs": "Outputs",
    "Paint": "Paint",
-   "Paint Skin Weights": "Paint Skin Weights",
+   "Paint Select": "Paint Select",
    "Scene Assembly": "Scene Assembly",
    "Select": "Select",
    "Select All": "Select All",
@@ -5586,9 +5587,6 @@
    "Run Command": "Run Command",
    "Script Editor": "Script Editor"
   },
-  "Labels/compat": {
-   "Sort Alphabetically": "Sort Alphabetically"
-  },
   "Labels/first_start": {
    "Make Blender Maya": "Make Blender Maya",
    "Maya Layout in This File": "Maya Layout in This File",
@@ -5702,13 +5700,19 @@
    "UV Sets": "UV Sets"
   },
   "Labels/marking/rmb_nodes": {
+   "3D Paint": "3D Paint",
    "All Nodes": "All Nodes",
    "List History": "List History",
    "No items to show.": "No items to show.",
    "Node List": "Node List",
    "Node State": "Node State",
    "Normal": "Normal",
-   "Select Node": "Select Node"
+   "Paint": "Paint",
+   "Paint Select": "Paint Select",
+   "Select Node": "Select Node",
+   "Skin Weights": "Skin Weights",
+   "Vertex Color": "Vertex Color",
+   "Weights": "Weights"
   },
   "Labels/operators/anim_layers": {
    "Create Animation Layer": "Create Animation Layer",
@@ -5910,6 +5914,7 @@
    "Bevel width as a fraction of the shortest edge it slides along": "Bevel width as a fraction of the shortest edge it slides along",
    "Bevel width in Maya units when Offset As Fraction is off": "Bevel width in Maya units when Offset As Fraction is off",
    "Chamfer": "Chamfer",
+   "Contiguous": "Contiguous",
    "Convert Selection": "Convert Selection",
    "Corner where two bevelled edges turn in a flat surface: 0 Auto, 1 Uniform, 2 Patch, 3 Radial, 4 None": "Corner where two bevelled edges turn in a flat surface: 0 Auto, 1 Uniform, 2 Patch, 3 Radial, 4 None",
    "Cut the edge off (off: keep the old corner, the new points run along the two faces)": "Cut the edge off (off: keep the old corner, the new points run along the two faces)",
@@ -5919,12 +5924,20 @@
    "Direction of the miter: 0 Auto (the other choices keep Auto's shape)": "Direction of the miter: 0 Auto (the other choices keep Auto's shape)",
    "Edge rings instead of edge loops": "Edge rings instead of edge loops",
    "Edges": "Edges",
+   "Edges at most added on each side of each selected edge": "Edges at most added on each side of each selected edge",
+   "Edges either side": "Edges either side",
    "Faces": "Faces",
    "Faces across the bevel": "Faces across the bevel",
    "Force Parallel": "Force Parallel",
    "Fraction": "Fraction",
+   "Go on only while the next edge turns at most this much in space (degrees)": "Go on only while the next edge turns at most this much in space (degrees)",
+   "Go on only while the next edge turns at most this much seen along the vertex normal (degrees)": "Go on only while the next edge turns at most this much seen along the vertex normal (degrees)",
+   "Go on through each vertex along the straightest edge while it bends little (Maya Select > Contiguous Edges)": "Go on through each vertex along the straightest edge while it bends little (Maya Select > Contiguous Edges)",
    "Grow Selection": "Grow Selection",
    "How close vertices merge (Maya units)": "How close vertices merge (Maya units)",
+   "Limit number of edges selected": "Limit number of edges selected",
+   "Maximum 2D angle": "Maximum 2D angle",
+   "Maximum 3D angle": "Maximum 3D angle",
    "Merge Vertex Tolerance": "Merge Vertex Tolerance",
    "Merge Vertices": "Merge Vertices",
    "Merge the vertices the bevel makes on top of each other": "Merge the vertices the bevel makes on top of each other",
@@ -5941,6 +5954,7 @@
    "Select None": "Select None",
    "Shrink Selection": "Shrink Selection",
    "Smoothing Angle": "Smoothing Angle",
+   "Stop after Edges either side edges on each side of each selected edge": "Stop after Edges either side edges on each side of each selected edge",
    "Subdivide Ngons": "Subdivide Ngons",
    "The sides of each new band run parallel to the bevelled edge": "The sides of each new band run parallel to the bevelled edge",
    "To": "To",
@@ -6272,6 +6286,7 @@
    "Rotate": "Rotate"
   },
   "Labels/operators/edit_mesh_items": {
+   "Collapse": "Collapse",
    "Detach": "Detach",
    "Divisions": "Divisions",
    "Edge Flow": "Edge Flow",
@@ -6440,6 +6455,7 @@
   },
   "Labels/operators/game_exporter": {
    "Add": "Add",
+   "Anim Default": "Anim Default",
    "Animation Clip": "Animation Clip",
    "Animation Clips": "Animation Clips",
    "Bake Animation": "Bake Animation",
@@ -6447,9 +6463,15 @@
    "Cameras": "Cameras",
    "Clip Name": "Clip Name",
    "Clips to Multiple Files": "Clips to Multiple Files",
+   "Create Preset": "Create Preset",
    "Delete": "Delete",
+   "Delete Current Preset": "Delete Current Preset",
+   "Do you really want to delete: \"{name}\" ?": "Do you really want to delete: \"{name}\" ?",
    "Embed Media": "Embed Media",
    "End": "End",
+   "Enter Name": "Enter Name",
+   "Enter New Name": "Enter New Name",
+   "Enter a preset name": "Enter a preset name",
    "Export": "Export",
    "Export All": "Export All",
    "Export Selection": "Export Selection",
@@ -6460,16 +6482,26 @@
    "Include Children": "Include Children",
    "Input Connections": "Input Connections",
    "Lights": "Lights",
+   "Load": "Load",
    "Model": "Model",
+   "Model Default": "Model Default",
    "Move to Origin": "Move to Origin",
    "Multiple Clips to Single File": "Multiple Clips to Single File",
    "Multiple Files": "Multiple Files",
    "Path": "Path",
+   "Pick Preset": "Pick Preset",
+   "Preset": "Preset",
+   "Presets": "Presets",
+   "Rename Preset": "Rename Preset",
+   "Save As": "Save As",
    "Single File": "Single File",
    "Skinning": "Skinning",
    "Smoothing Groups": "Smoothing Groups",
    "Start": "Start",
    "Tangents and Binormals": "Tangents and Binormals",
+   "Template": "Template",
+   "This is the last animation preset, if you delete it a default one will be created. Do you really want to delete \"{name}\" ?": "This is the last animation preset, if you delete it a default one will be created. Do you really want to delete \"{name}\" ?",
+   "This is the last model preset, if you delete it a default one will be created. Do you really want to delete \"{name}\" ?": "This is the last model preset, if you delete it a default one will be created. Do you really want to delete \"{name}\" ?",
    "Tool": "Tool",
    "Triangulate": "Triangulate",
    "Up Axis": "Up Axis"
@@ -6850,7 +6882,11 @@
    "Ungroup LOD Group": "Ungroup LOD Group"
   },
   "Labels/operators/loop_pick": {
+   "Add the loop or shell under the mouse to the selection": "Add the loop or shell under the mouse to the selection",
    "Between": "Between",
+   "Deselect": "Deselect",
+   "Extend": "Extend",
+   "Remove the loop or shell under the mouse from the selection": "Remove the loop or shell under the mouse from the selection",
    "Select Loop (Maya Double-Click)": "Select Loop (Maya Double-Click)",
    "Select the components between the last two picks along their loop": "Select the components between the last two picks along their loop"
   },
@@ -7210,8 +7246,11 @@
    "Chamfer": "Chamfer",
    "Compressed save": "Compressed save",
    "Do not reset working units": "Do not reset working units",
+   "Editable (Library Override)": "Editable (Library Override)",
+   "Group": "Group",
    "Incremental save": "Incremental save",
    "Keep the width below what the mesh allows": "Keep the width below what the mesh allows",
+   "Lock": "Lock",
    "Rotate": "Rotate",
    "Round cap": "Round cap",
    "Scale": "Scale",
@@ -7327,6 +7366,9 @@
    "Snap curve to root": "Snap curve to root",
    "Solver enable": "Solver enable",
    "XRay Joints": "XRay Joints"
+  },
+  "Labels/operators/option_windows_select": {
+   "Limit number of edges selected": "Limit number of edges selected"
   },
   "Labels/operators/option_windows_spec": {
    "Create UVs": "Create UVs"
@@ -7687,6 +7729,16 @@
    "Surface (per-vertex)": "Surface (per-vertex)",
    "Wedge Angle": "Wedge Angle"
   },
+  "Labels/operators/poly_remesh": {
+   "Collapse Threshold": "Collapse Threshold",
+   "Edges longer than this are split": "Edges longer than this are split",
+   "Edges shorter than this percentage of Max Edge Length are collapsed": "Edges shorter than this percentage of Max Edge Length are collapsed",
+   "How far the points off the mesh border move toward their neighbours": "How far the points off the mesh border move toward their neighbours",
+   "Max Edge Length": "Max Edge Length",
+   "Remesh": "Remesh",
+   "Smooth Strength": "Smooth Strength",
+   "polyRemesh": "polyRemesh"
+  },
   "Labels/operators/poly_smooth": {
    "Continuity": "Continuity",
    "Division levels": "Division levels",
@@ -7716,7 +7768,7 @@
    "Subdivision levels": "Subdivision levels",
    "The UVs are smoothed like the points (off: they are split evenly)": "The UVs are smoothed like the points (off: they are split evenly)",
    "Vertices on the border of the smoothed faces stay where they are (off: they slide along it)": "Vertices on the border of the smoothed faces stay where they are (off: they slide along it)",
-   "With Smooth UVs, the UV corners of the mesh border stay where they are": "With Smooth UVs, the UV corners of the mesh border stay where they are",
+   "Vertices on the mesh border stay where they are (off: they slide along it); with Smooth UVs the UV corners of the mesh border stay too": "Vertices on the mesh border stay where they are (off: they slide along it); with Smooth UVs the UV corners of the mesh border stay too",
    "With Smooth UVs: None lets the UV points on map borders slide along them, Internal and All keep them where they are": "With Smooth UVs: None lets the UV points on map borders slide along them, Internal and All keep them where they are",
    "polySmoothFace": "polySmoothFace"
   },
@@ -7748,14 +7800,22 @@
    "Create Reference": "Create Reference",
    "Current Project": "Current Project",
    "Editable (Library Override)": "Editable (Library Override)",
+   "Group": "Group",
+   "Group Name": "Group Name",
+   "Load Settings": "Load Settings",
+   "Load no references = the new reference comes in unloaded": "Load no references = the new reference comes in unloaded",
    "Location": "Location",
+   "Lock": "Lock",
+   "Lock the new reference: its nodes can't be edited": "Lock the new reference: its nodes can't be edited",
    "Make Maya's project folders (scenes, sourceimages, images ...) that are missing (Maya: Create Default Workspace)": "Make Maya's project folders (scenes, sourceimages, images ...) that are missing (Maya: Create Default Workspace)",
    "Make the referenced objects editable; off = linked only, like an unloaded reference you can't change": "Make the referenced objects editable; off = linked only, like an unloaded reference you can't change",
    "Maya option box: the file dialog's Options panel shows the settings": "Maya option box: the file dialog's Options panel shows the settings",
+   "Name of the group; empty = <reference node>group": "Name of the group; empty = <reference node>group",
    "Name prefix (ns:name); empty = the file name": "Name prefix (ns:name); empty = the file name",
    "Namespace": "Namespace",
    "No recent projects": "No recent projects",
    "Open Scene": "Open Scene",
+   "Parent the reference's top objects under a new group (an Empty named <reference node>group, or the Group Name)": "Parent the reference's top objects under a new group (an Empty named <reference node>group, or the Group Name)",
    "Primary Project Locations": "Primary Project Locations",
    "Project Window": "Project Window",
    "Recent Project": "Recent Project",
@@ -7882,6 +7942,10 @@
   "Labels/operators/select_priority": {
    "Select (Maya Priority)": "Select (Maya Priority)"
   },
+  "Labels/operators/select_similar": {
+   "Select Similar": "Select Similar",
+   "Similarity Tolerance": "Similarity Tolerance"
+  },
   "Labels/operators/sets": {
    "Add": "Add",
    "Add Selected Objects": "Add Selected Objects",
@@ -7997,9 +8061,12 @@
    "Add Influence": "Add Influence",
    "Default weight": "Default weight",
    "Hammer Skin Weights": "Hammer Skin Weights",
+   "How many times the selected vertices are averaged with their neighbours": "How many times the selected vertices are averaged with their neighbours",
    "Lock weights": "Lock weights",
+   "Maximum iterations": "Maximum iterations",
    "Remove Influence": "Remove Influence",
-   "Remove Unused Influences": "Remove Unused Influences"
+   "Remove Unused Influences": "Remove Unused Influences",
+   "Smooth Skin Weights": "Smooth Skin Weights"
   },
   "Labels/operators/skin_method": {
    "Maya skinCluster Skinning Method": "Maya skinCluster Skinning Method",
@@ -8478,9 +8545,24 @@
    "Automatic": "Automatic",
    "Contour Stretch": "Contour Stretch",
    "Cylindrical": "Cylindrical",
+   "Image Center X": "Image Center X",
+   "Image Center Y": "Image Center Y",
+   "Image Scale U": "Image Scale U",
+   "Image Scale V": "Image Scale V",
    "Optimize": "Optimize",
    "Percentage Space": "Percentage Space",
    "Planes": "Planes",
+   "Projection Center X": "Projection Center X",
+   "Projection Center Y": "Projection Center Y",
+   "Projection Center Z": "Projection Center Z",
+   "Projection Height": "Projection Height",
+   "Projection Horizontal Sweep": "Projection Horizontal Sweep",
+   "Projection Vertical Sweep": "Projection Vertical Sweep",
+   "Projection Width": "Projection Width",
+   "Rotate X": "Rotate X",
+   "Rotate Y": "Rotate Y",
+   "Rotate Z": "Rotate Z",
+   "Rotation Angle": "Rotation Angle",
    "Spherical": "Spherical",
    "polyAutoProj": "polyAutoProj"
   },
@@ -8509,6 +8591,7 @@
    "Each face separately": "Each face separately",
    "First onto Second": "First onto Second",
    "Flip reversed UV shells": "Flip reversed UV shells",
+   "Gather Shells": "Gather Shells",
    "Limit shell size": "Limit shell size",
    "Merge UVs": "Merge UVs",
    "Move and Sew": "Move and Sew",
@@ -8560,6 +8643,7 @@
    "Flip": "Flip",
    "How far the Move buttons move the selected UVs": "How far the Move buttons move the selected UVs",
    "Layout Along": "Layout Along",
+   "Linear Align": "Linear Align",
    "Max": "Max",
    "Max U": "Max U",
    "Max V": "Max V",
@@ -8664,9 +8748,11 @@
    "Dolly": "Dolly",
    "Navigate (Alt + Mouse)": "Navigate (Alt + Mouse)",
    "Navigation Chord": "Navigation Chord",
+   "Navigation Shift Watch": "Navigation Shift Watch",
    "Track": "Track",
    "Tumble": "Tumble",
-   "Tumble (Emulated Middle Mouse)": "Tumble (Emulated Middle Mouse)"
+   "Tumble (Emulated Middle Mouse)": "Tumble (Emulated Middle Mouse)",
+   "Tumble Snap Watch": "Tumble Snap Watch"
   },
   "Labels/operators/view_nav_2d": {
    "Dolly 2D": "Dolly 2D",
@@ -8799,6 +8885,8 @@
    "A radial submenu is linked by a line to the centre of the menu it opened from, with a ring there: resting the pointer on that ring for a moment goes back to that menu. The line from the centre to the pointer shows only near a centre": "A radial submenu is linked by a line to the centre of the menu it opened from, with a ring there: resting the pointer on that ring for a moment goes back to that menu. The line from the centre to the pointer shows only near a centre",
    "Active": "Active",
    "Active Only": "Active Only",
+   "Add a button to the Custom shelf for each 3D View sidebar tab of another add-on; the button shows that tab. New add-on tabs get one when Blender starts or a file is loaded; a button you delete is not added again": "Add a button to the Custom shelf for each 3D View sidebar tab of another add-on; the button shows that tab. New add-on tabs get one when Blender starts or a file is loaded; a button you delete is not added again",
+   "Add-on Tabs on the Custom Shelf": "Add-on Tabs on the Custom Shelf",
    "All": "All",
    "Along Normals": "Along Normals",
    "Alt+E shows only the selected objects in the 3D View and back (Local View). In Object Mode and Pose Mode it replaces Alt+E Clear Rotation (Modify > Reset Transformations stays)": "Alt+E shows only the selected objects in the 3D View and back (Local View). In Object Mode and Pose Mode it replaces Alt+E Clear Rotation (Modify > Reset Transformations stays)",
@@ -8814,7 +8902,11 @@
    "Autosave Destination": "Autosave Destination",
    "Autosave Folder": "Autosave Folder",
    "Autosave folder when the destination is Named Folder": "Autosave folder when the destination is Named Folder",
+   "Backface culling": "Backface culling",
+   "Background": "Background",
+   "Background of the 3D Views in new scenes. Alt+B (Cycle Background Color) sets it as well, so the background you cycle to stays for the next scenes, like Maya": "Background of the 3D Views in new scenes. Alt+B (Cycle Background Color) sets it as well, so the background you cycle to stays for the next scenes, like Maya",
    "Batch Render Messages": "Batch Render Messages",
+   "Black": "Black",
    "Blender": "Blender",
    "Blender Controls (Maya has none of these)": "Blender Controls (Maya has none of these)",
    "Blender Navigation Gizmo": "Blender Navigation Gizmo",
@@ -8868,6 +8960,8 @@
    "Freeze Transformations and Delete History first give an instance its own data, so edits on the original no longer show on it (off: like Maya, the instance keeps sharing its data)": "Freeze Transformations and Delete History first give an instance its own data, so edits on the original no longer show on it (off: like Maya, the instance keeps sharing its data)",
    "Ghost Next": "Ghost Next",
    "Ghost Previous": "Ghost Previous",
+   "Gradient": "Gradient",
+   "Grey": "Grey",
    "Grid Behind Surfaces": "Grid Behind Surfaces",
    "Heads Up Display: the current frame in the bottom right of the view": "Heads Up Display: the current frame in the bottom right of the view",
    "Heads Up Display: the current time as hh:mm:ss:ff in the bottom right of the view": "Heads Up Display: the current time as hh:mm:ss:ff in the bottom right of the view",
@@ -8911,6 +9005,7 @@
    "Key Size": "Key Size",
    "Keyboard": "Keyboard",
    "Keys Maya mode uses stay Maya keys: Ctrl+Tab, Q, W, E, R, . (period), F, Space": "Keys Maya mode uses stay Maya keys: Ctrl+Tab, Q, W, E, R, . (period), F, Space",
+   "Light Grey": "Light Grey",
    "Limit Autosaves": "Limit Autosaves",
    "Limit to Selected": "Limit to Selected",
    "Line numbers in errors": "Line numbers in errors",
@@ -8953,6 +9048,7 @@
    "Navigation widget in the top right of the 3D View": "Navigation widget in the top right of the 3D View",
    "Never": "Never",
    "New Scene Time": "New Scene Time",
+   "New scenes start with Backface Culling on in every 3D View": "New scenes start with Backface Culling on in every 3D View",
    "Next Frames": "Next Frames",
    "No \"# Result:\" lines in the Script Editor history": "No \"# Result:\" lines in the Script Editor history",
    "No Manipulators": "No Manipulators",
@@ -9005,6 +9101,7 @@
    "Selection Priority": "Selection Priority",
    "Selection Wireframe": "Selection Wireframe",
    "Shelf Editor Drag": "Shelf Editor Drag",
+   "Shift pressed during an Alt+LMB tumble snaps the view to the nearest top, front, side or other axis view, like Blender's view snapping, instead of keeping the tumble on one axis; let go of Shift to tumble freely again. Alt+Shift+LMB pressed together still tumbles along one axis": "Shift pressed during an Alt+LMB tumble snaps the view to the nearest top, front, side or other axis view, like Blender's view snapping, instead of keeping the tumble on one axis; let go of Shift to tumble freely again. Alt+Shift+LMB pressed together still tumbles along one axis",
    "Shift+drag a Move/Rotate/Scale manipulator duplicates the selection and transforms the copy": "Shift+drag a Move/Rotate/Scale manipulator duplicates the selection and transforms the copy",
    "Shift+drag a Move/Rotate/Scale manipulator on faces or edges extrudes them and transforms the new ones": "Shift+drag a Move/Rotate/Scale manipulator on faces or edges extrudes them and transforms the new ones",
    "Short fading messages in the view when you group, hide, toggle object/component selection (F8), soft select or Make Live, like Maya": "Short fading messages in the view when you group, hide, toggle object/component selection (F8), soft select or Make Live, like Maya",
@@ -9029,6 +9126,7 @@
    "Smart Extrude": "Smart Extrude",
    "Snap On Frame": "Snap On Frame",
    "Snap Time To Selection": "Snap Time To Selection",
+   "Snap Tumble to Axis Views": "Snap Tumble to Axis Views",
    "Softly pulse the viewport header's mode button while a skeleton is selected (not part of Maya)": "Softly pulse the viewport header's mode button while a skeleton is selected (not part of Maya)",
    "Spline": "Spline",
    "Standard Manipulators": "Standard Manipulators",
@@ -9203,8 +9301,10 @@
    "Extrude Distance": "Extrude Distance",
    "Notes": "Notes",
    "Notes of the node shown (Maya's notes attribute; kept in the file)": "Notes of the node shown (Maya's notes attribute; kept in the file)",
+   "Pin Tab": "Pin Tab",
    "Show Notes": "Show Notes",
    "The Attribute Editor follows the selection (off: it keeps showing its node)": "The Attribute Editor follows the selection (off: it keeps showing its node)",
+   "The Attribute Editor keeps showing its node and tab (off: it follows the selection)": "The Attribute Editor keeps showing its node and tab (off: it follows the selection)",
    "Whole depth of the type, front to back (the text's Extrude grows both ways from its middle)": "Whole depth of the type, front to back (the text's Extrude grows both ways from its middle)",
    "make a selection": "make a selection"
   },
@@ -9311,10 +9411,11 @@
   "Labels/ui/cb_menus": {
    "Add Attribute...": "Add Attribute...",
    "Add to Selected Layers": "Add to Selected Layers",
-   "All": "All",
    "Attribute Editor": "Attribute Editor",
+   "Channel Names": "Channel Names",
    "Channels": "Channels",
    "Copy Selected": "Copy Selected",
+   "Copy Selected Attribute Values": "Copy Selected Attribute Values",
    "Cut Selected": "Cut Selected",
    "Delete Attributes": "Delete Attributes",
    "Delete History": "Delete History",
@@ -9329,27 +9430,32 @@
    "Lock and Hide Selected": "Lock and Hide Selected",
    "Make Selected Keyable": "Make Selected Keyable",
    "Make Selected Nonkeyable": "Make Selected Nonkeyable",
-   "Manipulators": "Manipulators",
    "Material Attributes...": "Material Attributes...",
    "Mute All": "Mute All",
    "Mute Selected": "Mute Selected",
+   "Nice": "Nice",
    "Object": "Object",
    "Only": "Only",
    "Paste Selected": "Paste Selected",
+   "Paste Selected Attribute Values": "Paste Selected Attribute Values",
+   "Publish to Asset": "Publish to Asset",
    "Remove From Selected Layers": "Remove From Selected Layers",
+   "Reset to Default": "Reset to Default",
    "Rotate Order": "Rotate Order",
    "Select Node": "Select Node",
    "Select only this object": "Select only this object",
    "Set Driven Key...": "Set Driven Key...",
    "Settings": "Settings",
    "Show": "Show",
+   "Show All": "Show All",
    "Show All Channels": "Show All Channels",
+   "Show Namespace": "Show Namespace",
    "Sync Selection in Graph Editor": "Sync Selection in Graph Editor",
    "Sync Timeline Display": "Sync Timeline Display",
    "Unlock Selected": "Unlock Selected",
    "Unmute All": "Unmute All",
    "Unmute Selected": "Unmute Selected",
-   "Virtual slider speed": "Virtual slider speed"
+   "Unpublish from Asset": "Unpublish from Asset"
   },
   "Labels/ui/cb_model_node": {
    "Baked into mesh": "Baked into mesh",
@@ -9385,6 +9491,7 @@
   "Labels/ui/channel_box": {
    "A value for every selected channel: Enter sets it": "A value for every selected channel: Enter sets it",
    "Channel Box Wheel Navigation": "Channel Box Wheel Navigation",
+   "Drag to scroll the Channel Box, or click above or below the bar to move one page": "Drag to scroll the Channel Box, or click above or below the bar to move one page",
    "Name": "Name",
    "Select this channel: click, Ctrl toggle, Shift range, drag over the rows": "Select this channel: click, Ctrl toggle, Shift range, drag over the rows",
    "Selected": "Selected",
@@ -9855,7 +9962,6 @@
    "Percentage": "Percentage",
    "Reduce": "Reduce",
    "Reduction Method": "Reduction Method",
-   "Remesh": "Remesh",
    "Smooth Strength": "Smooth Strength",
    "Triangle Count": "Triangle Count",
    "Vertex Count": "Vertex Count"
@@ -10026,8 +10132,12 @@
   "Labels/ui/maya_dock": {
    "Close": "Close",
    "Dock": "Dock",
+   "Dock Left": "Dock Left",
    "Dock Panel": "Dock Panel",
+   "Dock Right": "Dock Right",
    "Dock Tab": "Dock Tab",
+   "Dock the Tool Settings as a tab of the right dock, beside the Channel Box and the Attribute Editor": "Dock the Tool Settings as a tab of the right dock, beside the Channel Box and the Attribute Editor",
+   "Dock the Tool Settings in a column left of the viewport": "Dock the Tool Settings in a column left of the viewport",
    "Every panel of this tab stack is in its own window": "Every panel of this tab stack is in its own window",
    "Maya Panel": "Maya Panel",
    "Panel Handle": "Panel Handle",
@@ -10048,6 +10158,7 @@
   "Labels/ui/maya_outliner": {
    "Blender Collections": "Blender Collections",
    "Children (DAG Hierarchy)": "Children (DAG Hierarchy)",
+   "Clear Below": "Clear Below",
    "Column Icons": "Column Icons",
    "Display": "Display",
    "Help": "Help",
@@ -10060,6 +10171,9 @@
    "Shapes": "Shapes",
    "Show": "Show",
    "Show All": "Show All",
+   "Show Selected Type(s)": "Show Selected Type(s)",
+   "Show Type": "Show Type",
+   "Sort Order": "Sort Order",
    "Visibility Column": "Visibility Column"
   },
   "Labels/ui/maya_prefs": {
@@ -10118,7 +10232,7 @@
    "Crease the selected edges (vertices in vertex mode): middle-drag left = less, right = more (Maya Crease Tool)": "Crease the selected edges (vertices in vertex mode): middle-drag left = less, right = more (Maya Crease Tool)",
    "Cut (x)": "Cut (x)",
    "Cut / Insert Edge Loop Tool": "Cut / Insert Edge Loop Tool",
-   "Drag a vertex or edge onto the target to merge them (Maya Target Weld); a middle-button drag merges them half-way. A selected vertex takes every selected vertex with it": "Drag a vertex or edge onto the target to merge them (Maya Target Weld); a middle-button drag merges them half-way. A selected vertex takes every selected vertex with it",
+   "Drag a vertex or edge onto the target to merge them (Maya Target Weld); a middle-button drag merges them half-way. The selected vertices go with the dragged one": "Drag a vertex or edge onto the target to merge them (Maya Target Weld); a middle-button drag merges them half-way. The selected vertices go with the dragged one",
    "Drag along edges to cut the UVs there, Ctrl+drag to sew them, Shift+drag to select edges; double-click an edge to cut its edge loop, Ctrl+double-click to sew it. x = Cut, s = Sew, d = Unfold and Layout (Maya 3D Cut and Sew UV Tool)": "Drag along edges to cut the UVs there, Ctrl+drag to sew them, Shift+drag to select edges; double-click an edge to cut its edge loop, Ctrl+double-click to sew it. x = Cut, s = Sew, d = Unfold and Layout (Maya 3D Cut and Sew UV Tool)",
    "Drag: Cut  ·  Ctrl+drag: Sew  ·  Shift+drag: Select  ·  Double-click: Edge loop": "Drag: Cut  ·  Ctrl+drag: Sew  ·  Shift+drag: Select  ·  Double-click: Edge loop",
    "Keyboard/Mouse Shortcuts": "Keyboard/Mouse Shortcuts",
@@ -10223,6 +10337,8 @@
   },
   "Labels/ui/outliner_tree_edit": {
    "Add Selection to Set": "Add Selection to Set",
+   "Asset": "Asset",
+   "Create Partition": "Create Partition",
    "Create Quick Select Set...": "Create Quick Select Set...",
    "Create Set": "Create Set",
    "Delete": "Delete",
@@ -10232,13 +10348,17 @@
    "Hide In Outliner": "Hide In Outliner",
    "Left": "Left",
    "Name": "Name",
+   "No Applicable Sets": "No Applicable Sets",
    "Outliner": "Outliner",
    "Outliner Menu": "Outliner Menu",
    "Pick Walk": "Pick Walk",
+   "Reference": "Reference",
    "Remove Selection from Set": "Remove Selection from Set",
    "Rename": "Rename",
+   "Render Setup": "Render Setup",
    "Reveal Selected": "Reveal Selected",
    "Right": "Right",
+   "Scene Assembly": "Scene Assembly",
    "Set Active Camera": "Set Active Camera",
    "Sets": "Sets",
    "Shapes": "Shapes",
@@ -10322,6 +10442,7 @@
    "Panel Menus": "Panel Menus",
    "Perspective": "Perspective",
    "Run in This View": "Run in This View",
+   "Saved Layouts": "Saved Layouts",
    "Tear Off": "Tear Off"
   },
   "Labels/ui/panel_state": {
@@ -10402,6 +10523,10 @@
    "The kit's pose weights are Maya's Linear interpolation (a shape key driver per pose); Blender drivers can't solve Maya's Gaussian RBF.": "The kit's pose weights are Maya's Linear interpolation (a shape key driver per pose); Blender drivers can't solve Maya's Gaussian RBF.",
    "Tool": "Tool",
    "Weight": "Weight"
+  },
+  "Labels/ui/projection_manipulator": {
+   "Maya Projection Manipulator": "Maya Projection Manipulator",
+   "Projection Manipulator": "Projection Manipulator"
   },
   "Labels/ui/range_bar": {
    "First frame of the playback range (Maya's Range Slider)": "First frame of the playback range (Maya's Range Slider)",
@@ -10512,6 +10637,13 @@
    "Shelf Button": "Shelf Button",
    "Shelf Button Menu": "Shelf Button Menu",
    "Shelf Tab": "Shelf Tab"
+  },
+  "Labels/ui/shelf_addon_tabs": {
+   "Add Add-on Tab Button": "Add Add-on Tab Button",
+   "Add-on Tabs": "Add-on Tabs",
+   "No add-on sidebar tabs": "No add-on sidebar tabs",
+   "Show Sidebar Tab": "Show Sidebar Tab",
+   "Tab": "Tab"
   },
   "Labels/ui/shelf_edit_ops": {
    "3D View": "3D View",
@@ -10901,6 +11033,7 @@
    "Outliner": "Outliner",
    "Quick Layout": "Quick Layout",
    "Quick Layouts": "Quick Layouts",
+   "Right-click: put another saved layout on this button, or save the current one": "Right-click: put another saved layout on this button, or save the current one",
    "Saved Layout": "Saved Layout",
    "Search Blender commands in the main modeling viewport (F3)": "Search Blender commands in the main modeling viewport (F3)",
    "Search Commands": "Search Commands",
@@ -10924,12 +11057,24 @@
    "Box around the selection: drag a corner to scale (Ctrl: about the centre, Shift: evenly), the arrows on an edge to rotate, the centre to move; click a length to type it": "Box around the selection: drag a corner to scale (Ctrl: about the centre, Shift: evenly), the arrows on an edge to rotate, the centre to move; click a length to type it",
    "Universal Manipulator": "Universal Manipulator"
   },
+  "Labels/ui/user_layouts": {
+   "Delete Saved Layout": "Delete Saved Layout",
+   "Name": "Name",
+   "Replaces the saved layout of this name": "Replaces the saved layout of this name",
+   "Save Current Layout": "Save Current Layout",
+   "Save Current Layout...": "Save Current Layout...",
+   "Set Quick Layout": "Set Quick Layout"
+  },
   "Labels/ui/user_workspaces": {
    "Delete Current Workspace": "Delete Current Workspace",
    "Name": "Name",
    "Replaces the saved workspace of this name": "Replaces the saved workspace of this name",
    "Save Current Workspace As": "Save Current Workspace As",
    "Saved Workspace": "Saved Workspace"
+  },
+  "Labels/ui/uv_borders_3d": {
+   "Maya Display > Polygons > Texture Border Edges: UV shell border edges drawn thick in the 3D View": "Maya Display > Polygons > Texture Border Edges: UV shell border edges drawn thick in the 3D View",
+   "Texture Border Edges": "Texture Border Edges"
   },
   "Labels/ui/uv_brush_tools": {
    "Drag the points of the lattice around the selected UVs to bend them (Maya Lattice UV Tool). Columns / Rows set the lattice": "Drag the points of the lattice around the selected UVs to bend them (Maya Lattice UV Tool). Columns / Rows set the lattice",
@@ -11314,6 +11459,7 @@
    "Curve": "Curve",
    "Cutback Relaxation": "Cutback Relaxation",
    "Decompose near object": "Decompose near object",
+   "Deferred": "Deferred",
    "Depth": "Depth",
    "Depth divisions": "Depth divisions",
    "Direction": "Direction",
@@ -11324,11 +11470,13 @@
    "Do not reset working units": "Do not reset working units",
    "Edge": "Edge",
    "Edges by Angle": "Edges by Angle",
+   "Editable (Library Override)": "Editable (Library Override)",
    "Enable default scene": "Enable default scene",
    "End time": "End time",
    "Exponentially": "Exponentially",
    "Extrude": "Extrude",
    "Extrude Face Options": "Extrude Face Options",
+   "File type (.blend only)": "File type (.blend only)",
    "Filter": "Filter",
    "Filter angle": "Filter angle",
    "Fit projection to": "Fit projection to",
@@ -11337,6 +11485,7 @@
    "Freeze Transformations Options": "Freeze Transformations Options",
    "Generated": "Generated",
    "Group": "Group",
+   "Group Name": "Group Name",
    "Group Options": "Group Options",
    "Group pivot": "Group pivot",
    "Group under": "Group under",
@@ -11356,6 +11505,13 @@
    "Linear": "Linear",
    "Linear path": "Linear path",
    "Linearly": "Linearly",
+   "Load Settings": "Load Settings",
+   "Load all references": "Load all references",
+   "Load no references": "Load no references",
+   "Load saved reference load state": "Load saved reference load state",
+   "Load top-level references only": "Load top-level references only",
+   "Locator": "Locator",
+   "Lock": "Lock",
    "Lock normals": "Lock normals",
    "Maintain offset": "Maintain offset",
    "Manual": "Manual",
@@ -11366,6 +11522,7 @@
    "Merge Vertices Options": "Merge Vertices Options",
    "Miter along": "Miter along",
    "Mitering": "Mitering",
+   "Namespace": "Namespace",
    "New": "New",
    "New Scene Options": "New Scene Options",
    "None": "None",
@@ -11401,10 +11558,14 @@
    "Project": "Project",
    "Project from": "Project from",
    "Propagate Edge Hardness": "Propagate Edge Hardness",
+   "Proxy Options": "Proxy Options",
    "Push strength": "Push strength",
    "Radial": "Radial",
    "Radius": "Radius",
+   "Reference": "Reference",
+   "Reference Options": "Reference Options",
    "Remove Isolated Arcs": "Remove Isolated Arcs",
+   "Reserve unloaded namespaces": "Reserve unloaded namespaces",
    "Reset Transform": "Reset Transform",
    "Reset Transformations Options": "Reset Transformations Options",
    "Rotate": "Rotate",
@@ -11426,6 +11587,7 @@
    "Set keys at: Prompt": "Set keys at: Prompt",
    "Set keys on: manipulator handles": "Set keys on: manipulator handles",
    "Shapes": "Shapes",
+   "Shared Nodes / Display layers / Shading networks": "Shared Nodes / Display layers / Shading networks",
    "Shell layout / Scale mode / Shell stacking": "Shell layout / Scale mode / Shell stacking",
    "Show the Compass": "Show the Compass",
    "Smart Bake": "Smart Bake",
@@ -11441,6 +11603,7 @@
    "Sparse curve bake": "Sparse curve bake",
    "Start time": "Start time",
    "Start/End": "Start/End",
+   "String": "String",
    "Subdivision levels": "Subdivision levels",
    "Taper": "Taper",
    "Taper curve": "Taper curve",
@@ -11454,6 +11617,7 @@
    "Twist": "Twist",
    "USD edits": "USD edits",
    "Uniform": "Uniform",
+   "Use namespaces off / merge into a namespace": "Use namespaces off / merge into a namespace",
    "Vertex Boundary: Sharp edges": "Vertex Boundary: Sharp edges",
    "Weight": "Weight",
    "Weld all arcs": "Weld all arcs",
@@ -11473,6 +11637,8 @@
    "meter": "meter",
    "millimeter": "millimeter",
    "radians": "radians",
+   "the file name": "the file name",
+   "this string:": "this string:",
    "yard": "yard"
   },
   "Option windows/option_windows_curves": {
@@ -12363,6 +12529,16 @@
    "XZ": "XZ",
    "YZ": "YZ"
   },
+  "Option windows/option_windows_select": {
+   "Edges either side": "Edges either side",
+   "Limit number of edges selected": "Limit number of edges selected",
+   "Maximum 2D angle": "Maximum 2D angle",
+   "Maximum 3D angle": "Maximum 3D angle",
+   "Select": "Select",
+   "Select Contiguous Edges Options": "Select Contiguous Edges Options",
+   "Select Similar Options": "Select Similar Options",
+   "Similarity Tolerance": "Similarity Tolerance"
+  },
   "Option windows/option_windows_spec": {
    "Axis": "Axis",
    "Create UVs": "Create UVs",
@@ -12829,6 +13005,7 @@
   },
   "Tooltips/marking/rmb_nodes": {
    "Nodes below this line": "Nodes below this line",
+   "Paint on the object like Maya's right-click Paint menu: select by painting, texture paint, vertex colours or a\nnode's weights": "Paint on the object like Maya's right-click Paint menu: select by painting, texture paint, vertex colours or a\nnode's weights",
    "Select, enable or disable every input / output node of the object (Maya Select / Enable / Disable All)": "Select, enable or disable every input / output node of the object (Maya Select / Enable / Disable All)",
    "Show this node in the Channel Box and the Attribute Editor (Maya: select the node); option box = the\nAttribute Editor": "Show this node in the Channel Box and the Attribute Editor (Maya: select the node); option box = the\nAttribute Editor",
    "The object's input / output nodes with their state (Maya All Inputs... / All Outputs...)": "The object's input / output nodes with their state (Maya All Inputs... / All Outputs...)"
@@ -13070,6 +13247,7 @@
    "Rotate the selected components while keeping every vertex on one of its edges (Maya Ctrl+Shift+drag with the\nRotate tool)": "Rotate the selected components while keeping every vertex on one of its edges (Maya Ctrl+Shift+drag with the\nRotate tool)"
   },
   "Tooltips/operators/edit_mesh_items": {
+   "Collapse the selected faces or edges: each connected group becomes one vertex (Maya Edit Mesh > Collapse)": "Collapse the selected faces or edges: each connected group becomes one vertex (Maya Edit Mesh > Collapse)",
    "Detach the selected components: vertices split per face, edges split open, faces become their own\nshell (Maya Edit Mesh > Detach)": "Detach the selected components: vertices split per face, edges split open, faces become their own\nshell (Maya Edit Mesh > Detach)",
    "Move the selected edges so they follow the curvature of the surrounding surface\n(Maya Edit Mesh > Edit Edge Flow)": "Move the selected edges so they follow the curvature of the surrounding surface\n(Maya Edit Mesh > Edit Edge Flow)",
    "Sweep the selected faces around one of their edges (the active edge) (Maya Edit Mesh > Wedge)": "Sweep the selected faces around one of their edges (the active edge) (Maya Edit Mesh > Wedge)"
@@ -13129,8 +13307,15 @@
   },
   "Tooltips/operators/game_exporter": {
    "Add a clip with the playback range, or delete the picked clip": "Add a clip with the playback range, or delete the picked clip",
+   "Add new export preset": "Add new export preset",
+   "Delete export preset": "Delete export preset",
+   "Export presets in the scene": "Export presets in the scene",
    "Export with the Game Exporter's settings": "Export with the Game Exporter's settings",
-   "Maya Game Exporter: export models or animation clips (one FBX take per clip) for a game engine": "Maya Game Exporter: export models or animation clips (one FBX take per clip) for a game engine"
+   "Load preset file from disk": "Load preset file from disk",
+   "Maya Game Exporter: export models or animation clips (one FBX take per clip) for a game engine": "Maya Game Exporter: export models or animation clips (one FBX take per clip) for a game engine",
+   "Rename the export preset": "Rename the export preset",
+   "Save preset file to disk": "Save preset file to disk",
+   "Show this preset's settings": "Show this preset's settings"
   },
   "Tooltips/operators/global_keys4": {
    "Cut the selected objects (Maya Ctrl+X): copy them to the clipboard, then delete them. Ctrl+V pastes them back.\nIn mesh edit mode: copy the mesh, then delete the selected faces / edges / vertices like the Delete key": "Cut the selected objects (Maya Ctrl+X): copy them to the clipboard, then delete them. Ctrl+V pastes them back.\nIn mesh edit mode: copy the mesh, then delete the selected faces / edges / vertices like the Delete key",
@@ -13328,7 +13513,7 @@
    "Maya Edit > LOD: group the selection as levels of detail, add reduced duplicates, or ungroup": "Maya Edit > LOD: group the selection as levels of detail, add reduced duplicates, or ungroup"
   },
   "Tooltips/operators/loop_pick": {
-   "Maya double-click: an edge selects its loop, a vertex or face its shell; Shift: the components between the\nlast pick and this one along their loop": "Maya double-click: an edge selects its loop, a vertex or face its shell; Shift: the components between the\nlast pick and this one along their loop"
+   "Maya double-click: an edge selects its loop, a vertex or face its shell; Shift: the components between the\nlast pick and this one along their loop; Ctrl: deselect the loop or shell; Ctrl+Shift: add it": "Maya double-click: an edge selects its loop, a vertex or face its shell; Shift: the components between the\nlast pick and this one along their loop; Ctrl: deselect the loop or shell; Ctrl+Shift: add it"
   },
   "Tooltips/operators/manip": {
    "Ctrl / Shift pressed or let go over a Move manipulator handle: show the slide label while both are held": "Ctrl / Shift pressed or let go over a Move manipulator handle: show the slide label while both are held",
@@ -13404,7 +13589,7 @@
   },
   "Tooltips/operators/mesh_tools": {
    "Crease the selected edges (vertices in vertex mode): MMB drag left = less, right = more (Maya Crease\nTool). Values are Maya's (sharp for that many smooth levels); Blender stores 0-1": "Crease the selected edges (vertices in vertex mode): MMB drag left = less, right = more (Maya Crease\nTool). Values are Maya's (sharp for that many smooth levels); Blender stores 0-1",
-   "Drag a vertex or edge onto the target to merge them (Maya Target Weld); a middle-button drag merges them\nhalf-way. A selected vertex takes every selected vertex with it": "Drag a vertex or edge onto the target to merge them (Maya Target Weld); a middle-button drag merges them\nhalf-way. A selected vertex takes every selected vertex with it",
+   "Drag a vertex or edge onto the target to merge them (Maya Target Weld); a middle-button drag merges them\nhalf-way. The selected vertices go with the dragged one": "Drag a vertex or edge onto the target to merge them (Maya Target Weld); a middle-button drag merges them\nhalf-way. The selected vertices go with the dragged one",
    "Insert an edge loop where you click on the edge (Maya Multi-Cut Ctrl+click; Ctrl+MMB: in the middle,\nCtrl+Shift: at a Snap Step)": "Insert an edge loop where you click on the edge (Maya Multi-Cut Ctrl+click; Ctrl+MMB: in the middle,\nCtrl+Shift: at a Snap Step)"
   },
   "Tooltips/operators/modify_maya": {
@@ -13546,6 +13731,10 @@
    "Cut the selected faces out of the mesh (Maya Edit Mesh > Extract): with Separate extracted faces on, they\nbecome an object of their own; move them with the polyChipOff manipulator and In-View Editor": "Cut the selected faces out of the mesh (Maya Edit Mesh > Extract): with Separate extracted faces on, they\nbecome an object of their own; move them with the polyChipOff manipulator and In-View Editor",
    "Merge the selected components into one vertex at their centre (Maya Edit Mesh > Merge to Center): T shows\nits Distance Threshold in the In-View Editor (polyMergeVert)": "Merge the selected components into one vertex at their centre (Maya Edit Mesh > Merge to Center): T shows\nits Distance Threshold in the In-View Editor (polyMergeVert)"
   },
+  "Tooltips/operators/poly_remesh": {
+   "Change the last Remesh (Maya: edit the polyRemesh node). Blender keeps no history, so only the last one can be\nchanged": "Change the last Remesh (Maya: edit the polyRemesh node). Blender keeps no history, so only the last one can be\nchanged",
+   "Rebuild the selected meshes with even triangles (Maya Mesh > Remesh): edges longer than Max Edge Length are\nsplit, short ones collapsed; change its values in Channel Box INPUTS or the In-View Editor (polyRemesh)": "Rebuild the selected meshes with even triangles (Maya Mesh > Remesh): edges longer than Max Edge Length are\nsplit, short ones collapsed; change its values in Channel Box INPUTS or the In-View Editor (polyRemesh)"
+  },
   "Tooltips/operators/poly_smooth": {
    "Change the last Smooth (Maya: edit the polySmoothFace node). Blender keeps no history, so only the last one\ncan be changed": "Change the last Smooth (Maya: edit the polySmoothFace node). Blender keeps no history, so only the last one\ncan be changed",
    "Smooth the selected faces (component mode) or the selected meshes with real Catmull-Clark geometry\n(Maya Mesh > Smooth): change its Divisions in Channel Box INPUTS (polySmoothFace)": "Smooth the selected faces (component mode) or the selected meshes with real Catmull-Clark geometry\n(Maya Mesh > Smooth): change its Divisions in Channel Box INPUTS (polySmoothFace)"
@@ -13640,6 +13829,9 @@
   "Tooltips/operators/select_priority": {
    "Click selection with Maya's priority: IK handles, joints and curves win over meshes": "Click selection with Maya's priority: IK handles, joints and curves win over meshes"
   },
+  "Tooltips/operators/select_similar": {
+   "Select the components shaped like the selected ones (Maya Select Similar)": "Select the components shaped like the selected ones (Maya Select Similar)"
+  },
   "Tooltips/operators/sets": {
    "Edit a set: add / remove the selected objects, rename, delete, show its members": "Edit a set: add / remove the selected objects, rename, delete, show its members",
    "New set holding the selected objects": "New set holding the selected objects",
@@ -13686,6 +13878,7 @@
   },
   "Tooltips/operators/skin_influences": {
    "Add the selected joints to the selected skinned mesh; the weights are recomputed by distance (Maya Skin >\nEdit Influences > Add Influence)": "Add the selected joints to the selected skinned mesh; the weights are recomputed by distance (Maya Skin >\nEdit Influences > Add Influence)",
+   "Blend the skin weights of the selected vertices with their neighbours', every joint at once (Maya Skin > Smooth\nSkin Weights)": "Blend the skin weights of the selected vertices with their neighbours', every joint at once (Maya Skin > Smooth\nSkin Weights)",
    "Give the selected vertices the average skin weights of their neighbours (Maya Skin > Hammer Skin Weights)": "Give the selected vertices the average skin weights of their neighbours (Maya Skin > Hammer Skin Weights)",
    "Remove influences that weigh nothing on any vertex (Maya Skin > Edit Influences > Remove Unused\nInfluences)": "Remove influences that weigh nothing on any vertex (Maya Skin > Edit Influences > Remove Unused\nInfluences)",
    "Remove the selected joints from the selected skinned mesh; the weights are renormalised (Maya Skin > Edit\nInfluences > Remove Influence)": "Remove the selected joints from the selected skinned mesh; the weights are renormalised (Maya Skin > Edit\nInfluences > Remove Influence)"
@@ -13859,6 +14052,7 @@
    "Line the selected shells up to the right, widest first, touching (Maya Distribute Shells)": "Line the selected shells up to the right, widest first, touching (Maya Distribute Shells)",
    "Merge the selected UVs of each vertex that lie within the threshold (default 0.01; Maya UV > Merge UVs)": "Merge the selected UVs of each vertex that lie within the threshold (default 0.01; Maya UV > Merge UVs)",
    "Move the first selected UV's shell so that UV lands on the second (Maya Snap Together)": "Move the first selected UV's shell so that UV lands on the second (Maya Snap Together)",
+   "Move the selected UV shells by whole tiles into the 0-1 tile, keeping their size (Maya Gather Shells)": "Move the selected UV shells by whole tiles into the 0-1 tile, keeping their size (Maya Gather Shells)",
    "Move the shells so their selected UVs meet at the centre of those UVs (Maya Snap and Stack)": "Move the shells so their selected UVs meet at the centre of those UVs (Maya Snap and Stack)",
    "Move the smaller shell onto the other along the selected edges and sew them (Maya Move and Sew)": "Move the smaller shell onto the other along the selected edges and sew them (Maya Move and Sew)",
    "Scale the UVs of the faces the selection touches to fill the 0-1 tile under them, u and v separately (Maya\nNormalize); UVs shared with untouched faces split off": "Scale the UVs of the faces the selection touches to fill the 0-1 tile under them, u and v separately (Maya\nNormalize); UVs shared with untouched faces split off",
@@ -13871,6 +14065,7 @@
    "Stitch the shells along the selected border edges at once: the smaller shell moves, turns and scales onto the\nlarger one and the edges are sewn (Maya Stitch Together)": "Stitch the shells along the selected border edges at once: the smaller shell moves, turns and scales onto the\nlarger one and the edges are sewn (Maya Stitch Together)"
   },
   "Tooltips/operators/uv_toolkit_ops": {
+   "Line the selected UVs up on one straight line through them (Maya Linear Align)": "Line the selected UVs up on one straight line through them (Maya Linear Align)",
    "Line the selected UVs up on the left, centre or right (bottom, centre or top) of their bounding box; with the\nUV Shell mask whole shells move (Maya UV Toolkit Align)": "Line the selected UVs up on the left, centre or right (bottom, centre or top) of their bounding box; with the\nUV Shell mask whole shells move (Maya UV Toolkit Align)",
    "Line up the selected UV edges that run nearly along U or V (within the angle tolerance): each connected run\nbecomes straight (Maya Straighten UVs)": "Line up the selected UV edges that run nearly along U or V (within the angle tolerance): each connected run\nbecomes straight (Maya Straighten UVs)",
    "Measure Pixel Distance: the width, height and diagonal of the bounding box of the selected UVs in pixels for\nmap sizes 4096 down to 128, shown in a Pixel Distance window (Maya UV Editor > Image > Measure Pixel Distance)": "Measure Pixel Distance: the width, height and diagonal of the bounding box of the selected UVs in pixels for\nmap sizes 4096 down to 128, shown in a Pixel Distance window (Maya UV Editor > Image > Measure Pixel Distance)",
@@ -13918,7 +14113,9 @@
   "Tooltips/operators/view_nav": {
    "Alt+LMB tumble while Emulate 3 Button Mouse is on (Blender delivers that drag as a middle drag)": "Alt+LMB tumble while Emulate 3 Button Mouse is on (Blender delivers that drag as a middle drag)",
    "Dolly the view in / out with a left / right drag (Maya Alt+RMB)": "Dolly the view in / out with a left / right drag (Maya Alt+RMB)",
+   "Keep a running tumble / track on one axis while Shift is held": "Keep a running tumble / track on one axis while Shift is held",
    "Maya Alt+mouse navigation, also with a tool whose keymap has its own Alt+mouse key": "Maya Alt+mouse navigation, also with a tool whose keymap has its own Alt+mouse key",
+   "Note a tumble that Shift snapped to an axis view": "Note a tumble that Shift snapped to an axis view",
    "Track the view (Maya Alt+MMB); pressing LMB as well dollies": "Track the view (Maya Alt+MMB); pressing LMB as well dollies",
    "Tumble or track the view along one axis only (Maya Alt+Shift+drag)": "Tumble or track the view along one axis only (Maya Alt+Shift+drag)",
    "Tumble the view (Maya Alt+LMB); locked in axis-aligned ortho views": "Tumble the view (Maya Alt+LMB); locked in axis-aligned ortho views",
@@ -13978,7 +14175,7 @@
    "Load current selection into the Attribute Editor": "Load current selection into the Attribute Editor",
    "Open Blender's modifier stack of the selected object in a floating window: every modifier with its settings,\nthe order and Add Modifier. Like the Attribute Editor it follows the selection (#689); Copy Tab keeps one node.\nEach modifier is also a history node in Channel Box INPUTS and an Attribute Editor tab": "Open Blender's modifier stack of the selected object in a floating window: every modifier with its settings,\nthe order and Add Modifier. Like the Attribute Editor it follows the selection (#689); Copy Tab keeps one node.\nEach modifier is also a history node in Channel Box INPUTS and an Attribute Editor tab",
    "Select only the node shown in the Attribute Editor": "Select only the node shown in the Attribute Editor",
-   "Set Attribute Editor focus to this node (it stays on this node and tab; List > Auto Load Selected\nAttributes follows the selection again)": "Set Attribute Editor focus to this node (it stays on this node and tab; List > Auto Load Selected\nAttributes follows the selection again)",
+   "Set Attribute Editor focus to this node (it stays on this node and tab; turn List > Pin Tab off to follow\nthe selection again)": "Set Attribute Editor focus to this node (it stays on this node and tab; turn List > Pin Tab off to follow\nthe selection again)",
    "Show all the related nodes in the attribute editor": "Show all the related nodes in the attribute editor",
    "Show the Attribute Editor, the Channel Box / Layer Editor or the Modeling Toolkit: the tab stack's tab, or a\nfloating window when the layout has no tab stack (Maya Windows > General Editors)": "Show the Attribute Editor, the Channel Box / Layer Editor or the Modeling Toolkit: the tab stack's tab, or a\nfloating window when the layout has no tab stack (Maya Windows > General Editors)",
    "Show this node in the Attribute Editor": "Show this node in the Attribute Editor",
@@ -14039,12 +14236,16 @@
   },
   "Tooltips/ui/cb_menus": {
    "Base: acts on selected channels of all target objects.": "Base: acts on selected channels of all target objects.",
+   "Copy the values of the selected channels of the lead object": "Copy the values of the selected channels of the lead object",
    "Make this object the lead (Maya Channel Box Object menu: select -add)": "Make this object the lead (Maya Channel Box Object menu: select -add)",
    "Maya Channel Box Channels menu (RMB anywhere in the Channel Box)": "Maya Channel Box Channels menu (RMB anywhere in the Channel Box)",
+   "Maya Channel Box Edit > Channel Names: the kit's rows always show nice names": "Maya Channel Box Edit > Channel Names: the kit's rows always show nice names",
    "Maya Channel Box Edit menu": "Maya Channel Box Edit menu",
    "Maya Channel Box Object menu: the selected objects (joints in pose mode), picking one makes it\nthe lead": "Maya Channel Box Object menu: the selected objects (joints in pose mode), picking one makes it\nthe lead",
    "Maya Channel Box Show menu": "Maya Channel Box Show menu",
    "Maya Channels > Freeze (makeIdentity -apply on the chosen channels)": "Maya Channels > Freeze (makeIdentity -apply on the chosen channels)",
+   "Paste the copied attribute values onto every selected object that has those attributes (like Maya, the channels\nselected now don't matter)": "Paste the copied attribute values onto every selected object that has those attributes (like Maya, the channels\nselected now don't matter)",
+   "Put the Channel Box settings (slider speed, Hyperbolic, manipulators) back to their start values": "Put the Channel Box settings (slider speed, Hyperbolic, manipulators) back to their start values",
    "Set the rotate order (Blender converts the rotation, the pose stays): Maya channels need Euler": "Set the rotate order (Blender converts the rotation, the pose stays): Maya channels need Euler",
    "Show every hidden channel again": "Show every hidden channel again"
   },
@@ -14206,7 +14407,6 @@
    "Type a value of the last extrusion (In-View Editor)": "Type a value of the last extrusion (In-View Editor)"
   },
   "Tooltips/ui/in_view_modifiers": {
-   "Rebuild the selected mesh with even faces (Maya Mesh > Remesh): a Remesh modifier, its Max Edge Length in the\nIn-View Editor (polyRemesh)": "Rebuild the selected mesh with even faces (Maya Mesh > Remesh): a Remesh modifier, its Max Edge Length in the\nIn-View Editor (polyRemesh)",
    "Reduce the number of faces of the selected mesh (Maya Mesh > Reduce): a Decimate modifier, its Percentage in\nthe In-View Editor (polyReduce)": "Reduce the number of faces of the selected mesh (Maya Mesh > Reduce): a Decimate modifier, its Percentage in\nthe In-View Editor (polyReduce)"
   },
   "Tooltips/ui/in_view_pins": {
@@ -14279,9 +14479,13 @@
    "Show or hide the grid in this view (Maya grid: Display > Grid options set its size, lines and colours)": "Show or hide the grid in this view (Maya grid: Display > Grid options set its size, lines and colours)"
   },
   "Tooltips/ui/maya_outliner": {
+   "Maya Display > Sort Order: the scene hierarchy (creation order) or by name": "Maya Display > Sort Order: the scene hierarchy (creation order) or by name",
    "Maya Outliner Display menu": "Maya Outliner Display menu",
    "Maya Outliner Show menu: object type filters": "Maya Outliner Show menu: object type filters",
+   "Maya Show > Objects: a checked type is shown alone": "Maya Show > Objects: a checked type is shown alone",
    "Show Blender's collections in this Outliner with Blender's own rows and header; Maya Outliner goes back to the\nMaya Outliner": "Show Blender's collections in this Outliner with Blender's own rows and header; Maya Outliner goes back to the\nMaya Outliner",
+   "Show only the types of the selected objects in this Outliner (Maya Show > Show Selected Type(s))": "Show only the types of the selected objects in this Outliner (Maya Show > Show Selected Type(s))",
+   "Show only this type of object in this Outliner; again to stop showing it (Maya Show > Objects)": "Show only this type of object in this Outliner; again to stop showing it (Maya Show > Objects)",
    "The Maya Outliner's search field: Blender's header has one row, so the kit tree draws Maya's search row above\nits rows (``outliner_tree``) and a click on it opens the real field here": "The Maya Outliner's search field: Blender's header has one row, so the kit tree draws Maya's search row above\nits rows (``outliner_tree``) and a click on it opens the real field here"
   },
   "Tooltips/ui/maya_prefs": {
@@ -14349,7 +14553,8 @@
    "Pick walk from the selection, like Maya's Outliner arrow keys: Up = parent, Down = child, Left / Right =\nprevious / next sibling": "Pick walk from the selection, like Maya's Outliner arrow keys: Up = parent, Down = child, Left / Right =\nprevious / next sibling",
    "Rename the row: double-click its name, or Enter for the selected row": "Rename the row: double-click its name, or Enter for the selected row",
    "Show every object type in this Outliner (Maya Show > Show All)": "Show every object type in this Outliner (Maya Show > Show All)",
-   "The Outliner row name field (opened by allset.outliner_tree_rename only)": "The Outliner row name field (opened by allset.outliner_tree_rename only)"
+   "The Outliner row name field (opened by allset.outliner_tree_rename only)": "The Outliner row name field (opened by allset.outliner_tree_rename only)",
+   "The right-click Display submenu: Maya's Display menu without its first two items (they head the menu)": "The right-click Display submenu: Maya's Display menu without its first two items (they head the menu)"
   },
   "Tooltips/ui/panel_cameras": {
    "Look through this camera in this view": "Look through this camera in this view",
@@ -14370,6 +14575,7 @@
    "Maya Panels > Panel: turn this pane into another editor": "Maya Panels > Panel: turn this pane into another editor",
    "Maya Panels > Perspective: the persp view and perspective cameras": "Maya Panels > Perspective: the persp view and perspective cameras",
    "Maya panel menu item for this view": "Maya panel menu item for this view",
+   "Maya saved panel layouts": "Maya saved panel layouts",
    "Open this panel in a new window of its size (a view keeps its camera and display). Tear Off leaves a 3D View in the pane, like Maya; Tear Off Copy keeps the panel there too": "Open this panel in a new window of its size (a view keeps its camera and display). Tear Off leaves a 3D View in the pane, like Maya; Tear Off Copy keeps the panel there too",
    "Run a Blender operator in this view (Maya panel menu item)": "Run a Blender operator in this view (Maya panel menu item)",
    "The Maya panel menus folded into one menu (header menus collapsed)": "The Maya panel menus folded into one menu (header menus collapsed)"
@@ -14385,6 +14591,10 @@
   },
   "Tooltips/ui/pose_editor": {
    "Maya's Pose Editor (a marked Properties Tool tab in its own window)": "Maya's Pose Editor (a marked Properties Tool tab in its own window)"
+  },
+  "Tooltips/ui/projection_manipulator": {
+   "Drag a handle of the UV projection manipulator (Maya polyPlanarProj / polyCylProj / polySphProj)": "Drag a handle of the UV projection manipulator (Maya polyPlanarProj / polyCylProj / polySphProj)",
+   "One handle or the outline of the Maya UV projection manipulator.": "One handle or the outline of the Maya UV projection manipulator."
   },
   "Tooltips/ui/range_bar": {
    "Maya Range Slider: drag the playback range, or one of its ends; double-click toggles the whole\nanimation range": "Maya Range Slider: drag the playback range, or one of its ends; double-click toggles the whole\nanimation range"
@@ -14445,6 +14655,11 @@
    "Shelf tab strip: show this shelf, or open the shelf menu": "Shelf tab strip: show this shelf, or open the shelf menu",
    "Tab strip slot ``slot`` of ``tab_rects`` (the shelf menu, the gear, a tab): picking only, drawn by\n``draw_row``; clicking runs allset.shelf_tab.": "Tab strip slot ``slot`` of ``tab_rects`` (the shelf menu, the gear, a tab): picking only, drawn by\n``draw_row``; clicking runs allset.shelf_tab.",
    "The shelf scroll bar's up (slot 0) / down (slot 1) arrow: picking only, drawn by ``draw_row``. Gizmos come\nbefore the image editor's tool keymap (its Sample tool took plain clicks).": "The shelf scroll bar's up (slot 0) / down (slot 1) arrow: picking only, drawn by ``draw_row``. Gizmos come\nbefore the image editor's tool keymap (its Sample tool took plain clicks)."
+  },
+  "Tooltips/ui/shelf_addon_tabs": {
+   "Add a button that shows this add-on tab of the 3D View sidebar to the shelf shown": "Add a button that shows this add-on tab of the 3D View sidebar to the shelf shown",
+   "Buttons for other add-ons' 3D View sidebar tabs": "Buttons for other add-ons' 3D View sidebar tabs",
+   "Show an add-on's tab in the 3D View sidebar; again on the tab shown hides the sidebar": "Show an add-on's tab in the 3D View sidebar; again on the tab shown hides the sidebar"
   },
   "Tooltips/ui/shelf_edit_ops": {
    "Add a Python script button to the current user shelf": "Add a Python script button to the current user shelf",
@@ -14561,6 +14776,12 @@
   },
   "Tooltips/ui/universal_manip": {
    "Maya Universal Manipulator on mesh components (the same tool in a component mode).": "Maya Universal Manipulator on mesh components (the same tool in a component mode)."
+  },
+  "Tooltips/ui/user_layouts": {
+   "Delete one of the layouts you saved": "Delete one of the layouts you saved",
+   "Delete this saved layout (a quick layout button that showed it goes back to its Maya layout)": "Delete this saved layout (a quick layout button that showed it goes back to its Maya layout)",
+   "Put this saved layout on the quick layout button and show it": "Put this saved layout on the quick layout button and show it",
+   "Save the panels shown (their arrangement, editors and sizes) under a name: it is listed under Panels > Saved\nLayouts and in the Tool Box quick layout buttons' right-click menu, in every scene": "Save the panels shown (their arrangement, editors and sizes) under a name: it is listed under Panels > Saved\nLayouts and in the Tool Box quick layout buttons' right-click menu, in every scene"
   },
   "Tooltips/ui/user_workspaces": {
    "Delete the current saved workspace (Maya Windows > Workspaces > Delete Current Workspace): its file is removed\nand the window shows Maya Classic": "Delete the current saved workspace (Maya Windows > Workspaces > Delete Current Workspace): its file is removed\nand the window shows Maya Classic",

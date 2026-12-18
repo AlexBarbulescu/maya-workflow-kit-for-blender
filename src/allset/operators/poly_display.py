@@ -1,8 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Display > Polygons, the items that are not check boxes.
 
-Maya sets polygon display on the selected meshes (polyOptions); Blender keeps it on each 3D View's overlays, drawn on
-the meshes in edit mode. Both act on the 3D View the menu reads (``ui/status_line_buttons.view3d_space``).
+Maya sets polygon display on the meshes (polyOptions), so every panel shows it; Blender keeps it on each 3D View's
+shading / overlays, drawn on the meshes in edit mode. The kit's check items (Backface Culling, the edge display, Face
+Centers: ``("prop", "view3d. ...")`` in ``ui/menu_map``) and Reset Display set every 3D View and the four view's
+panels kept for later (``set_all``, #731); the check mark reads the 3D View the menu acts on
+(``ui/status_line_buttons.view3d_space``).
+- Backface culling in Preferences > Display > Polygons (``preferences.polygon_backface_culling``): like Maya's
+  polygon display for new objects, a new Maya scene starts with Backface Culling on in every 3D View (#731).
 
 - Normals Size...: Maya's small floating window with the normal length slider (polyOptions -sizeNormal), which
   changes the normals while it is dragged and stays open until it is closed. The kit window (``ui/marked_window``,
@@ -35,6 +40,27 @@ FACTORY = (
     ("overlay", "show_face_center", False),
     ("shading", "show_backface_culling", False),
 )
+
+def set_all(group, attr, value):
+    """``space.<group>.<attr> = value`` in every 3D View (all screens) and in the four view's kept panels."""
+    from ..ui import four_view
+    from ..ui.status_line_buttons import all_view3d_spaces
+    for space in all_view3d_spaces():
+        setattr(getattr(space, group), attr, value)
+    for screen in bpy.data.screens:
+        four_view.set_kept(screen, group, attr, value)
+
+
+def new_scene_display(context=None):
+    """A new Maya scene's polygon display from the Preferences (Display > Polygons > Backface culling)."""
+    from .. import preferences
+    try:
+        prefs = preferences.get(context or bpy.context)
+    except KeyError:
+        return
+    if prefs.polygon_backface_culling:
+        set_all("shading", "show_backface_culling", True)
+
 
 KIND = "NORMALS_SIZE"          # ui/marked_window.KINDS
 PLACE = f"marked:{KIND}"       # the window's name in ui/window_places (marked_window.open_window names it so)
@@ -141,11 +167,13 @@ class ALLSET_OT_poly_display_reset(bpy.types.Operator):
         if space is None:
             return {'CANCELLED'}
         for owner, prop, value in FACTORY:
-            setattr(getattr(space, owner), prop, value)
+            set_all(owner, prop, value)
         from ..ui import object_normals
         for ob in object_normals.targets(context):
             for prop in object_normals.PROPS.values():
                 setattr(ob, prop, False)
+        if hasattr(context.window_manager, "allset_texture_border_edges"):
+            context.window_manager.allset_texture_border_edges = False     # Texture Border Edges off (#729)
         results.result(self, "Polygon display reset")
         return {'FINISHED'}
 

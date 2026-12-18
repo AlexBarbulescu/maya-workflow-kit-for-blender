@@ -107,6 +107,12 @@ def draw_prop(layout, label, target, props, path="", translate=True):
     if "value" not in props:
         from . import maya_dock
         current = getattr(owner, attr)
+        if target.startswith("view3d.") and isinstance(current, bool):
+            # Display > Polygons: the click sets every 3D View (menu_item_ops.set_prop, #731), not only this one
+            op = draw_safe.op(layout, ALLSET_OT_menu_set_value.bl_idname, text=label, **tr,
+                              icon='CHECKBOX_HLT' if current else 'CHECKBOX_DEHLT')
+            op.target, op.value = target, repr(not current)
+            return
         if maya_dock.drawing_torn() and isinstance(current, bool):
             # a torn-off menu is a panel with menu emboss, where Blender drops a check box (Blender 5.2):
             # the check mark is drawn as the item's icon

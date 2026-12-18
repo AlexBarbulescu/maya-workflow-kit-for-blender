@@ -7,7 +7,7 @@ Related: cb_channels.py (more Channels commands)."""
 import bpy
 from bpy.props import BoolProperty, EnumProperty, StringProperty
 
-from .. import results
+from .. import i18n, results
 from . import chrome
 
 from .cb_nodes import lead, pose_armature, pose_objects, set_bone_selected, targets
@@ -128,6 +128,69 @@ CHANNEL_OPS = (
 )
 
 
+# Copy / Paste Selected Attribute Values: {channel key: value} of the lead's selected channels
+_values_clipboard = {}
+
+
+class ALLSET_OT_cb_copy_attr_values(bpy.types.Operator):
+    """Copy the values of the selected channels of the lead object"""
+    bl_idname = "allset.cb_copy_attr_values"
+    bl_label = "Copy Selected Attribute Values"
+    bl_options = {'REGISTER'}
+
+    @classmethod
+    def poll(cls, context):
+        return lead(context) is not None and bool(selected_channels(context))
+
+    def execute(self, context):
+        ld = lead(context)
+        values = {}
+        for key in selected_channels(context):
+            if has_channel(ld, key):
+                value = get_value(ld, key)
+                values[key] = tuple(value) if hasattr(value, "__len__") and not isinstance(value, str) else value
+        _values_clipboard.clear()
+        _values_clipboard.update(values)
+        results.result(self, f"Copied {len(values)} attribute value(s)")
+        return {'FINISHED'}
+
+
+class ALLSET_OT_cb_paste_attr_values(bpy.types.Operator):
+    """Paste the copied attribute values onto every selected object that has those attributes (like Maya, the channels
+    selected now don't matter)"""
+    bl_idname = "allset.cb_paste_attr_values"
+    bl_label = "Paste Selected Attribute Values"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    @classmethod
+    def poll(cls, context):
+        return bool(_values_clipboard) and lead(context) is not None
+
+    def execute(self, context):
+        count = 0
+        for ob in targets(context):
+            for key, value in _values_clipboard.items():
+                if has_channel(ob, key) and not is_locked(ob, key):
+                    set_value(ob, key, value)
+                    count += 1
+        results.result(self, f"Pasted {count} attribute value(s)")
+        return {'FINISHED'}
+
+
+class ALLSET_OT_cb_settings_reset(bpy.types.Operator):
+    """Put the Channel Box settings (slider speed, Hyperbolic, manipulators) back to their start values"""
+    bl_idname = "allset.cb_settings_reset"
+    bl_label = "Reset to Default"
+    bl_options = {'REGISTER'}
+
+    def execute(self, context):
+        from .. import preferences
+        prefs = preferences.get(context)
+        for name in ("cb_speed", "cb_hyperbolic", "cb_manipulators"):
+            prefs.property_unset(name)
+        return {'FINISHED'}
+
+
 class ALLSET_OT_cb_show_all(bpy.types.Operator):
     """Show every hidden channel again"""
     bl_idname = "allset.cb_show_all"
@@ -167,6 +230,9 @@ class ALLSET_MT_cb_channels(bpy.types.Menu):
         lay.operator("allset.cb_clipboard", text="Paste Selected").action = "PASTE"
         lay.operator("allset.cb_delete_keys")
         lay.separator()
+        lay.operator("allset.cb_copy_attr_values")
+        lay.operator("allset.cb_paste_attr_values")
+        lay.separator()
         lay.operator("allset.cb_duplicate_values")
         lay.menu(ALLSET_MT_cb_freeze.__name__)
         lay.separator()
@@ -177,7 +243,6 @@ class ALLSET_MT_cb_channels(bpy.types.Menu):
         lay.operator("allset.cb_lock", text="Unlock Selected").lock = False
         lay.operator("allset.cb_hide", text="Hide Selected").lock = False
         lay.operator("allset.cb_hide", text="Lock and Hide Selected").lock = True
-        lay.operator("allset.cb_show_all")
         lay.operator("allset.cb_keyable", text="Make Selected Nonkeyable").keyable = False
         lay.operator("allset.cb_keyable", text="Make Selected Keyable").keyable = True
         lay.separator()
@@ -207,12 +272,34 @@ class ALLSET_MT_cb_settings(bpy.types.Menu):
         from .. import preferences
         prefs = preferences.get(context)
         lay = self.layout
-        lay.label(text="Virtual slider speed")
-        lay.prop(prefs, "cb_speed", expand=True)
+        # Maya's order: slider speed, Hyperbolic, Show Namespace, manipulators, precision / reset
+        for value in ('SLOWEST', 'SLOW', 'MEDIUM', 'FAST'):
+            lay.prop_enum(prefs, "cb_speed", value)
+        lay.separator()
         lay.prop(prefs, "cb_hyperbolic")
         lay.separator()
+        chrome.grey(lay, i18n.mark("Show Namespace"))
+        lay.separator()
+        for value in ('NONE', 'INVISIBLE', 'STANDARD'):
+            lay.prop_enum(prefs, "cb_manipulators", value)
+        lay.separator()
+        chrome.grey(lay, "Change Precision...")
+        lay.operator("allset.cb_settings_reset")
+        lay.separator()
         lay.prop(prefs, "cb_radius_hierarchy")
-        lay.prop(prefs, 'cb_manipulators', text='Manipulators')
+
+
+class ALLSET_MT_cb_channel_names(bpy.types.Menu):
+    """Maya Channel Box Edit > Channel Names: the kit's rows always show nice names"""
+    bl_label = "Channel Names"
+
+    def draw(self, context):
+        lay = self.layout
+        row = lay.row()
+        row.enabled = False
+        row.label(text="Nice", icon='CHECKMARK')
+        chrome.grey(lay, "Long")
+        chrome.grey(lay, "Short")
 
 
 class ALLSET_MT_cb_edit(bpy.types.Menu):
@@ -224,7 +311,7 @@ class ALLSET_MT_cb_edit(bpy.types.Menu):
         chrome.grey(lay, "Expressions...")
         lay.operator("allset.sdk_window", text="Set Driven Key...")
         lay.operator("allset.open_editor", text="Graph Editor").ui_type = 'FCURVES'
-        chrome.grey(lay, "Channel Control...")
+        chrome.grey(lay, "Channel Control")
         chrome.grey(lay, "Connection Editor")
         lay.operator("allset.dock_show", text="Attribute Editor").dock = 'ATTRIBUTE_EDITOR'
         lay.operator("allset.material_attributes", text="Material Attributes...")
@@ -233,13 +320,17 @@ class ALLSET_MT_cb_edit(bpy.types.Menu):
         lay.operator("allset.edit_attribute", text="Edit Attribute...")
         chrome.grey(lay, "Duplicate Attribute")
         lay.operator("allset.delete_attribute", text="Delete Attributes")
+        for label in (i18n.mark("Publish to Asset"), i18n.mark("Unpublish from Asset"), "Lock Unpublished Attributes",
+                      "Unlock Unpublished Attributes"):
+            chrome.grey(lay, label)
         lay.separator()
         lay.operator(ALLSET_OT_cb_make_lead.bl_idname, text="Select Node").only = True
         lay.operator("allset.delete", text="Delete Node")
         lay.operator("allset.delete_history", text="Delete History")
         lay.separator()
         lay.menu("ALLSET_MT_cb_settings", text="Settings")
-        chrome.grey(lay, "Channel Names")
+        lay.separator()
+        lay.menu("ALLSET_MT_cb_channel_names", text="Channel Names")
 
 
 class ALLSET_OT_cb_make_lead(bpy.types.Operator):
@@ -318,9 +409,12 @@ class ALLSET_MT_cb_show(bpy.types.Menu):
 
     def draw(self, context):
         lay = self.layout
-        lay.operator("allset.cb_show_all", text="All")
+        # Maya's rows; Show All also brings back channels hidden with Hide Selected
+        for label in ("Assets", "Attributes", "-", "Invert Shown"):
+            lay.separator() if label == "-" else chrome.grey(lay, label)
+        lay.operator("allset.cb_show_all", text="Show All")
         lay.separator()
-        for label in ("Assets", "Attribute Type Filters"):
+        for label in ("Show Selected Type(s)", "Select Attributes...", "Create Entry...", "Delete Entry..."):
             chrome.grey(lay, label)
 
 

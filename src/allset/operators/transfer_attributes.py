@@ -9,16 +9,17 @@ joins the sources (each target point reads the closest of all of them), follows 
 - Flip UVs U / V: transferred UVs become 1 - u / 1 - v.
 - Sample space World compares the objects where they are; Local compares their own coordinates.
 
-Sample space Component reads every attribute through the UVs (a target point takes what the source has at the same
-UV); Topology goes by point number (positions only when both have as many points). Color borders Ignore gives each
-target point one color (the source color at its closest point); Preserve keeps the source's color borders. Where a
-point is read off a bent quad, the quad is split along its shorter diagonal, like Maya.
+Sample space UV reads every attribute through the UVs (a target point takes what the source has at the same UV);
+Component goes by component: every face corner takes the source corner at the same vertex of the face with the same
+vertices (so a mirrored copy, whose faces run the other way round, gets its UVs right), points, normals and point
+colors go by point number (only when both have as many points); Topology goes by point and corner number. Color
+borders Ignore gives each target point one color (the source color at its closest point); Preserve keeps the source's
+color borders. Where a point is read off a bent quad, the quad is split along its shorter diagonal, like Maya.
 
 The Transfer Attributes Options window has Maya's rows and starts at Vertex position Off, Vertex normal Off,
 UV Sets All, Color Sets All, Sample space World, Search method Closest to point. Transferred normals are one normal
 per vertex, read from the source surface at the closest point (interpolated), so a hard-edged target takes the
-source's smooth shading. Flip UVs is greyed while UV Sets is Off and Color borders while Color Sets is Off; the UV
-sample space is not available.
+source's smooth shading. Flip UVs is greyed while UV Sets is Off and Color borders while Color Sets is Off.
 """
 
 import bpy
@@ -29,8 +30,7 @@ from .deformers_205b import _B
 from .modify_maya import selection_order
 
 ERR_SELECT = "Transfer Attributes: Select at least one source surface, then the target surface."
-ERR_UV_SPACE = "Transfer Attributes: UV sample space is not available in Blender. Use World, Local or Component."
-ERR_COMPONENT_UV = "Transfer Attributes: Component sample space matches points through UVs; {} has no UVs."
+ERR_UV_SPACE_UV = "Transfer Attributes: UV sample space matches points through UVs; {} has no UVs."
 
 SOURCE_PROP = "allset_transfer_source"      # target ID property: keeps the hidden source mesh with the target
 _MIRROR_SCALE = {'X': (-1.0, 1.0, 1.0), 'Y': (1.0, -1.0, 1.0), 'Z': (1.0, 1.0, -1.0)}
@@ -48,7 +48,7 @@ def _targets(context):
 
 
 def loop_mapping(sample_space, search_method):
-    if sample_space in ('COMPONENT', 'TOPOLOGY'):
+    if sample_space in ('UV', 'COMPONENT', 'TOPOLOGY'):
         return 'TOPOLOGY'
     return 'POLYINTERP_LNORPROJ' if search_method == 'ALONG_NORMAL' else 'POLYINTERP_NEAREST'
 
@@ -264,14 +264,14 @@ def add_point_colors(target, src_obj, pairs):
     return _nodes_modifier(target, "Transfer Attributes Colors", ng)
 
 
-def add_component(target, sources, positions, normals, pairs):
-    """Sample space Component: each target point takes the source's position / normal / colors at the same UV
+def add_uv_space(target, sources, positions, normals, uv_pairs, color_pairs):
+    """Sample space UV: each target point takes the source's position / normal / UVs / colors at the same UV
     (the active UV sets); points whose UV is outside the source's UVs keep theirs."""
     src_uv = next((s.data.uv_layers.active.name for s in sources if s.data.uv_layers.active), None)
     dst_uv = target.data.uv_layers.active.name if target.data.uv_layers.active else None
     if src_uv is None or dst_uv is None:
         return None
-    ng, b, geo, out = _new_group("Transfer Attributes Component")
+    ng, b, geo, out = _new_group("Transfer Attributes UV")
     src = _triangulated(b, _joined(b, sources, 'ORIGINAL'), keep_normals=normals)
     valid = []
 
@@ -284,7 +284,14 @@ def add_component(target, sources, positions, normals, pairs):
         valid.append(n.outputs["Is Valid"])
         return n.outputs["Value"]
 
-    geo = _store_colors(b, geo, target, pairs, sampled)
+    for sname, dname in uv_pairs:
+        value = sampled(b.named(sname), 'FLOAT_VECTOR')
+        n = b.node("GeometryNodeStoreNamedAttribute", data_type='FLOAT2', domain='CORNER')
+        b.link(geo, n.inputs["Geometry"])
+        n.inputs["Name"].default_value = dname
+        b.link(b.switch('VECTOR', valid[-1], b.named(dname), value), n.inputs["Value"])
+        geo = n.outputs["Geometry"]
+    geo = _store_colors(b, geo, target, color_pairs, sampled)
     if normals:
         normal = b.node("GeometryNodeInputNormal").outputs[0]
         value = sampled(normal, 'FLOAT_VECTOR')
@@ -300,6 +307,93 @@ def add_component(target, sources, positions, normals, pairs):
         b.link(value, n.inputs["Position"])
         geo = n.outputs[0]
     b.link(geo, out)
+    return _nodes_modifier(target, "Transfer Attributes UV", ng)
+
+
+CORNER_ATTR = "allset_transfer_corner"
+
+
+def corner_map(sources, target):
+    """For every corner of ``target`` the corner of the joined ``sources`` at the same vertex of the face with the
+    same vertices (-1 where no source face has them)."""
+    def corners(me):
+        verts = [0] * len(me.loops)
+        me.loops.foreach_get("vertex_index", verts)
+        return verts, [(p.loop_start, p.loop_total) for p in me.polygons]
+
+    faces, offset = {}, 0
+    for src in sources:
+        verts, polys = corners(src.data)
+        for start, total in polys:
+            face = verts[start:start + total]
+            faces.setdefault(frozenset(face), {v: offset + start + i for i, v in enumerate(face)})
+        offset += len(verts)
+    verts, polys = corners(target.data)
+    out = [-1] * len(verts)
+    for start, total in polys:
+        face = verts[start:start + total]
+        match = faces.get(frozenset(face))
+        if match is not None:
+            for i, v in enumerate(face):
+                out[start + i] = match.get(v, -1)
+    return out, offset
+
+
+def add_by_component(target, sources, normals, uv_pairs, color_pairs):
+    """Sample space Component: a face corner takes the source corner at the same vertex of the face with the same
+    vertices (UVs and corner colors, also on a mirrored copy whose faces run the other way round); normals and point
+    colors go by point number. The corner pairs are kept on the target as an integer corner attribute; the values
+    stay live."""
+    mapping, count = corner_map(sources, target)
+    me = target.data
+    name, i = CORNER_ATTR, 1
+    while name in me.attributes:
+        i += 1
+        name = f"{CORNER_ATTR}_{i}"
+    me.attributes.new(name, 'INT', 'CORNER').data.foreach_set("value", mapping)
+    ng, b, geo, out = _new_group("Transfer Attributes Component")
+    src = _joined(b, sources, 'ORIGINAL')
+    sizes = [b.node("GeometryNodeAttributeDomainSize", component='MESH') for _ in range(2)]
+    b.link(src, sizes[0].inputs[0])
+    b.link(geo, sizes[1].inputs[0])
+    same_points = b.compare('EQUAL', sizes[0].outputs["Point Count"], sizes[1].outputs["Point Count"])
+    corner = b.named(name, 'INT')
+    has = b.node("FunctionNodeBooleanMath", operation='AND')      # a source corner, and the source as it was
+    b.link(b.compare('GREATER_EQUAL', corner, 0), has.inputs[0])
+    b.link(b.compare('EQUAL', sizes[0].outputs["Face Corner Count"], count), has.inputs[1])
+    has = has.outputs[0]
+
+    def store(geo, dname, dtype, domain, value, kind):
+        n = b.node("GeometryNodeStoreNamedAttribute", data_type=dtype, domain=domain)
+        b.link(geo, n.inputs["Geometry"])
+        n.inputs["Name"].default_value = dname
+        sample_dtype = 'FLOAT_VECTOR' if kind == 'VECTOR' else 'FLOAT_COLOR'
+        if domain == 'CORNER':
+            got = b.sample(src, value, corner, sample_dtype, 'CORNER')
+            cond = has
+        else:
+            got = b.sample(src, value, b.index(), sample_dtype, 'POINT')
+            cond = same_points
+        own = b.named(dname, sample_dtype)
+        b.link(b.switch(kind, cond, own, got), n.inputs["Value"])
+        return n.outputs["Geometry"]
+
+    for sname, dname in uv_pairs:
+        geo = store(geo, dname, 'FLOAT2', 'CORNER', b.named(sname), 'VECTOR')
+    for sname, dname in color_pairs:
+        attr = me.color_attributes[dname]
+        geo = store(geo, dname, attr.data_type, attr.domain, b.named(sname, 'FLOAT_COLOR'), 'RGBA')
+    if normals:
+        normal = b.node("GeometryNodeInputNormal").outputs[0]
+        value = b.sample(src, normal, b.index(), 'FLOAT_VECTOR', 'POINT')
+        n = b.node("GeometryNodeSetMeshNormal", mode='FREE', domain='POINT')
+        b.link(geo, n.inputs["Mesh"])
+        b.link(b.switch('VECTOR', same_points, normal, value), n.inputs["Custom Normal"])
+        geo = n.outputs[0]
+    n = b.node("GeometryNodeRemoveAttribute")       # the pairs are not part of the result
+    b.link(geo, n.inputs["Geometry"])
+    n.inputs["Name"].default_value = name
+    b.link(n.outputs[0], out)
     return _nodes_modifier(target, "Transfer Attributes Component", ng)
 
 
@@ -361,7 +455,8 @@ def add_transfer(context, sources, target, positions, normals, uv_sets, color_se
     made = []
     if not (positions or normals or uv_sets != 'OFF' or color_sets != 'OFF'):
         return made
-    by_number = sample_space in ('COMPONENT', 'TOPOLOGY')
+    # UV, Component and Topology compare the objects' own coordinates, unmirrored
+    by_number = sample_space in ('UV', 'COMPONENT', 'TOPOLOGY')
     flip_uvs = flip_uvs if uv_sets != 'OFF' else 'OFF'
     if by_number:
         mirroring = flip_uvs = 'OFF'
@@ -369,11 +464,13 @@ def add_transfer(context, sources, target, positions, normals, uv_sets, color_se
     world = True              # the hidden source already sits in the target's frame for Local
     if positions and not by_number:
         made.append(add_closest_positions(target, source).name)
-    elif positions and sample_space == 'TOPOLOGY':
+    elif positions and sample_space in ('COMPONENT', 'TOPOLOGY'):
         made.append(add_topology_positions(target, sources).name)
+    uv_space = sample_space == 'UV'
     component = sample_space == 'COMPONENT'
+    nodes_read = uv_space or component       # these read UVs and colors in Geometry Nodes below
     mapping = loop_mapping(sample_space, search_method)
-    if normals and not component:
+    if normals and not nodes_read:
         # one normal per vertex, read where the vertex is: Blender's projection along a normal would use each face
         # corner's own normal and split a hard-edged target's vertices
         dt = _data_transfer(target, source, "Transfer Attributes Normals", world)
@@ -381,9 +478,9 @@ def add_transfer(context, sources, target, positions, normals, uv_sets, color_se
         dt.data_types_loops = {'CUSTOM_NORMAL'}
         dt.loop_mapping = 'TOPOLOGY' if mapping == 'TOPOLOGY' else 'POLYINTERP_NEAREST'
         made.append(dt.name)
-    # Component and Color borders Ignore read colors per point; by the closest point UVs and colors are read per
+    # UV space and Color borders Ignore read colors per point; by the closest point UVs and colors are read per
     # face (Geometry Nodes); along the normal and by point number a Data Transfer reads them
-    per_point_colors = color_sets != 'OFF' and (component or color_borders == 'IGNORE')
+    per_point_colors = color_sets != 'OFF' and not component and (uv_space or color_borders == 'IGNORE')
     by_face = not by_number and search_method == 'CLOSEST_POINT'
     face_pairs = []
     if uv_sets != 'OFF' or color_sets != 'OFF':
@@ -396,8 +493,8 @@ def add_transfer(context, sources, target, positions, normals, uv_sets, color_se
             _color_types(dt, color_sets, mapping)
         _set_layers(dt, uv_sets, color_sets)
         _make_layers(context, target, dt)
-        dt_uv = uv_sets != 'OFF' and not by_face
-        dt_colors = color_sets != 'OFF' and not by_face and not per_point_colors
+        dt_uv = uv_sets != 'OFF' and not by_face and not nodes_read
+        dt_colors = color_sets != 'OFF' and not by_face and not per_point_colors and not component
         if by_face:
             face_pairs = [_uv_pairs(target, sources, uv_sets) if uv_sets != 'OFF' else [],
                           _color_pairs(target, sources, color_sets)
@@ -410,9 +507,13 @@ def add_transfer(context, sources, target, positions, normals, uv_sets, color_se
             made.append(dt.name)
     if face_pairs and (face_pairs[0] or face_pairs[1]):
         made.append(add_face_samples(target, source, *face_pairs).name)
-    pairs = _color_pairs(target, sources, color_sets) if per_point_colors else []
-    if component and (positions or normals or pairs):
-        md = add_component(target, sources, positions, normals, pairs)
+    uv_pairs = _uv_pairs(target, sources, uv_sets) if nodes_read and uv_sets != 'OFF' else []
+    pairs = _color_pairs(target, sources, color_sets) if per_point_colors or (
+        component and color_sets != 'OFF') else []
+    if component and (normals or uv_pairs or pairs):
+        made.append(add_by_component(target, sources, normals, uv_pairs, pairs).name)
+    elif uv_space and (positions or normals or uv_pairs or pairs):
+        md = add_uv_space(target, sources, positions, normals, uv_pairs, pairs)
         if md is not None:
             made.append(md.name)
     elif pairs:
@@ -486,13 +587,9 @@ class ALLSET_OT_transfer_attributes(bpy.types.Operator):
             self.report({'ERROR'}, ERR_SELECT)
             return {'CANCELLED'}
         if self.sample_space == 'UV':
-            self.report({'ERROR'}, ERR_UV_SPACE)
-            return {'CANCELLED'}
-        if self.sample_space == 'COMPONENT' and 'ON' in (self.positions, self.normals) or (
-                self.sample_space == 'COMPONENT' and self.color_sets != 'OFF'):
             bare = [ob.name for ob in (*sources, target) if not ob.data.uv_layers]
             if bare:
-                self.report({'ERROR'}, ERR_COMPONENT_UV.format(", ".join(bare)))
+                self.report({'ERROR'}, ERR_UV_SPACE_UV.format(", ".join(bare)))
                 return {'CANCELLED'}
         made = add_transfer(context, sources, target, self.positions == 'ON', self.normals == 'ON', self.uv_sets,
                             self.color_sets, self.sample_space, self.search_method, self.mirroring, self.flip_uvs,

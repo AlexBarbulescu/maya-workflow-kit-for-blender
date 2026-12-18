@@ -8,9 +8,8 @@ while they run (X sets an axis constraint and draws its line) and keep a key's s
 ``allset.uv_manip_drag`` turns the drag into a value itself and applies it with the same transform in EXEC mode from
 the saved UVs (no undo step), snapped the way Blender's UV snapping snaps it:
 
-- X (grid): the snap source (Snap Base: the selection's median for Closest, the pivot for Center) goes onto the UV
-  grid point nearest the mouse, the grid step being the one Blender's UV grid snapping uses at this zoom (the
-  dynamic grid, the fixed subdivisions or the image pixels);
+- X (grid): the manipulator goes onto the UV grid point nearest where the drag takes it, every 0.05 (the grid's 0.1
+  lines and the halves between them) whatever the zoom, like Maya (#740); an arrow keeps the other axis;
 - V (UV points): the snap source goes onto the unselected UV drawn nearest the mouse within Blender's snap
   distance (Closest: the selected UV nearest that point);
 - J (step): a move counts in whole grid steps, a rotation in the 2D angle increment, a scale in tenths;
@@ -24,9 +23,10 @@ transform has, or any other key during the drag, gives the drag to Blender's tra
 release registers one transform (one undo step, its redo panel and repeat as Blender's).
 
 While D / Insert edit the pivot (operators/uv_pivot.py) the handles drag the pivot only (the 2D cursor): along U, V or
-freely, one undo step. X (held before or pressed during the drag) puts it on the UV grid point nearest the mouse; V
-puts it on the shown UV nearest the mouse when the centre handle drags it (an axis handle doesn't snap to points); J
-doesn't move it, like Maya. A Move drag takes a placed pivot along.
+freely (so does a middle drag anywhere), one undo step. X (held before or pressed during the drag) puts it on the UV
+grid point nearest the mouse (every 0.05); V puts it on the shown UV nearest the mouse when the centre handle or the
+middle drag drags it (an axis handle doesn't snap to points); J and C don't move it, like Maya. A Move drag takes a
+placed pivot along.
 """
 
 import math
@@ -74,7 +74,8 @@ def kit_snaps(ts, kind, kinds):
     """The kit drag snaps this way itself (else Blender's transform does the drag)."""
     if kind != 'TRANSLATE':
         return not (kinds - {"step"})
-    return not (kinds & {"grid", "point"}) or ts.snap_target != 'ACTIVE'
+    # X puts the manipulator on the grid whatever the Snap Base (#740); V with Active is Blender's own
+    return "point" not in kinds or ts.snap_target != 'ACTIVE'
 
 
 def hold_items(context):
@@ -157,6 +158,19 @@ def grid_step(space, region):
 
 def round_to(value, step):
     return step * round(value / step) if step else value
+
+
+def grid_move(centre, vec, step, handle):
+    """X while moving UVs, like Maya: the move that puts the manipulator (``centre``, moved by the drag ``vec``) on the
+    UV grid point nearest it, every ``step`` (the grid's 0.1 lines and the halves between them, whatever the zoom);
+    an arrow keeps the other axis."""
+    to = centre + vec
+    d = Vector((round_to(to.x, step.x), round_to(to.y, step.y))) - centre
+    if handle == 'U':
+        return Vector((d.x, 0.0))
+    if handle == 'V':
+        return Vector((0.0, d.y))
+    return d
 
 
 # --- the UVs a drag moves ------------------------------------------------------------------------------------------
@@ -367,7 +381,8 @@ class ALLSET_OT_uv_manip_drag(bpy.types.Operator):
 
     def _pivot_at(self, context, x, y):
         """Where the pivot drag puts the pivot (UVs): the drag along the handle; with grid snapping (X) the UV grid
-        point nearest the mouse on the handle's axis; with point snapping (V) the centre handle puts it on the UV
+        point nearest the mouse on the handle's axis (every 0.05: the grid's 0.1 lines and the halves between them,
+        like Maya, whatever the zoom); with point snapping (V) the centre handle puts it on the UV
         nearest the mouse (selected or not), like Maya (an axis handle and step snapping don't snap it)."""
         space, region = context.space_data, context.region
         u, v = region.view2d.region_to_view(x - region.x, y - region.y)
@@ -377,8 +392,8 @@ class ALLSET_OT_uv_manip_drag(bpy.types.Operator):
             if hit is not None:
                 return hit
         if "grid" in kinds:
-            su, sv = grid_step(space, region)
-            gu, gv = round_to(u, su), round_to(v, sv)
+            from ..ui.uv_grid import snap_step
+            gu, gv = round_to(u, snap_step()), round_to(v, snap_step())
             if self.handle == 'U':
                 return gu, self._p_before[1]
             if self.handle == 'V':
@@ -433,6 +448,11 @@ class ALLSET_OT_uv_manip_drag(bpy.types.Operator):
         return {'RUNNING_MODAL'}
 
     def invoke(self, context, event):
+        if not self.pivot and self.button == 'MIDDLEMOUSE':
+            from . import uv_pivot
+            if uv_pivot.EDIT.editing(context):
+                # #740: while D / Insert edit the pivot, a middle drag anywhere drags the pivot freely, like Maya
+                self.pivot, self.handle = True, 'UV'
         if self.pivot:
             return self._pivot_invoke(context, event)
         ts = context.scene.tool_settings
@@ -607,15 +627,11 @@ class ALLSET_OT_uv_manip_drag(bpy.types.Operator):
             target = self._uv_target(context, x, y)
             if target is not None:
                 return self._constrain(target - self._snap_source(context, target))
-        if "grid" in kinds:
-            step = Vector(grid_step(space, region))
-            step = Vector((step.x * self._aspect.x, step.y * self._aspect.y))
-            if self._precise:
-                step *= GRID_PRECISION
-            mouse = self._center + self._constrain(self._to_space(region, x, y) - self._center)
-            target = Vector((round_to(mouse.x, step.x), round_to(mouse.y, step.y)))
-            return self._constrain(target - self._snap_source(context, None))
         vec = self._constrain(self._to_space(region, *self._virtual(x, y)) - self._to_space(region, *self._press))
+        if "grid" in kinds:
+            from ..ui.uv_grid import snap_step
+            s = snap_step() * (GRID_PRECISION if self._precise else 1.0)
+            return grid_move(self._center, vec, Vector((s * self._aspect.x, s * self._aspect.y)), self.handle)
         if "step" in kinds:
             step = Vector(grid_step(space, region))
             step = Vector((step.x * self._aspect.x, step.y * self._aspect.y))

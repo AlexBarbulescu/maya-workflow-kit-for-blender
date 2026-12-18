@@ -144,6 +144,47 @@ def test_enforce_max_rule():
     assert _close(out[0], [0.4 / 0.7, 0.3 / 0.7, 0.0, 0.0])
     out = sb.enforce_max_matrix([[0.4, 0.3, 0.1, 0.2]], [False, False, True, False], 2)
     assert _close(out[0], [0.9, 0.0, 0.1, 0.0])
+    # equal weights: the earlier influence goes first
+    out = sb.enforce_max_matrix([[0.25, 0.25, 0.25, 0.25]], [False] * 4, 2)
+    assert _close(out[0], [0.0, 0.0, 0.5, 0.5])
+    # only locked ones left: what is missing goes to the first influence
+    out = sb.enforce_max_matrix([[0.1, 0.3, 0.2, 0.4]], [False, True, False, True], 2)
+    assert _close(out[0], [0.3, 0.3, 0.0, 0.4])
+
+
+def test_mirror_keeps_every_influence_it_copies():
+    # Mirror Skin Weights copies the rows as they are, even over Max influences with Maintain on
+    _reset()
+    joints = [("root", (0, 0, 0), None), ("l1", (2, 0, 0), "root"), ("l2", (4, 0, 0), "l1"),
+              ("r1", (-2, 0, 0), "root"), ("r2", (-4, 0, 0), "r1")]
+    arm = _skeleton(joints)
+    names = [n for n, _p, _q in joints]
+    mesh = _mesh([(3, 0, 1), (3, 0, -1), (3, 1, 0), (-3, 0, 1), (-3, 0, -1), (-3, 1, 0)], [(0, 1, 2), (3, 4, 5)])
+    _skin(mesh, arm, names)
+    for i in range(3):
+        _set(mesh, i, {"root": 0.1, "l1": 0.5, "l2": 0.4})
+    mesh[rig_maya.MAX_INFLUENCES_PROP] = 2
+    mesh[sb.MAINTAIN_MAX] = True
+    skin.mirror_weights(mesh, axis=0, positive_to_negative=True)
+    assert _close(_get(mesh, 3, names), [0.1, 0.0, 0.0, 0.5, 0.4])
+
+
+def test_closest_in_hierarchy_candidates():
+    # spine root - s1 - s2 with arms a1 - a2 (from s2) and b1 - b2 (from s2); the closest joint with children = s2
+    names = ["root", "s1", "s2", "a1", "a2", "b1", "b2"]
+    hier = {"root": (None, ["s1"]), "s1": ("root", ["s2"]), "s2": ("s1", ["a1", "b1"]), "a1": ("s2", ["a2"]),
+            "a2": ("a1", []), "b1": ("s2", ["b2"]), "b2": ("b1", [])}
+    dist = np.array([[5.0, 3.0, 0.5, 1.0, 2.0, 1.0, 2.0]])
+    want = {2: {"s2", "a1"}, 3: {"s2", "a1", "b1"}, 4: {"s2", "a1", "b1", "s1"}, 5: {"s2", "a1", "b1", "s1", "a2"}}
+    for n, picked in want.items():
+        mask = skin.hierarchy_candidates(dist, names, hier, n)[0]
+        assert {names[j] for j in np.flatnonzero(mask)} == picked | {"a2", "b2"}, n
+
+
+def test_closest_distance_tie_keeps_the_earlier_joint():
+    segs = {n: [(Vector(p), Vector(p))] for n, p in (("c", (0, 0, 0)), ("l", (1, 0, 0)), ("r", (-1, 0, 0)))}
+    names, w = skin.closest_distance_weights([(0, 0, 3)], segs, max_influences=2)
+    assert w[0][1] > 0.0 and w[0][2] == 0.0
 
 
 # --- Bind Skin options ---------------------------------------------------------------------------------------

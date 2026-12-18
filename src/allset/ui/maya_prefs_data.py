@@ -44,6 +44,7 @@ PAGES = (
         ("Visible UI Elements", [
             ("pref", "show_status_line", "Status Line"),
             ("missing", "Shelf", "The shelf row is part of the Maya layout (Windows > Workspaces)"),
+            ("pref", "shelf_addon_tabs", "Shelf: add-on sidebar tabs on the Custom shelf"),
             ("missing", "Time Slider / Range Slider", "Part of the Maya layout's timeline"),
             ("pref", "show_command_line", "Command Line"),
             ("pref", "show_help_line", "Help Line"),
@@ -79,6 +80,8 @@ PAGES = (
             ("pref", "maya_dock_colors", "Panel colours"),
             ("pref", "maya_uv_manipulator", "UV Editor manipulator"),
             ("pref", "lock_ortho_tumble", "Lock tumble in orthographic views"),
+            ("pref", "tumble_snap", "Snap tumble to axis views (Shift while tumbling)"),
+            ("pref", "viewport_background", "Background (new scenes, Alt+B)"),
         ]),
     ]),
     ("KINEMATICS", "Kinematics", 1, "Kinematics: Kinematics Display Preferences", [
@@ -97,8 +100,10 @@ PAGES = (
         ("NURBS", [("missing", "NURBS display for new objects", "Blender surfaces use their own display settings")]),
     ]),
     ("POLYGONS", "Polygons", 1, "Polygons: Polygon Display Preferences", [
-        ("Polygons", [("missing", "Display for new objects", "Blender shows mesh overlays per viewport "
-                                                             "(Overlays popover)")]),
+        ("Polygons", [
+            ("pref", "polygon_backface_culling", "Backface culling"),
+            ("missing", "Display for new objects", "Blender shows mesh overlays per viewport (Overlays popover)"),
+        ]),
     ]),
     ("SUBDIVS", "Subdivs", 1, "Subdivs: Subdivision Surface Display Preferences", [
         ("Subdivs", [("missing", "Subdivision surface display", "Maya subdiv surfaces don't exist in Blender")]),

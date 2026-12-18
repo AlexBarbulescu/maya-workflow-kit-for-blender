@@ -103,14 +103,11 @@ def _face_sum(before, moved):
     return n
 
 
-def _index_order(before, moved):
-    c = sum((before[i] for i in moved), Vector()) / len(moved)
-    n = Vector()
-    for a, b in zip(moved, moved[1:]):
-        t = (before[a] - c).cross(before[b] - c)
-        if n.length == 0.0 or n.dot(t) > 0.0:
-            n += t
-    return n
+def _border_fit(before):
+    """The plane that best fits the block's border loop (Normal Orientation Edge Loop)."""
+    import numpy as np
+    pts = np.array([tuple(before[i]) for i in _picked('EDGE')])
+    return Vector(np.linalg.eigh(np.cov((pts - pts.mean(axis=0)).T))[1][:, 0])
 
 
 def test_normal_orientation():
@@ -120,9 +117,9 @@ def test_normal_orientation():
         for o, (before, after) in res.items():
             moved = _picked(kind)
             normals[o] = _plane_normal([after[i] for i in moved])
-            want = _face_sum(before, moved) if o == 1 else _index_order(before, moved)
+            want = _face_sum(before, moved) if o == 1 else _border_fit(before)
             if o == 0:
-                want = _index_order(before, moved) if kind == 'EDGE' else _face_sum(before, moved)
+                want = _border_fit(before) if kind == 'EDGE' else _face_sum(before, moved)
             assert _angle(normals[o], want) < 1e-3, (kind, o, _angle(normals[o], want))
         # the choices really differ on this surface
         assert _angle(normals[1], normals[2]) > 3.0, (kind, _angle(normals[1], normals[2]))
@@ -199,7 +196,8 @@ def test_rows_editable():
         results[(field, value)] = [v.co.copy() for v in bmesh.from_edit_mesh(ob.data).verts]
     assert max((a - b).length for a, b in zip(flat, results[("alignment", 2)])) > 1e-3, "Surface moves the points"
     assert max((a - b).length for a, b in zip(flat, results[("alignment", 0)])) < 1e-6, "back to Automatic"
-    assert max((a - b).length for a, b in zip(flat, results[("normal_orientation", 2)])) > 1e-3, "Edge Loop tilts"
+    # a symmetric cap: the plane fitted to its border is the faces' own plane, so Edge Loop keeps the same circle
+    assert max((a - b).length for a, b in zip(flat, results[("normal_orientation", 2)])) < 1e-4, "Edge Loop"
     bpy.ops.object.mode_set(mode='OBJECT')
 
 

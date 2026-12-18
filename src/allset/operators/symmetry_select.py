@@ -242,9 +242,13 @@ def click(context, event):
 
 def after_pick(context, before, dom, mode):
     """A pick that already ran (the double-click loop / shell): add the partners of what it picked. SET takes the
-    whole new selection as the pick, the other modes what it added."""
+    whole new selection as the pick, SUB what it removed (the partners are removed too), ADD what it added."""
     now = selected(context, dom)
-    picked = {name: (sel if mode == 'SET' else sel - before.get(name, (set(), []))[0]) for name, sel in now.items()}
+
+    def _picked(name, sel):
+        old = before.get(name, (set(), []))[0]
+        return sel if mode == 'SET' else (old - sel if mode == 'SUB' else sel - old)
+    picked = {name: _picked(name, sel) for name, sel in now.items()}
     active = {}
     for ob in _meshes(context):
         el = bmesh.from_edit_mesh(ob.data).select_history.active
@@ -254,7 +258,7 @@ def after_pick(context, before, dom, mode):
         base = {name: (set(), []) for name in now}
     else:
         base = {name: (now[name], hist) for name, (_sel, hist) in before.items() if name in now}
-    return apply(context, dom, base, picked, 'SET' if mode == 'SET' else 'ADD', active)
+    return apply(context, dom, base, picked, mode if mode in ('SET', 'SUB') else 'ADD', active)
 
 
 # --- marquee / lasso ---------------------------------------------------------------------------------------------

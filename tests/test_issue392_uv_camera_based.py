@@ -57,7 +57,7 @@ def test_every_camera_based_item_runs_the_main_menu_item():
     assert "UV/Camera-based" in menu_map.MAP
     assert menu_map.spec("UV Editor/Create/Camera-based") == menu_map.spec("UV/Camera-based")
     _label, sub = mm._mapping()          # the Shift+RMB Mapping submenu
-    assert dict(sub.items)["Camera-Based Map"] == ("item", "UV/Camera-based")
+    assert dict(e for e in sub.items if e != mm.DIVIDER)["Camera-Based Map"] == ("item", "UV/Camera-based")
 
 
 def test_camera_based_from_object_mode_maps_the_whole_object():

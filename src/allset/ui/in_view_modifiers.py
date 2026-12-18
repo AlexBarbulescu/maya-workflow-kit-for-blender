@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Mesh > Reduce and Mesh > Remesh as In-View Editor nodes over the Blender modifier that computes them (Decimate,
-Remesh): ``ModifierNode`` shows Maya's rows (polyReduce: Reduction Method, Percentage, Vertex Count, Triangle Count;
-polyRemesh: Max Edge Length, Collapse Threshold, Smooth Strength) and sets the modifier from them. Like Maya, the box
-shows right after the command (object mode) and again with T while the modifier is the object's newest node.
+"""Mesh > Reduce as an In-View Editor node over the Blender modifier that computes it (Decimate), and the Remesh
+modifier nodes of scenes made before Mesh > Remesh built real triangles (operators/poly_remesh.py): ``ModifierNode``
+shows Maya's rows (polyReduce: Reduction Method, Percentage, Vertex Count, Triangle Count; polyRemesh: Max Edge
+Length, Collapse Threshold, Smooth Strength) and sets the modifier from them. Like Maya, the box shows right after the
+command (object mode) and again with T while the modifier is the object's newest node.
 
 What Blender computes: Decimate (Collapse) keeps a ratio of the triangles, so Percentage = 100 x (1 - ratio) and a
 Vertex Count / Triangle Count sets the ratio from the mesh's own counts; Remesh (Voxel) builds faces about one voxel
@@ -10,8 +11,7 @@ across, so Max Edge Length = the voxel size in Maya units. Remesh has no collaps
 its own: those rows show their start values greyed out.
 
 Like Maya: Mesh > Reduce starts at Percentage 50; switching Reduction Method to Vertex Count / Triangle Count fills
-that count with the current result's, so the shape stays; Mesh > Remesh starts with Max Edge Length = the mesh's
-average edge length.
+that count with the current result's, so the shape stays.
 """
 
 import bpy
@@ -70,14 +70,6 @@ def _result_counts(ob):
     """(vertices, triangles) of the object's current result (its modifiers applied)."""
     me = ob.evaluated_get(bpy.context.evaluated_depsgraph_get()).data
     return len(me.vertices), sum(len(p.vertices) - 2 for p in me.polygons)
-
-
-def mean_edge_length(me):
-    """The average length of the mesh's edges (0 without edges)."""
-    if not me.edges:
-        return 0.0
-    vs = me.vertices
-    return sum((vs[e.vertices[0]].co - vs[e.vertices[1]].co).length for e in me.edges) / len(me.edges)
 
 
 class ModifierNode:
@@ -202,10 +194,6 @@ def _add(op, context, kind):
     md = ob.modifiers[-1] if ob is not None and ob.modifiers else None
     if md is not None and md.type == 'DECIMATE':
         md.ratio = 1.0 - REDUCE_START / 100.0
-    elif md is not None and md.type == 'REMESH':
-        length = mean_edge_length(ob.data)
-        if length > 0.0:
-            md.voxel_size = length
     from ..operators import extrude
     extrude.SHOWN.clear()      # like Maya: the new node's In-View Editor shows at once
     extrude.SHOWN["ob"] = ob.name
@@ -227,19 +215,4 @@ class ALLSET_OT_reduce(bpy.types.Operator):
         return _add(self, context, 'DECIMATE')
 
 
-class ALLSET_OT_remesh(bpy.types.Operator):
-    """Rebuild the selected mesh with even faces (Maya Mesh > Remesh): a Remesh modifier, its Max Edge Length in the
-    In-View Editor (polyRemesh)"""
-    bl_idname = "allset.remesh"
-    bl_label = "Remesh"
-    bl_options = {'REGISTER', 'UNDO'}
-
-    @classmethod
-    def poll(cls, context):
-        return context.mode == 'OBJECT'
-
-    def execute(self, context):
-        return _add(self, context, 'REMESH')
-
-
-classes = (ALLSET_OT_reduce, ALLSET_OT_remesh)
+classes = (ALLSET_OT_reduce,)

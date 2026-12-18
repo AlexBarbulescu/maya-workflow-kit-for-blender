@@ -271,6 +271,45 @@ def draw_list(layout, context):
         pick.reference = ref.name
 
 
+def menu_row(context):
+    """The reference of the Reference Editor row under a right-click (its name button), else None."""
+    op = getattr(context, "button_operator", None)
+    if op is None or op.bl_rna.identifier != "ALLSET_OT_reference_pick":
+        return None
+    return op.reference
+
+
+def _pick(name):
+    wm = bpy.context.window_manager
+    wm.allset_ref_current = name
+    for w in wm.windows:
+        for a in w.screen.areas:
+            if is_pane(a):
+                a.tag_redraw()
+
+
+def draw_button_menu(self, context):
+    """Maya's right-click menu on a Reference Editor row: File / Reference / Proxy / View (the menu bar's menus), on
+    top of Blender's button context menu. The row becomes the selected reference, as a right-click picks a row in
+    Maya's list (on the next tick: a menu's draw can't change data)."""
+    name = menu_row(context)
+    if name is None:
+        return
+    if context.window_manager.allset_ref_current != name:
+        bpy.app.timers.register(lambda: _pick(name), first_interval=0.0)
+    from . import editor_menu_data, menu_sets
+    layout = self.layout
+    first = True
+    for i, (title, _items) in enumerate(editor_menu_data.EDITORS[EDITOR]):
+        if title == "Help":
+            continue
+        if not first:
+            layout.separator()
+        first = False
+        layout.menu(menu_sets.editor_menu_idname(EDITOR, i), text=title)
+    layout.separator()
+
+
 class ALLSET_PT_reference_editor(bpy.types.Panel):
     """Maya's Reference Editor (a marked Properties Tool tab in its own window)"""
     bl_space_type = 'VIEW_3D'
@@ -302,6 +341,7 @@ classes = (ALLSET_OT_reference_editor, ALLSET_OT_reference_pick, ALLSET_PT_refer
 def register():
     for cls in classes:
         bpy.utils.register_class(cls)
+    bpy.types.UI_MT_button_context_menu.prepend(draw_button_menu)
     wm = bpy.types.WindowManager
     wm.allset_ref_current = StringProperty(name="Selected Reference", description="The Reference Editor's row")
     wm.allset_ref_particulars = BoolProperty(name="File Particulars", default=True)
@@ -313,6 +353,7 @@ def register():
 
 
 def unregister():
+    bpy.types.UI_MT_button_context_menu.remove(draw_button_menu)
     for name in ("allset_ref_namespace", "allset_ref_read_only"):
         if hasattr(bpy.types.Scene, name):
             delattr(bpy.types.Scene, name)

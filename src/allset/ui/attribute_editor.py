@@ -38,7 +38,8 @@ from .ae_rows import (  # noqa: F401
 from .ae_menus import (  # noqa: F401
     ATTRIBUTE_NAMES, AE, AE_NOTICES, _recent, RECENT, _remember, _greyed, ALLSET_MT_ae_list, ALLSET_MT_ae_selected,
     ALLSET_MT_ae_focus, ALLSET_MT_ae_attributes, ALLSET_MT_ae_attribute_names, ALLSET_MT_ae_display,
-    ALLSET_MT_ae_node_types, ALLSET_MT_ae_show, ALLSET_MT_ae_help, ALLSET_MT_ae_presets, MENU_BAR, MENUS)
+    ALLSET_MT_ae_node_types, ALLSET_MT_ae_show, ALLSET_MT_ae_help, ALLSET_MT_ae_presets, MENU_BAR, MENUS,
+    LIST_TYPE_MENUS)
 from .ae_operators import (  # noqa: F401
     DOCK_ITEMS, DOCK_TABS, dock_mode, set_tab, ALLSET_OT_ae_tab, ALLSET_OT_ae_step, ALLSET_OT_ae_modifier, ALLSET_OT_ae_add_limit,
     ALLSET_OT_ae_select, show_dock, ALLSET_OT_ae_toggle, ALLSET_OT_dock_show, ALLSET_OT_object_attributes, _redraw,
@@ -345,6 +346,14 @@ def _extrude_set(data, value):
     data.extrude = max(0.0, value) / 2.0
 
 
+def _pin_get(wm):
+    return not wm.allset_ae_auto_load
+
+
+def _pin_set(wm, value):
+    wm.allset_ae_auto_load = not value
+
+
 def register():
     wm = bpy.types.WindowManager
     wm.allset_dock = EnumProperty(name="Dock", items=DOCK_TABS, options={'SKIP_SAVE'}, update=_dock_update)
@@ -353,6 +362,9 @@ def register():
     wm.allset_ae_auto_load = bpy.props.BoolProperty(
         name="Auto Load Selected Attributes", default=True, options={'SKIP_SAVE'},
         description="The Attribute Editor follows the selection (off: it keeps showing its node)")
+    wm.allset_ae_pin = bpy.props.BoolProperty(
+        name="Pin Tab", get=_pin_get, set=_pin_set, options={'SKIP_SAVE'},
+        description="The Attribute Editor keeps showing its node and tab (off: it follows the selection)")
     wm.allset_ae_node = StringProperty(options={'SKIP_SAVE'})
     wm.allset_ae_hidden = StringProperty(options={'SKIP_SAVE'})
     wm.allset_ae_show_notes = bpy.props.BoolProperty(name="Show Notes", default=True, options={'SKIP_SAVE'})
@@ -382,7 +394,7 @@ def unregister():
     del bpy.types.Scene.allset_ae_notes
     wm = bpy.types.WindowManager
     for name in ("allset_ae_names", "allset_ae_show_notes", "allset_ae_hidden", "allset_ae_node",
-                 "allset_ae_auto_load"):
+                 "allset_ae_pin", "allset_ae_auto_load"):
         delattr(wm, name)
     del wm.allset_ae_kind
     del wm.allset_ae_tab

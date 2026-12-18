@@ -4,8 +4,8 @@ Maya layout, a cube in edge mode (F10): the four top edges clicked one after ano
 selected too), or every edge selected and one clicked, draw no thick band on the last edge; Smooth Wireframe on and
 the Component Colors preference off show no band either, and Multi-Component mode (F7) with four edges picked
 neither. The Wedge hinge mark stays where Maya shows a picked edge apart from a face: the top face clicked in face
-mode (F11), edge mode (F10 or the header's mode buttons), then one of its edges Shift+clicked; or in Multi-Component
-mode the face clicked and the edge Shift+clicked. The UV Editor draws the last-picked edge like the others.
+mode (F11), edge mode by the header's mode buttons, then one of its edges Shift+clicked; or in Multi-Component
+mode the face clicked and the edge Shift+clicked. F10 shows edge mode's own picks (#750, like Maya): no face, no mark. The UV Editor draws the last-picked edge like the others.
 Switching to Blender removes the mark's drawing. Shots: ALLSET_GUI_SHOTS."""
 
 import os
@@ -224,7 +224,7 @@ band_case("edge_four", FOUR + [four_check()], False)
 reset('F10')
 band_case("edge_all_then_one", [select_all_then_one(), pick_edge(3, True)], False)
 reset('F11')
-band_case("wedge_f10", [pick_face(), lambda: tap('F10'), pick_edge(3, True)], True)
+band_case("wedge_f10", [pick_face(), lambda: tap('F10'), pick_edge(3, True)], False)   # F10: no face kept (#750)
 reset('F11')
 
 

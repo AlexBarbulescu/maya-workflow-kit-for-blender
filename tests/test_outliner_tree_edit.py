@@ -383,3 +383,22 @@ def test_a_selection_locked_row_stays_picked():
     assert tree.picked_unselectable(bpy.context) == [], "a plain click elsewhere drops it"
     tree.select_row(bpy.context, rows, rows.index(_row(rows, "pLive1")), 'REPLACE')
     assert edit.delete_selected(bpy.context) == 1 and "pLive1" not in bpy.data.objects
+
+
+def test_picked_hidden_rows_go_along_in_a_drop():
+    """#724: hidden picked rows (picked in the Outliner, or hidden with h while selected) count as picked for a
+    middle-drag, like Maya, and the drop parents them like visible ones."""
+    _clear()
+    a, b, c = _mesh("pA1"), _mesh("pB1", location=(3, 0, 0)), _mesh("pC1", location=(0, 5, 0))
+    rows = _rows()
+    tree.select_row(bpy.context, rows, rows.index(_row(rows, "pA1")), 'REPLACE')
+    tree.select_row(bpy.context, rows, rows.index(_row(rows, "pB1")), 'TOGGLE')
+    assert bpy.ops.allset.visibility(action='TOGGLE') == {'FINISHED'}       # h: hidden, still selected
+    assert a.hide_viewport and b.hide_viewport
+    picked = tree.picked_objects(bpy.context)
+    assert sorted(o.name for o in picked) == ["pA1", "pB1"], [o.name for o in picked]
+    world = b.matrix_world.translation.copy()
+    changed, _m = edit.drop(bpy.context, [('OBJECT', o.name, "") for o in picked], _row(_rows(), "pC1"), 'ON')
+    assert changed and a.parent == c and b.parent == c, (a.parent, b.parent)
+    bpy.context.view_layer.update()
+    assert (b.matrix_world.translation - world).length < 1e-4 and a.hide_viewport and b.hide_viewport

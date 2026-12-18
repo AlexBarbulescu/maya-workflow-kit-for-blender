@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Maya Edit Mesh > Detach, Edit Edge Flow and Wedge as bmesh edits in Edit Mode.
+"""Maya Edit Mesh > Detach, Edit Edge Flow, Wedge and Collapse as bmesh edits in Edit Mode.
 
 ``detach`` splits vertices per face or edges open, ``edit_edge_flow`` moves each vertex of the selected edges to the
 middle of the curve through its ring neighbours, ``edge_flow`` places each vertex on such a curve at its own position
@@ -231,5 +231,90 @@ class ALLSET_OT_wedge(bpy.types.Operator):
         if not made:
             self.report({'WARNING'}, "No faces selected to wedge. Select faces and one or more edges from the "
                                      "selected faces to wedge about.")
+            return {'CANCELLED'}
+        return {'FINISHED'}
+
+
+# --- Edit Mesh > Collapse -----------------------------------------------------------------------
+
+def collapse_points(faces, edges, co):
+    """Where Maya's Collapse puts the merged points. ``faces`` / ``edges`` = vertex index lists of the selected faces
+    or edges in index order, ``co`` = index -> position. Each face is collapsed edge by edge along its vertex order
+    (the point moves half way to each next vertex in turn, so a quad's last vertex weighs 1/2, the first two 1/8),
+    vertices already merged count as their merged point and a face left with fewer than 3 points is skipped; an edge
+    goes to its midpoint. Returns [(vertex indices, position)] for every group of two or more vertices."""
+    parent = {}
+
+    def find(i):
+        while parent.get(i, i) != i:
+            i = parent[i]
+        return i
+
+    pos = {}
+    for vs, least in [(f, 3) for f in faces] + [(e, 2) for e in edges]:
+        seq = []
+        for v in vs:
+            r = find(v)
+            if r not in seq:
+                seq.append(r)
+        if len(seq) < least:
+            continue
+        p = Vector(pos.get(seq[0], co[seq[0]]))
+        for r in seq[1:]:
+            p = (p + Vector(pos.get(r, co[r]))) / 2.0
+        for r in seq[1:]:
+            parent[r] = seq[0]
+        pos[seq[0]] = p
+    groups = {}
+    for i in parent:
+        groups.setdefault(find(i), []).append(i)
+    return [([root] + [i for i in members if i != root], pos[root]) for root, members in groups.items()]
+
+
+def collapse(bm, kind):
+    """Maya Collapse of the selected faces ('FACE') or edges ('EDGE'): each connected group becomes one vertex at
+    ``collapse_points``' position. Returns how many vertices are left from the groups."""
+    bm.verts.ensure_lookup_table()
+    if kind == 'FACE':
+        faces = [[v.index for v in f.verts] for f in sorted((f for f in bm.faces if f.select), key=lambda f: f.index)]
+        edges = []
+    else:
+        faces = []
+        edges = [[v.index for v in e.verts] for e in sorted((e for e in bm.edges if e.select), key=lambda e: e.index)]
+    groups = collapse_points(faces, edges, {v.index: v.co for v in bm.verts})
+    verts = list(bm.verts)
+    for members, p in groups:
+        bmesh.ops.pointmerge(bm, verts=[verts[i] for i in members], merge_co=p)
+    return len(groups)
+
+
+class ALLSET_OT_collapse(bpy.types.Operator):
+    """Collapse the selected faces or edges: each connected group becomes one vertex (Maya Edit Mesh > Collapse)"""
+    bl_idname = "allset.collapse"
+    bl_label = "Collapse"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    @classmethod
+    def poll(cls, context):
+        return context.mode == 'EDIT_MESH'
+
+    def execute(self, context):
+        mode = context.tool_settings.mesh_select_mode
+        kind = 'FACE' if mode[2] else 'EDGE'
+        done = 0
+        for ob in {context.edit_object, *context.objects_in_mode}:
+            if ob is None or ob.type != 'MESH':
+                continue
+            bm = bmesh.from_edit_mesh(ob.data)
+            bm.verts.index_update()
+            bm.edges.index_update()
+            bm.faces.index_update()
+            n = collapse(bm, kind)
+            if n:
+                bm.select_flush_mode()
+                bmesh.update_edit_mesh(ob.data)
+                done += n
+        if not done:
+            self.report({'WARNING'}, "Select edges or faces to collapse.")
             return {'CANCELLED'}
         return {'FINISHED'}

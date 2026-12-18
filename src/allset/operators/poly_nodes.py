@@ -348,6 +348,15 @@ class ALLSET_OT_extract(bpy.types.Operator):
             self.report({'WARNING'}, duplicate_face.NOTHING)
             return {'CANCELLED'}
         params = dict(duplicate_face.DEFAULTS, offset=self.offset, duplicate=False)
+        if self.separate:
+            # like Maya: a mesh the cut leaves in one piece is not separated; its faces stay selected with the node
+            whole = [ob for ob in obs if _extract_pieces(bmesh.from_edit_mesh(ob.data)) < 2]
+            if whole:
+                self.report({'WARNING'}, "Separate: the mesh has only one piece")
+                record(context, EXTRACT, params, whole)
+                obs = [ob for ob in obs if ob not in whole]
+                if not obs:
+                    return {'FINISHED'}
         if not self.separate:
             record(context, EXTRACT, params, obs)
             return {'FINISHED'}
@@ -363,15 +372,44 @@ class ALLSET_OT_extract(bpy.types.Operator):
         return {'FINISHED'}
 
 
+def _extract_pieces(bm):
+    """How many pieces Extract leaves the mesh in: the shells of the selected faces and of the other faces (faces
+    sharing a vertex are one shell)."""
+    count = 0
+    for picked in (True, False):
+        todo = {f for f in bm.faces if not f.hide and f.select == picked}
+        while todo:
+            count += 1
+            stack = [todo.pop()]
+            while stack:
+                for v in stack.pop().verts:
+                    for f in v.link_faces:
+                        if f in todo:
+                            todo.remove(f)
+                            stack.append(f)
+    return count
+
+
 def show_pieces(context, pieces, params):
     """Separated Extract / Duplicate pieces: each keeps a polyChipOff node placing its faces by ``params`` (object
-    mode), and like Maya the node's manipulator and In-View Editor show on the active piece."""
+    mode). Like Maya, the rest of each separated mesh is selected with the pieces, the last piece is the lead
+    (active), and the node's manipulator and In-View Editor show on it."""
     unit = units.maya_unit(context.scene)
     made = [p for p in pieces if extrude.record_object(context, p, PIECE, params, unit) is not None]
+    from . import pick_order
+    for p in pieces:            # the rest first, then the pieces: Maya's pick order, so the last piece stays the lead
+        p.select_set(False)
+    for grp in {p.parent for p in pieces if p.parent is not None}:
+        for child in grp.children:
+            if child.type == 'MESH' and child.visible_get() and child not in pieces:
+                child.select_set(True)
+    pick_order.ordered(context)
+    for p in pieces:
+        p.select_set(True)
     if made:
         view_layer = context.view_layer
-        if view_layer.objects.active not in made:
-            view_layer.objects.active = made[0]
+        view_layer.objects.active = made[-1]
+        pick_order.ordered(context)
         extrude.SHOWN.clear()
         extrude.SHOWN["ob"] = view_layer.objects.active.name
     return made

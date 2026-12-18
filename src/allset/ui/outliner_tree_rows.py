@@ -266,8 +266,11 @@ def build(scene, view_layer, opts, expand_all=False, reuse=None):
 
 
 def tail_rows(scene, opts):
-    """defaultLightSet / defaultObjectSet and the kit sets (members under an expanded set)."""
+    """defaultLightSet / defaultObjectSet and the kit sets (members under an expanded set); none while Show >
+    Objects shows only some object types (like Maya's type filters)."""
     from ..operators import sets
+    if opts.types != ALL_TYPES:
+        return []
     match = _matcher(opts)
     rows = [Row('DEFAULT_SET', n, "", 0, False, False, n, 'SET', None) for n in DEFAULT_SETS
             if match is None or match(n)]

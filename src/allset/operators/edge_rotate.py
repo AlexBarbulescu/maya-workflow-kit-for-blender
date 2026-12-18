@@ -129,6 +129,8 @@ class ALLSET_OT_edge_rotate(bpy.types.Operator):
     def modal(self, context, event):
         if event.type in {'MOUSEMOVE', 'INBETWEEN_MOUSEMOVE'}:
             self.angle = self._angle(event)
+            if event.type != 'MOUSEMOVE':
+                return {'RUNNING_MODAL'}    # in-between moves only add their turn: one preview per newest move (#741)
             self._rotate(context, self.angle)
             if context.area is not None:
                 context.area.header_text_set(f"Rotate: {math.degrees(self.angle):.2f}")

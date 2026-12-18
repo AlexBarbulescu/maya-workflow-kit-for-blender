@@ -47,8 +47,8 @@ from .outliner_tree_rows import (ALL_TYPES, CAMERAS, DEFAULT_SETS, EXPANDED, Opt
                                  TYPE_PROPS, WHEEL_ROWS, _Bones, _bump_expand, _cache, _drop_old_heads, _state, build,
                                  default_options, default_set_members, icon_kind, is_kit_skeleton, kit_skeleton_name,
                                  natural_key, options, set_expanded, subtree_keys, tail_rows, type_group)
-from .outliner_tree_select import (_keep_hidden, active_row, deselect_all, is_picked, picked_unselectable,  # noqa: F401
-                                   select_row, unselectable, visible_signature)
+from .outliner_tree_select import (_keep_hidden, active_row, deselect_all, is_picked, picked_objects,  # noqa: F401
+                                   picked_unselectable, select_row, unselectable, visible_signature)
 from .outliner_tree_geometry import (CHILD_SELECTED, COLUMNS, ICON_RGB, INSTANCE_RGB, JOINT_RGB, SCROLL,  # noqa: F401
                                      SCROLLBAR, SCROLL_X, SEARCH_ROW, _ICON_PARTS, _draw_restrict, _font_size, _icon,
                                      _quad, _restrict_textures, _triangle, column_xs, eye_x, first_row, page_rows,

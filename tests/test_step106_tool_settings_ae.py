@@ -244,7 +244,8 @@ def test_ae_chrome_buttons_and_menus():
     assert "Notes:  " + ob.data.name in rec.texts("label")
     for cls in ae.MENUS:
         assert cls.is_registered and cls.__name__ in {m[1] for m in ae.MENU_BAR} | {
-            "ALLSET_MT_ae_attribute_names", "ALLSET_MT_ae_node_types", "ALLSET_MT_ae_presets"}
+            "ALLSET_MT_ae_attribute_names", "ALLSET_MT_ae_node_types", "ALLSET_MT_ae_presets"} | {
+            m.__name__ for m in ae.LIST_TYPE_MENUS}
     for path in ae.AE_NOTICES:
         assert notices.tooltip(path, mapped=False)
 

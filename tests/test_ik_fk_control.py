@@ -506,7 +506,7 @@ def _long_arm():
 def test_long_chain_keeps_the_turned_pose():
     rp = import_module(kit.MODULE + ".operators.ik_rp")
     arm, handle, con = _long_arm()
-    assert handle.get(rp.MULTI) == 1
+    assert rp.MULTI not in handle.keys()
     end0 = arm.matrix_world @ arm.pose.bones["j4"].head
     assert _close(end0, handle.matrix_world.translation, 1e-2), end0
     _turn(arm, "j2", (1.0, 0.0, 0.0), 30.0)

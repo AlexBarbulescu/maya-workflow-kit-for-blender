@@ -50,6 +50,7 @@ class ALLSET_MT_shelf_settings(bpy.types.Menu):
         layout.separator()
         layout.menu(ALLSET_MT_shelf_add_action.bl_idname, icon='ADD', text="Add Shelf Button...")
         layout.operator(ALLSET_OT_shelf_add_last_command.bl_idname, icon='CONSOLE')
+        layout.menu("ALLSET_MT_shelf_addon_tabs", icon='PLUGIN')
 
 
 def draw_shelf(layout, context):

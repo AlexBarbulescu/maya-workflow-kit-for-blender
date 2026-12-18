@@ -666,10 +666,12 @@ class ALLSET_OT_manip_scale(bpy.types.Operator):
 
     def _modal(self, context, event):
         if event.type in {'MOUSEMOVE', 'INBETWEEN_MOUSEMOVE'}:
-            self._update(context, event)
+            if event.type == 'MOUSEMOVE':
+                # in-between moves are skipped: one preview for the newest mouse position (#741)
+                self._update(context, event)
             return {'RUNNING_MODAL'}
         if event.type == self.button and event.value == 'RELEASE':
-            self._update(context, event)        # the step snapping as it is now
+            self._update(context, event)        # the step snapping and the mouse as they are now
             restore(self._state)
             try:
                 if self._edge:

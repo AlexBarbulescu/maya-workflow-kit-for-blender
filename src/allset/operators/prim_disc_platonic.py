@@ -138,6 +138,9 @@ def poly_disc(a):
     verts = [(x, 0.0, z) for x, z in b.verts]
     faces = [list(reversed(f)) if _facing_down(verts, f) else f for f in b.faces]
     uvs = [[(0.5 + verts[v][0] / (2 * r or 1), 0.5 - verts[v][2] / (2 * r or 1)) for v in f] for f in faces]
+    dz = a.get("heightBaseline", 0.0) * r   # Height Baseline moves the disc along +Z (1 = its -Z edge on the origin)
+    if dz:
+        verts = [(x, y, z + dz) for x, y, z in verts]
     return Mesh(verts, faces, uvs, ())
 
 

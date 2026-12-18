@@ -236,6 +236,28 @@ def test_duplicate_switch():
     assert len(bmesh.from_edit_mesh(ob.data).faces) == count + 2
 
 
+def test_extract_separate_selection_and_one_piece():
+    """Like Maya: after Extract the rest of the mesh is selected with the extracted piece (the piece active); a mesh
+    the cut leaves in one piece is not separated and stays in face mode with its faces selected."""
+    ob = _cube()
+    _pick_faces(ob, lambda f: f.normal.z > 0.9)
+    assert bpy.ops.allset.extract() == {'FINISHED'}
+    assert bpy.context.mode == 'OBJECT'
+    act = bpy.context.view_layer.objects.active
+    assert act is not None and len(act.data.polygons) == 1, "the extracted face is the active object"
+    rest = [o for o in act.parent.children if o is not act]
+    assert len(rest) == 1 and len(rest[0].data.polygons) == 5 and rest[0].select_get() and act.select_get()
+    assert act.parent.type == 'EMPTY' and not act.parent.select_get()
+    # every face picked: one piece, nothing separated
+    ob = _cube()
+    _pick_faces(ob, lambda f: True)
+    assert bpy.ops.allset.extract() == {'FINISHED'}
+    assert bpy.context.mode == 'EDIT_MESH' and bpy.context.object is ob
+    bm = bmesh.from_edit_mesh(ob.data)
+    assert len(bm.faces) == 6 and all(f.select for f in bm.faces)
+    assert ob.parent is None and extrude.current(ob) is not None, "the Extract node is kept, like Maya"
+
+
 def test_chip_pivot_and_direction():
     ob = _cube()
     _pick_faces(ob, lambda f: f.normal.z > 0.9)

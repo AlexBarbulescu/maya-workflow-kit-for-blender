@@ -154,7 +154,9 @@ def test_uv_editor_vertex_button_after_f12_restores_too():
     assert bpy.context.tool_settings.use_uv_select_sync and _selected(ob) == (2, 1, 0)
 
 
-def test_component_mode_without_uv_mode_keeps_the_selection():
+def test_component_mode_without_uv_mode_keeps_each_modes_selection():
     ob = _cube_one_edge()
-    bpy.ops.allset.component_mode(type='VERT')
-    assert bpy.context.tool_settings.use_uv_select_sync and _selected(ob)[0] == 2
+    bpy.ops.allset.component_mode(type='VERT')       # first time in Vertex mode: nothing picked (#750)
+    assert bpy.context.tool_settings.use_uv_select_sync and _selected(ob) == (0, 0, 0)
+    bpy.ops.allset.component_mode(type='EDGE')       # back to Edge: its edge again
+    assert bpy.context.tool_settings.use_uv_select_sync and _selected(ob) == (2, 1, 0)

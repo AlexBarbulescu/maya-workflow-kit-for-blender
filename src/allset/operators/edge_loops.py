@@ -13,8 +13,9 @@ Maya behaviour:
   faces beyond it into two triangles that Delete edge merges into one quad. A click without a drag uses an offset
   of 0.5.
 - Slide Edge (polySlideEdge): middle-drag slides the selected edges along their side edges; Relative = a fraction of
-  each vertex's side edge, Absolute = one distance (fraction × the shortest side edge of that side); Use Snapping
-  catches the fraction at k/(points+1) within the tolerance.
+  each vertex's side edge, Absolute = one distance (fraction × the shortest side edge of that side in each connected
+  path); a side edge that is a selected edge (beside an n-gon cap) leaves the vertex, a border path slides outward
+  away from its inner side edges; Use Snapping catches the fraction at k/(points+1) within the tolerance.
 Tool Settings / window values live in ``Scene.allset_loop_tools`` (default values).
 The bmesh parts are tested headless (tests/test_step144_loop.py).
 """
@@ -364,6 +365,9 @@ def path_sides(verts, edges, closed):
             if prev_face is None:
                 continue
             s = _other_edge(prev_face, v, edges[i - 1])
+            if s is edges[i]:            # a corner: the face holds both path edges, so the side goes on in it
+                side[i] = prev_face
+                continue
             cand = [f for f in faces[i] if s is not None and s in f.edges]
             side[i] = cand[0] if cand else None
         if fa[i] is None and fb[i] is None:
@@ -458,16 +462,59 @@ def offset_loops(bm, edges, offset=0.5, position='RELATIVE', delete_edge=True, s
 # --- Slide Edge ------------------------------------------------------------------------------------------
 
 def slide_frame(edges):
-    """{vertex: (side-A neighbour, side-B neighbour)} of the vertices of ``edges`` (None where a side is missing)."""
+    """{vertex: (side A, side B, chain number)} of the vertices of ``edges``; a side is (neighbours, sign) or None.
+    Like Maya: a side edge that is itself a selected edge (the rim beside an n-gon cap, the inside of a corner), or a
+    border edge beside a border path edge, doesn't move the vertex on that side; a side with no face (a border path)
+    slides away from the other side's neighbours (sign -1); the outside of a corner has two side edges. A vertex held
+    by a selected side edge gets no neighbours: it stays, and an Absolute slide of its chain is 0, like Maya."""
     out = {}
-    for verts, path, closed in chains(edges):
+    eset = set(e for e in edges if e.is_valid)
+    for n, (verts, path, closed) in enumerate(chains(edges)):
         got = path_sides(verts, path, closed)
         if got is None:
             continue
-        sides = got[0]
-        for v, (sa, sb) in zip(verts, sides):
-            out[v] = (sa.other_vert(v) if sa is not None else None, sb.other_vert(v) if sb is not None else None)
+        _sides, fa, fb = got
+        m = len(path)
+        for k, v in enumerate(verts):
+            if closed:
+                near = [(k - 1) % m, k % m]
+            else:
+                near = [i for i in (k - 1, k) if 0 <= i < m]
+            border_path = any(path[i].is_boundary for i in near)
+            ends = []
+            for side in (fa, fb):
+                found = [_other_edge(side[i], v, path[i]) for i in near if side[i] is not None]
+                found = [x for x in found if x is not None]
+                if not found:
+                    ends.append(None)
+                    continue
+                keep = []
+                for x in found:
+                    if x not in keep and x not in eset and not (border_path and x.is_boundary):
+                        keep.append(x)
+                if keep:
+                    ends.append((tuple(x.other_vert(v) for x in keep), 1.0))
+                elif any(x in eset for x in found):
+                    ends.append(((), 1.0))      # stays; its zero length holds an Absolute slide of the chain
+                else:
+                    ends.append(False)
+            for i in (0, 1):
+                if ends[i] is None:
+                    ends[i] = (ends[1 - i][0], -1.0) if ends[1 - i] and ends[1 - i][0] else False
+            out[v] = (ends[0] or None, ends[1] or None, n)
     return out
+
+
+def _slide_step(origins, v, ws):
+    """(unit direction, length) of a slide from ``v`` along its side edges to ``ws`` (two at a corner: along their
+    sum, by their mean length, like Maya)."""
+    d = Vector()
+    length = 0.0
+    for w in ws:
+        e = origins[w] - origins[v]
+        d += e
+        length += e.length
+    return (d.normalized() if d.length > EPS else d), length / max(len(ws), 1)
 
 
 def snap(f, points=1, tolerance=0.1):
@@ -480,20 +527,21 @@ def snap(f, points=1, tolerance=0.1):
 
 def slide_positions(frame, origins, side, f, absolute=False):
     """New positions {vertex: co} for a slide of ``f`` (0..1) towards side 0 (A) or 1 (B). ``origins`` = the
-    positions before the slide (of the slid vertices and their neighbours)."""
+    positions before the slide (of the slid vertices and their neighbours). Absolute = one distance per connected
+    chain (``f`` x its shortest side edge), like Maya."""
     f = min(max(f, 0.0), 1.0)
-    pairs = [(v, ws[side]) for v, ws in frame.items() if ws[side] is not None]
-    if not pairs:
-        return {}
+    steps = [(v, _slide_step(origins, v, ws[side][0]), ws[side][1], ws[2])
+             for v, ws in frame.items() if ws[side] is not None]
     out = {}
     if absolute:
-        dist = f * min((origins[w] - origins[v]).length for v, w in pairs)
-        for v, w in pairs:
-            d = origins[w] - origins[v]
-            out[v] = origins[v] + (d.normalized() * min(dist, d.length) if d.length > EPS else d)
+        dist = {}
+        for _v, (_d, length), _sign, n in steps:
+            dist[n] = min(dist.get(n, length), length)
+        for v, (d, length), sign, n in steps:
+            out[v] = origins[v] + sign * d * min(f * dist[n], length)
     else:
-        for v, w in pairs:
-            out[v] = origins[v].lerp(origins[w], f)
+        for v, (d, length), sign, _n in steps:
+            out[v] = origins[v] + sign * d * (f * length)
     return out
 
 
@@ -753,8 +801,8 @@ class ALLSET_OT_slide_edge(bpy.types.Operator):
                 origins = {}
                 for v, ws in frame.items():
                     origins[v] = v.co.copy()
-                    for w in ws:
-                        if w is not None:
+                    for t in ws[:2]:
+                        for w in (t[0] if t is not None else ()):
                             origins[w] = w.co.copy()
                 out.append((ob, bm, frame, origins))
         return out
@@ -795,9 +843,10 @@ class ALLSET_OT_slide_edge(bpy.types.Operator):
                 if p is None:
                     continue
                 dirs = []
-                for w in ws:
-                    q = _region_xy(region, rv3d, mw @ w.co) if w is not None else None
-                    dirs.append(q - p if q is not None and (q - p).length > 1.0 else None)
+                for t in ws[:2]:
+                    to = sum((w.co for w in t[0]), Vector()) / len(t[0]) if t is not None and t[0] else None
+                    q = _region_xy(region, rv3d, mw @ to) if to is not None else None
+                    dirs.append((q - p) * t[1] if q is not None and (q - p).length > 1.0 else None)
                 d = (p - mouse).length
                 if any(x is not None for x in dirs) and (best is None or d < best[0]):
                     best = (d, dirs)

@@ -256,7 +256,7 @@ MAP = {
     "Select/Components/Vertex": ("allset.component_mode", {"type": 'VERT'}),
     "Select/Components/Edge": ("allset.component_mode", {"type": 'EDGE'}),
     "Select/Components/Face": ("allset.component_mode", {"type": 'FACE'}),
-    "Select/Contiguous Edges": ("allset.select_loops", {"ring": False}),
+    "Select/Contiguous Edges": ("allset.select_loops", {"ring": False, "contiguous": True}),
     # To Vertices / Edges / Faces = the components the
     # selection touches (Ctrl+F9-F11's operator), the other conversions operators/select_convert.py.
     "Select/Convert Selection/To Vertices": ("allset.convert_selection", {"type": 'VERT'}),
@@ -374,7 +374,7 @@ MAP = {
     "Mesh/Unsmooth": ("v3d", "mesh.unsubdivide", {}),        # UnsmoothPolygon -> Blender Un-Subdivide
     "Mesh/Fill Hole": "allset.fill_hole",     # every selected border loop, any number of edges (#337)
     "Mesh/Reduce": "allset.reduce",         # a Decimate modifier with Maya's polyReduce In-View Editor
-    "Mesh/Remesh": "allset.remesh",         # a Remesh modifier with Maya's polyRemesh In-View Editor
+    "Mesh/Remesh": "allset.remesh",         # real triangles, an editable polyRemesh node (operators/poly_remesh.py)
     "Mesh/Smooth": "allset.smooth",            # real polySmoothFace geometry
     "Mesh/Triangulate": _mod('TRIANGULATE'),
     "Mesh/Quadrangulate": "mesh.tris_convert_to_quads",
@@ -386,7 +386,7 @@ MAP = {
     "Edit Mesh/Bevel": ("v3d", "allset.bevel", {}),           # polyBevel3 at once, editable (#16)
     "Edit Mesh/Smart Bevel": ("v3d", "allset.smart_bevel", {}),   # Maya 2027 polySmartBevel (#303)
     "Edit Mesh/Bridge": "allset.bridge",      # two loops bridge, one closed border loop is filled (#337)
-    "Edit Mesh/Collapse": "mesh.edge_collapse",
+    "Edit Mesh/Collapse": "allset.collapse",     # polyCollapseFacet / polyCollapseEdge points
     "Edit Mesh/Connect": "allset.connect",      # = Mesh Tools > Connect
     "Edit Mesh/Extrude": ("v3d", "allset.extrude", {}),       # polyExtrudeFace
     "Edit Mesh/Smart Extrude": ("v3d", "allset.smart_extrude", {}),
@@ -397,8 +397,9 @@ MAP = {
     "Edit Mesh/Chamfer Vertices": "allset.chamfer_vertices",     # polyChamfer, its box after T
     "Edit Mesh/Delete Edge/Vertex": "allset.delete_edge_vertex",
     "Edit Mesh/Flip Triangle Edge": "mesh.edge_rotate",
-    "Edit Mesh/Spin Edge Backward": ("mesh.edge_rotate", {"use_ccw": True}),
-    "Edit Mesh/Spin Edge Forward": ("mesh.edge_rotate", {"use_ccw": False}),
+    # Maya's Forward turns the edge counter-clockwise seen from the faces' normal side
+    "Edit Mesh/Spin Edge Backward": ("mesh.edge_rotate", {"use_ccw": False}),
+    "Edit Mesh/Spin Edge Forward": ("mesh.edge_rotate", {"use_ccw": True}),
     "Edit Mesh/Duplicate": ("v3d", "allset.duplicate_face", {}),     # polyChipOff, Duplicate on
     "Edit Mesh/Extract": "allset.extract",      # polyChipOff, Duplicate off
     "Edit Mesh/Poke": "mesh.poke",
@@ -489,7 +490,7 @@ MAP = {
     "Skin/Copy Vertex Weights": "allset.copy_vertex_weights",
     "Skin/Paste Vertex Weights": "allset.paste_vertex_weights",
     "Skin/Edit Influences/Set Max Influences...": "allset.set_max_influences",   # #164
-    "Skin/Smooth Skin Weights": "object.vertex_group_smooth",
+    "Skin/Smooth Skin Weights": "allset.smooth_skin_weights",
     "Skin/Prune Small Weights": "allset.prune_small_weights",         # 0.01, all joints, renormalised
     "Skin/Normalize Weights/Normalize Weights": "object.vertex_group_normalize_all",
     # --- Constrain (Rigging, Animation): Maya selects targets first, the
@@ -796,7 +797,8 @@ MAP.update({
     "Display/Polygons/Soft/Hard Edges": ("prop", "view3d.overlay.show_edge_sharp", {"value": True}),
     "Display/Polygons/Hard Edges (color)": ("prop", "view3d.overlay.show_edge_sharp", {}),
     "Display/Polygons/Crease Edges": ("prop", "view3d.overlay.show_edge_crease", {}),
-    "Display/Polygons/Texture Border Edges": ("prop", "view3d.overlay.show_edge_seams", {}),
+    # UV shell borders drawn thick by the kit (ui/uv_borders_3d.py), not Blender's seams (#729)
+    "Display/Polygons/Texture Border Edges": ("prop", "window_manager.allset_texture_border_edges", {}),
     "Display/Polygons/Face Centers": ("prop", "view3d.overlay.show_face_center", {}),
     "Display/Polygons/Reset Display": "allset.poly_display_reset",
     "Display/Polygons/Custom Polygon Display": ("v3d", "wm.call_panel", {"name": "VIEW3D_PT_overlay_edit_mesh",
@@ -1114,7 +1116,7 @@ EDIT_MODE = {
     "Select/Inverse": ("run", ("mesh.select_all", {"action": 'INVERT'})),
     "Select/Deselect All": ("run", "allset.select_none"),       # SelectNone: select -cl + object mode
     "Select/Hierarchy": ("none",),
-    "Select/Similar": ("run", "mesh.select_similar"),           # SelectSimilar on components
+    "Select/Similar": ("run", "allset.select_similar"),         # SelectSimilar on components
     "Edit/Delete": ("run", "allset.delete_components"),        # the Delete key
     "Edit/Cut": ("run", "allset.delete_components"),           # deletes the components; nothing goes to the clipboard
     "Edit/Group": ("object", _create('EMPTY_GROUP')),          # Group on components = an empty group null1

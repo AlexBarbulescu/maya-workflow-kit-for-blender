@@ -15,7 +15,6 @@
 import os
 import re
 
-import bmesh
 import bpy
 from bpy.props import BoolProperty, EnumProperty, StringProperty
 from mathutils import Vector
@@ -290,25 +289,16 @@ def planar_uvs(points, normal):
     """UVs of ``points`` projected on the plane of ``normal``, fitted in 0-1 keeping the
     aspect ratio, like Maya's planar projection with "keep image width/height ratio": the
     longer side spans 0-1 and the shorter side is centred on 0.5."""
-    n = Vector(normal).normalized() if Vector(normal).length > 1e-9 else Vector((0, 0, 1))
-    # u = the world axis most perpendicular to the normal, flattened onto the plane, so a
-    # face looking along Z gets U = X and V = Y (not a diagonal).
-    axis = min((Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1))), key=lambda a: abs(a.dot(n)))
-    u = (axis - n * axis.dot(n)).normalized()
-    v = n.cross(u).normalized()
-    flat = [(p.dot(u), p.dot(v)) for p in points]
-    if not flat:
+    from .uv_projection import planar_point_uvs, planar_start
+    points = [Vector(p) for p in points]
+    if not points:
         return []
-    x0, y0 = min(f[0] for f in flat), min(f[1] for f in flat)
-    w, h = max(f[0] for f in flat) - x0, max(f[1] for f in flat) - y0
-    size = max(w, h) or 1.0
-    du, dv = (1.0 - w / size) / 2.0, (1.0 - h / size) / 2.0
-    return [((x - x0) / size + du, (y - y0) / size + dv) for x, y in flat]
+    return planar_point_uvs(points, planar_start(points, normal))
 
 
-def project_faces(ob, faces, layer, normal=None):
-    """Planar UVs of ``faces`` of ``ob`` in scene space: along ``normal`` (a scene direction), or the plane of the
-    faces' average scene normal when it is None."""
+def planar_params(ob, faces, normal=None, unit=1.0):
+    """Planar node attributes (uv_projection.PROJ_FIELDS) for ``faces`` of ``ob`` in scene space: along ``normal`` (a
+    scene direction), or the plane of the faces' average scene normal when it is None."""
     mw = ob.matrix_world
     if normal is None:
         nm = mw.to_3x3().inverted_safe().transposed()
@@ -319,9 +309,16 @@ def project_faces(ob, faces, layer, normal=None):
                 normal += (pts[i] - pts[0]).cross(pts[i + 1] - pts[0])
         if normal.length < 1e-12:
             normal = sum((nm @ f.normal for f in faces), Vector())
-    loops = [lp for f in faces for lp in f.loops]
-    for lp, uv in zip(loops, planar_uvs([mw @ lp.vert.co for lp in loops], normal)):
-        lp[layer].uv = uv
+    from .uv_projection import planar_start
+    return planar_start([mw @ v.co for f in faces for v in f.verts], normal, unit)
+
+
+def project_faces(ob, faces, layer, normal=None, unit=1.0):
+    """Planar UVs of ``faces`` of ``ob`` in scene space (``planar_params``). Returns the projection node attributes."""
+    from .uv_projection import PLANAR, project
+    params = planar_params(ob, faces, normal, unit)
+    project(PLANAR, faces, layer, ob.matrix_world, params, unit)
+    return params
 
 
 # Planar X / Y / Z project along the scene's X / Y / Z axis (the axes the Channel Box and the
@@ -348,38 +345,13 @@ class ALLSET_OT_uv_planar(bpy.types.Operator):
         return ob is not None and ob.type == 'MESH' and context.mode in {'EDIT_MESH', 'OBJECT'}
 
     def execute(self, context):
-        from .uv_projection import UVPickedFaces
-        with UVPickedFaces(context):
-            done = self._project(context)
-        if not done:
+        # the polyPlanarProj history node (#748): Channel Box INPUTS rows change the projection
+        from .uv_projection import PLANAR, record_projection
+        fixed = AXIS_NORMALS.get(self.axis)
+        if not record_projection(context, PLANAR, lambda ob, faces, unit: planar_params(ob, faces, fixed, unit)):
             self.report({'WARNING'}, "Select faces (or a mesh) to project.")
             return {'CANCELLED'}
         return {'FINISHED'}
-
-    def _project(self, context):
-        fixed = AXIS_NORMALS.get(self.axis)
-        obs = [o for o in (context.objects_in_mode if context.mode == 'EDIT_MESH' else context.selected_objects)
-               if o.type == 'MESH']
-        done = 0
-        for ob in obs:
-            edit = ob.mode == 'EDIT'
-            bm = bmesh.from_edit_mesh(ob.data) if edit else bmesh.new()
-            if not edit:
-                bm.from_mesh(ob.data)
-            faces = [f for f in bm.faces if f.select] if edit else list(bm.faces)
-            if not faces:
-                if not edit:
-                    bm.free()
-                continue
-            layer = bm.loops.layers.uv.active or bm.loops.layers.uv.new("UVMap")
-            project_faces(ob, faces, layer, fixed)
-            done += 1
-            if edit:
-                bmesh.update_edit_mesh(ob.data)
-            else:
-                bm.to_mesh(ob.data)
-                bm.free()
-        return done
 
 
 classes = (ALLSET_OT_open_editor, ALLSET_OT_increment_save, ALLSET_MT_export_selection,

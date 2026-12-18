@@ -300,6 +300,19 @@ def s_smooth():
           f"{lay and [r[0] for r in lay['rows']]}, {bpy.context.mode})",
           rec is not None and rec.name.startswith("polySmoothFace") and lay is not None
           and [r[0] for r in lay["rows"]] == ["divisions"] and bpy.context.mode == 'OBJECT')
+    with ctx():
+        C["res"] = bpy.ops.allset.remesh('INVOKE_DEFAULT', True)
+    redraw()
+
+
+@step
+def s_remesh():
+    rec, lay = layout()
+    check(f"Remesh in object mode shows polyRemesh1 at once ({C['res']}, {rec and rec.name}, "
+          f"{lay and [r[0] for r in lay['rows']]}, {bpy.context.mode})",
+          rec is not None and rec.name.startswith("polyRemesh") and lay is not None
+          and [r[0] for r in lay["rows"]] == ["max_edge_length", "collapse_threshold", "smooth_strength"]
+          and bpy.context.mode == 'OBJECT')
     for ob in list(bpy.data.objects):
         bpy.data.objects.remove(ob)
     mod(".operators.extrude").clear()

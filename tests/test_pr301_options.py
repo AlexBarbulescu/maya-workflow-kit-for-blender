@@ -291,8 +291,10 @@ def test_in_view_operators_and_middle_drag_binding():
         assert op.get_rna_type() is not None
     kc = kit.maya_kc()
     mesh = [k for k in kc.keymaps["Mesh"].keymap_items if k.idname == "allset.inview_drag"]
-    assert len(mesh) == 1 and (mesh[0].type, mesh[0].value, mesh[0].alt, mesh[0].ctrl, mesh[0].shift) == \
-        ('MIDDLEMOUSE', 'PRESS', False, False, False) and mesh[0].properties.row == -1
+    # plain, and Ctrl / Shift / Ctrl+Shift for a finer / coarser drag (#721); never Alt (the view's)
+    got = sorted((k.type, k.value, k.alt, k.ctrl, k.shift, k.properties.row) for k in mesh)
+    assert got == sorted(('MIDDLEMOUSE', 'PRESS', False, ctrl, shift, -1)
+                         for ctrl, shift in ((False, False), (True, False), (False, True), (True, True))), got
     assert "allset.inview_drag" in maya_patches.PASS_THROUGH_FIRST
     for km in maya_patches.SLIDER_TOOL_KEYMAPS + ("Object Mode",):
         assert not [k for k in kc.keymaps[km].keymap_items if k.idname == "allset.inview_drag"], km

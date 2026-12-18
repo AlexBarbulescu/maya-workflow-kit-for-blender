@@ -60,7 +60,7 @@ def test_cascade_keeps_parent_rows_and_its_own_rows():
     assert [lay for lay, _c, _h in layers] == [s.stack[0][0], s.stack[1][0]], "parent menu still drawn"
     assert layers[0][2][0] is paint, "the opener row is highlighted in the parent"
     # into the cascade: its row is hovered and runs on release
-    weights, (wx, wy) = _row(s, "Paint Skin Weights", level=1)
+    weights, (wx, wy) = _row(s, "3D Paint", level=1)
     s.move(wx, wy, 0.5)
     assert s.hover[0] is weights
     res = s.release(wx, wy, 0.6)

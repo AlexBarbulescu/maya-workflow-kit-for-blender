@@ -1,6 +1,6 @@
 """#658 polyBevel Force Parallel, like Maya: the two new points at each end of a bevelled edge on the same side sit
 at the same distance from the edge, so the band's sides run parallel to it. Off keeps the bevel as before; on a
-symmetric shape (a cube) nothing changes; the end with fewer new points (a border end) sets the distance."""
+symmetric shape (a cube) nothing changes; each side takes the larger of its two end distances."""
 
 from importlib import import_module
 
@@ -84,6 +84,15 @@ def _sides(ends, pts, faces, new):
     return out
 
 
+def _larger_end(off, on, note=None):
+    """Each side of each band sits at the larger of its two end distances without Force Parallel."""
+    for a, b in zip(off, on):
+        for side in (0, 1):
+            want = max(a[(0, side)], a[(1, side)])
+            for end in (0, 1):
+                assert abs(b[(end, side)] - want) < 1e-5, (note, a, b)
+
+
 def _spread(sides):
     """The largest difference between a side's distances at the two ends of its edge."""
     worst = 0.0
@@ -105,10 +114,7 @@ def test_lone_edges_get_parallel_sides():
         assert _spread(on) < 1e-5, (segments, on)
         if segments == 1:
             assert _spread(off) > 5e-3, off
-        # the border end (two new points) sets the distance: its points stay where they were
-        for a, b in zip(off, on):
-            for side in (0, 1):
-                assert abs(a[(0, side)] - b[(0, side)]) < 1e-6, (segments, a, b)
+        _larger_end(off, on, segments)
 
 
 def test_chamfer_off_sides_parallel():
@@ -175,18 +181,12 @@ def test_node_row_edits_the_mesh():
 
 
 
-def test_chamfer_off_corner_spreads():
-    # Chamfer off, an L of two edges meeting at a raised point: the corner's point inside the L takes the distance
-    # where the outside point's parallel line meets the other edge (so the inside band is narrower), then both ends
-    # follow; with Chamfer on the corner keeps its two distances
+def test_corner_takes_both_lines():
+    # an L of two edges meeting at a raised point: every side runs parallel at its larger end distance; the corner's
+    # point inside the L sits where the two inside lines meet
     ell = (((1, 1), (2, 1)), ((1, 1), (1, 2)))
     for chamfer in (True, False):
         off = _sides(*_bevel(((1, 1, 0.3),), ell, segments=2, chamfer=chamfer))
         on = _sides(*_bevel(((1, 1, 0.3),), ell, segments=2, chamfer=chamfer, force_parallel=True))
         assert _spread(on) < 1e-5, (chamfer, on)
-        near = sorted(on[0][(0, side)] for side in (0, 1))
-        before = sorted(off[0][(0, side)] for side in (0, 1))
-        if chamfer:
-            assert all(abs(a - b) < 1e-6 for a, b in zip(near, before)), (near, before)
-        else:
-            assert near[0] < 0.7 * near[1] and abs(near[1] - before[0]) < 1e-6, (near, before)
+        _larger_end(off, on, chamfer)

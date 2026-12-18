@@ -82,8 +82,9 @@ def test_search_by_name_hotkey_and_category():
     assert names(hr.search(rows, "F8", by="HOTKEY")) == {"SelectToggleMode"}, names(hr.search(rows, "F8", "HOTKEY"))
     assert "Undo" in names(hr.search(rows, "ctrl+z", by="HOTKEY"))
     assert "Undo" in names(hr.search(rows, "z", by="HOTKEY"))
-    assert "Redo" not in names(hr.search(rows, "z", by="HOTKEY"))           # Shift+Z is another key
+    assert "Redo" in names(hr.search(rows, "z", by="HOTKEY"))       # like Maya, a key finds it with any modifiers
     assert "Redo" in names(hr.search(rows, "Shift+Z", by="HOTKEY"))
+    assert "Undo" not in names(hr.search(rows, "Shift+Z", by="HOTKEY"))     # the typed modifiers must be there
     assert "SelectComponentToolMarkingMenu" in names(hr.search(rows, "shift+q", by="HOTKEY"))
     assert hr.parse_hotkey("Ctrl+Shift+A") == {"ctrl": True, "shift": True, "type": "A"}
     assert hr.parse_hotkey("alt+[") == {"alt": True, "type": "LEFT_BRACKET"}
@@ -157,7 +158,8 @@ def test_rebind_restore_and_nothing_written():
     # sculptMeshCache SculptMeshFrame is the same kit item (3D View allset.frame) as FrameSelectedWithoutChildren
     assert {r["command"] for r in he.changed_rows(ctx)} == {"SelectToggleMode", "FrameSelectedWithoutChildren",
                                                             "SculptMeshFrame"}, he.changed_rows(ctx)
-    assert he.restore_all(ctx) == 2
+    # 3 items of Object/Component: its F8 over the UV Editor ("UV Editor" and "Image") moves with it (#730)
+    assert he.restore_all(ctx) == 4
     assert not he.changed_rows(ctx)
     assert he.kit_text(ctx, frame) == frame["maya_key"]
     assert not any(km.is_user_modified for km in bpy.context.window_manager.keyconfigs.user.keymaps)

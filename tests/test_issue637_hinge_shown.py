@@ -2,7 +2,8 @@
 
 Edges picked in edge mode all look the same, like Maya, with nothing marking the last one: four edges picked around
 a face (the face then counts as selected too), or every edge selected and one clicked, show no hinge. A face picked
-in face mode, then edge mode and an edge picked on it, still shows the hinge Wedge will use (any route to edge mode);
+in face mode, then edge mode and an edge picked on it, still shows the hinge Wedge will use when Blender's
+header button keeps the face (kit F10 shows the edge mode's own selection, #750);
 in Multi-Component mode a clicked or box-selected face too. Vertex mode shows none."""
 
 import bmesh
@@ -100,9 +101,23 @@ def _face_then_edge_mode(switch):
     return ob, key
 
 
-def test_face_picked_in_face_mode_then_edge_shows_the_hinge_kit_switch():
-    ob, key = _face_then_edge_mode(lambda: bpy.ops.allset.component_mode(type='EDGE'))
-    assert _draw(ob) == key
+def test_face_picked_in_face_mode_then_kit_edge_mode_shows_the_edge_selection():
+    """Kit F10 shows what was picked in edge mode (nothing the first time), like Maya (#750): no face, no hinge;
+    F11 brings the face back."""
+    ob = _cube(FACE)
+    bm = bmesh.from_edit_mesh(ob.data)
+    top = _top(bm)
+    top.select_set(True)
+    bm.select_history.add(top)
+    bmesh.update_edit_mesh(ob.data)
+    assert bpy.ops.allset.component_mode(type='EDGE') == {'FINISHED'}
+    bm = bmesh.from_edit_mesh(ob.data)
+    assert not any(e.select for e in bm.edges) and not _top(bm).select
+    _pick_edges(ob, [_top(bm).edges[0]])
+    assert _draw(ob) is None
+    assert bpy.ops.allset.component_mode(type='FACE') == {'FINISHED'}
+    bm = bmesh.from_edit_mesh(ob.data)
+    assert _top(bm).select and sum(f.select for f in bm.faces) == 1
 
 
 def test_face_picked_in_face_mode_then_edge_shows_the_hinge_any_switch():
@@ -113,7 +128,9 @@ def test_face_picked_in_face_mode_then_edge_shows_the_hinge_any_switch():
 
 
 def test_deselected_then_reselected_by_edges_shows_no_hinge():
-    ob, key = _face_then_edge_mode(lambda: bpy.ops.allset.component_mode(type='EDGE'))
+    def header():
+        bpy.context.tool_settings.mesh_select_mode = EDGE
+    ob, key = _face_then_edge_mode(header)
     assert _draw(ob) == key
     bpy.ops.mesh.select_all(action='DESELECT')
     assert _draw(ob) is None

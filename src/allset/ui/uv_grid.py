@@ -19,6 +19,7 @@ from gpu_extras.batch import batch_for_shader
 
 EXTENT = 10.0                       # the grid runs from -EXTENT to EXTENT in U and V
 FINE = 0.1                          # faint line spacing
+DIVISIONS = 2                       # X snaps the UV pivot every FINE / DIVISIONS (see snap_step)
 FINE_MIN_PX = 4.0                   # faint lines only while at least this many pixels apart (x UI scale)
 HALF = 0.5                          # the red / green part of the axes, from the origin
 LABEL_STEPS = (0.1, 0.5, 1.0, 5.0, 10.0)
@@ -48,6 +49,11 @@ def values(lo, hi, step, extent=EXTENT):
     if i1 < i0:
         return np.zeros(0)
     return np.round(np.arange(i0, i1 + 1) * step, 6)
+
+
+def snap_step():
+    """The UV grid step that X snaps the UV pivot to (the faint lines and the halves between them)."""
+    return FINE / DIVISIONS
 
 
 def fine_values(lo, hi):

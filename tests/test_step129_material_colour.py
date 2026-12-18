@@ -78,3 +78,35 @@ def test_blender_material_untouched():
     _principled(mat).inputs["Base Color"].default_value = (0.9, 0.9, 0.9, 1.0)
     bpy.context.view_layer.update()
     assert _close(mat.diffuse_color, (0.1, 0.2, 0.3, 1.0)), tuple(mat.diffuse_color)
+
+
+def test_metal_edit_reaches_viewport_shine():
+    """#721: Maya's 5 shows a metal material's shine; Solid shading draws the display Metallic / Roughness, so a kit
+    material's follow its Metallic / Roughness (AE Base section)."""
+    _clear()
+    ob = create.create(bpy.context, 'CUBE')
+    mat = material.new_material()
+    ob.data.materials.clear()
+    ob.data.materials.append(mat)
+    bsdf = _principled(mat)
+    assert abs(mat.roughness - bsdf.inputs["Roughness"].default_value) < 1e-4, (mat.roughness,)
+    bsdf.inputs["Metallic"].default_value = 1.0
+    bsdf.inputs["Roughness"].default_value = 0.15
+    bpy.context.view_layer.update()
+    assert abs(mat.metallic - 1.0) < 1e-4 and abs(mat.roughness - 0.15) < 1e-4, (mat.metallic, mat.roughness)
+    # a texture on Roughness: the display value stays as it was
+    tex = mat.node_tree.nodes.new('ShaderNodeTexNoise')
+    mat.node_tree.links.new(tex.outputs[0], bsdf.inputs["Roughness"])
+    bsdf.inputs["Metallic"].default_value = 0.5
+    bpy.context.view_layer.update()
+    assert abs(mat.metallic - 0.5) < 1e-4 and abs(mat.roughness - 0.15) < 1e-4, (mat.metallic, mat.roughness)
+
+
+def test_blender_material_metal_untouched():
+    _clear()
+    mat = bpy.data.materials.new("plain")
+    import_module(kit.MODULE + ".compat").ensure_material_nodes(mat)
+    mat.metallic, mat.roughness = 0.0, 0.4
+    _principled(mat).inputs["Metallic"].default_value = 1.0
+    bpy.context.view_layer.update()
+    assert mat.metallic == 0.0 and abs(mat.roughness - 0.4) < 1e-4, (mat.metallic, mat.roughness)

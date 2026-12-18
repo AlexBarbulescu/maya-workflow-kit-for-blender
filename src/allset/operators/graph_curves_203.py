@@ -541,7 +541,7 @@ def third_handles(fc, times):
 
 
 def _previous_slope(fc, t):
-    """Maya's key set on a synchronised channel (euler_setkey_rx_12): the value of the curve there and the out
+    """Maya's key set on a synchronised channel: the value of the curve there and the out
     tangent of the key before it (Maya: ry / rz key 12 = key 10's angle)."""
     pts = sorted(fc.keyframe_points, key=lambda kp: kp.co.x)
     k = next((i for i, kp in enumerate(pts) if abs(kp.co.x - t) < EPS), None)

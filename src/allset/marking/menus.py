@@ -161,6 +161,23 @@ class NodeList(Sub):
         self.kind = kind        # TRAVERSAL / INPUTS / OUTPUTS
 
 
+class PaintList(NodeList):
+    """Paint: Paint Select, 3D Paint, then one submenu per paintable node of the object (``with_nodes``), like Maya's
+    RMB Paint submenu."""
+
+    def __init__(self):
+        super().__init__("PAINT")
+        self.items = _paint_head()
+
+
+def _paint_head(obj=""):
+    return [("Paint Select", _paint(obj, 'SELECT')), ("3D Paint", _paint(obj, 'TEXTURE'))]
+
+
+def _paint(obj, kind, key=""):
+    return ("allset.mm_paint", {"object": obj, "kind": kind, "key": key})
+
+
 class MaterialList(NodeList):
     """Assign Existing Material: the scene's materials as a submenu, filled when the menu opens (``with_materials``),
     like Maya's cascade (a Blender popup after the click showed nothing while dragging through the menu)."""
@@ -213,7 +230,7 @@ def _object_items(mesh=True):
         ("DG Traversal", NodeList("TRAVERSAL")),
         ("Inputs", NodeList("INPUTS")),
         ("Outputs", NodeList("OUTPUTS")),
-        *([("Paint", Sub(items=[("Paint Skin Weights", ("paint.weight_paint_toggle", {}))]))] if mesh else []),
+        *([("Paint", PaintList())] if mesh else []),
         ("Metadata", unavailable()),
         ("Actions", Sub(items=[
             ("Template", _on_object("Display/Object Display/Template")),
@@ -374,9 +391,22 @@ def _traversal_sub(nodes):
     return Sub(items=items)
 
 
+def _paint_sub(nodes):
+    """Maya's RMB Paint: Paint Select, 3D Paint, then a submenu per paint type (``mesh``, ``skinCluster``,
+    ``nonLinear`` ...; sorted by name) with one row per paintable attribute ``<node>-<attribute>``."""
+    obj = nodes["object"]
+    groups = {}
+    for ptype, node, owner, key, attrs in nodes["paint"]:
+        groups.setdefault(ptype, []).extend((f"{node}-{a}", _paint(owner, kind, key)) for a, kind in attrs)
+    items = _paint_head(obj) + [(t, Sub(items=groups[t])) for t in sorted(groups, key=str.lower)]
+    return Sub(items=items)
+
+
 def fill(kind, nodes):
     """The filled submenu of NodeList ``kind`` from ``nodes``."""
-    nodes = {"inputs": [], "outputs": [], "history": [], "future": [], "inputs_named": [], **nodes}
+    nodes = {"inputs": [], "outputs": [], "history": [], "future": [], "inputs_named": [], "paint": [], **nodes}
+    if kind == "PAINT":
+        return _paint_sub(nodes)
     if kind == "TRAVERSAL":
         return _traversal_sub(nodes)
     return _history_sub(nodes, kind == "OUTPUTS")
@@ -459,23 +489,29 @@ _PD = {
 
 
 def _poly_display(*labels, radial=None):
-    return ("Polygon Display", Sub(radial=radial, items=[(label, _PD[label]) for label in labels]))
+    return ("Polygon Display", Sub(radial=radial, items=[DIVIDER if label == DIVIDER else (label, _PD[label])
+                                                         for label in labels]))
 
 
 def _culling(on):
-    return ("wm.context_set_boolean", {"data_path": "space_data.shading.show_backface_culling", "value": on})
+    # every panel, like the menu item (ui/menu_item_ops.set_prop, #731)
+    return ("allset.menu_set_value", {"target": "view3d.shading.show_backface_culling", "value": repr(on)})
 
 
 POLY_DISPLAY_ALL = ("Polygon Display All", Sub(items=[
     ("Backface Culling on for All Polys", _culling(True)),
     ("Backface Culling off for All Polys", _culling(False)),
+    DIVIDER,
     ("Toggle All Geometry Border Edges", None),
     ("Toggle All Texture Border Edges", _item("Display/Polygons/Texture Border Edges")),
+    DIVIDER,
     ("Toggle All Face Normals", _item("Display/Polygons/Face Normals")),
     ("Toggle All Vertex Normals", _item("Display/Polygons/Vertex Normals")),
+    DIVIDER,
     ("Toggle All Face Centers", _item("Display/Polygons/Face Centers")),
     ("Toggle All Hidden Triangles", None),
     ("Toggle All Vertices", None),
+    DIVIDER,
     ("Reset Display for All Polys", _item("Display/Polygons/Reset Display")),
 ]))
 
@@ -491,8 +527,10 @@ def _mapping():
         ("Planar Map Y", _planar_axis('Y')),
         ("Planar Map Z", _planar_axis('Z')),
         ("Planar Map", _item("UV/Planar")),
+        DIVIDER,
         ("Cylindrical Map", _item("UV/Cylindrical")),
         ("Spherical Map", _item("UV/Spherical")),
+        DIVIDER,
         ("Automatic Map", _item("UV/Automatic")),
         ("Camera-Based Map", _item("UV/Camera-based")),
         ("Normal-Based Map", _item("UV/Normal-Based")),
@@ -558,9 +596,9 @@ SHIFT_OBJECT = MarkingMenu(
         ("Connect Tool", CONNECT_TOOL),
         ("Quad Draw Tool", _item("Mesh Tools/Quad Draw")),
         DIVIDER,
-        _poly_display("Toggle Backface Culling", "Toggle Border Edges", "Toggle Texture Border Edges",
-                      "Toggle Face Normals", "Toggle Vertex Normals", "Toggle Face Centers", "Toggle Hidden Triangles",
-                      "Toggle Vertices", "Reset Polygon Display"),
+        _poly_display("Toggle Backface Culling", DIVIDER, "Toggle Border Edges", "Toggle Texture Border Edges",
+                      DIVIDER, "Toggle Face Normals", "Toggle Vertex Normals", DIVIDER, "Toggle Face Centers",
+                      "Toggle Hidden Triangles", "Toggle Vertices", DIVIDER, "Reset Polygon Display"),
     ],
     options=['Append to Polygon Tool', 'Combine', 'Connect Tool', 'Crease Tool', 'Insert Edge Loop Tool', 'Mirror',
              'Multi-Cut', 'Offset Edge Loop Tool', 'Project Curve on mesh', 'Quad Draw Tool', 'Quadrangulate',
@@ -600,8 +638,8 @@ SHIFT_VERTEX = MarkingMenu(
         DIVIDER,
         ("Apply Color", _item("Mesh Display/Apply Color")),
         DIVIDER,
-        _poly_display("Toggle Backface Culling", "Toggle Vertices", "Toggle Vertex Normals", "Toggle Vertex Numbers",
-                      "Reset Polygon Display"),
+        _poly_display("Toggle Backface Culling", DIVIDER, "Toggle Vertices", "Toggle Vertex Normals",
+                      "Toggle Vertex Numbers", DIVIDER, "Reset Polygon Display"),
     ],
     options=['Apply Color', 'Chamfer Vertex', 'Circularize Vertices', 'Connect Components', 'Connect Tool',
              'Crease Tool', 'Extrude Vertex', 'Multi-Cut', 'Transform Component'])
@@ -616,13 +654,13 @@ SHIFT_EDGE = MarkingMenu(
         "N": ("Merge/Collapse Edges", Sub(radial={
             "NE": ("Merge Border Edges", "mesh.remove_doubles"),
             "S": ("Target Weld Tool", TARGET_WELD),
-            "E": ("Collapse Edge", "mesh.edge_collapse"),
+            "E": ("Collapse Edge", "allset.collapse"),
             "N": ("Merge Edges To Center", MERGE_CENTER),
         }, options={"Merge Border Edges", "Target Weld Tool"})),
         "NE": ("Flip/Spin Edge", Sub(radial={
             "N": ("Flip Triangle Edge", "mesh.edge_rotate"),
-            "E": ("Spin Forward", ("mesh.edge_rotate", {"use_ccw": False})),
-            "W": ("Spin Backward", ("mesh.edge_rotate", {"use_ccw": True})),
+            "E": ("Spin Forward", ("mesh.edge_rotate", {"use_ccw": True})),
+            "W": ("Spin Backward", ("mesh.edge_rotate", {"use_ccw": False})),
         })),
         "W": ("Multi-Cut", MULTI_CUT),
         "NW": ("Paint Select Edges", PAINT_SELECT),
@@ -645,8 +683,8 @@ SHIFT_EDGE = MarkingMenu(
         ("Transform Component", TRANSFORM_COMPONENT),
         ("Connect Tool", CONNECT_TOOL),
         DIVIDER,
-        _poly_display("Toggle Backface Culling", "Toggle Border Edges", "Toggle Texture Border Edges",
-                      "Toggle Hidden Triangle Edges", "Reset Polygon Display",
+        _poly_display("Toggle Backface Culling", DIVIDER, "Toggle Border Edges", "Toggle Texture Border Edges",
+                      DIVIDER, "Toggle Hidden Triangle Edges", DIVIDER, "Reset Polygon Display",
                       radial={"S": ("Toggle Soft Edge Display", SOFT_EDGE_DISPLAY)}),
     ],
     options=['Add Divisions To Edge', 'Bevel Edge', 'Bridge', 'Circularize Components', 'Connect Components',
@@ -695,8 +733,8 @@ SHIFT_FACE = MarkingMenu(
         DIVIDER,
         _mapping(),
         DIVIDER,
-        _poly_display("Toggle Backface Culling", "Toggle Face Centers", "Toggle Face Normals", "Toggle Face Numbers",
-                      "Toggle Hidden Triangles", "Reset Polygon Display"),
+        _poly_display("Toggle Backface Culling", DIVIDER, "Toggle Face Centers", "Toggle Face Normals",
+                      "Toggle Face Numbers", "Toggle Hidden Triangles", DIVIDER, "Reset Polygon Display"),
     ],
     options=['Add Divisions To Faces', 'Assign Invisible Faces', 'Bevel Face', 'Bridge Faces',
              'Circularize Components', 'Connect Components', 'Connect Tool', 'Duplicate Face', 'Extract Faces',
@@ -843,7 +881,7 @@ def _constraints():
                                                  ("Edge Loop", None), ("Edge Ring", None), ("Shell", None),
                                                  ("UV Edge Loop", None)])),
             ("Transform Constraints", Sub(items=[("Off", tc('NONE')), ("Edge Slide", tc('EDGE')),
-                                                 ("Surface Slide", tc('SURFACE')),
+                                                 ("Surface Slide", tc('SURFACE')), DIVIDER,
                                                  ("Along Normals", tc('NORMAL'))]))]
 
 

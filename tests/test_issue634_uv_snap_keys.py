@@ -77,7 +77,8 @@ def test_snap_kinds():
     assert d.snap_kinds(_ts(use_snap_uv=True, use_snap_scale=False), 'RESIZE') == set()
     # the drag snaps a move to the grid / points / steps itself, a rotation or a scale in steps only
     assert d.kit_snaps(ts, 'TRANSLATE', {"grid", "point"})
-    assert not d.kit_snaps(_ts(snap_target='ACTIVE'), 'TRANSLATE', {"grid"})
+    assert d.kit_snaps(_ts(snap_target='ACTIVE'), 'TRANSLATE', {"grid"}), "X: the manipulator on the grid (#740)"
+    assert not d.kit_snaps(_ts(snap_target='ACTIVE'), 'TRANSLATE', {"point"})
     assert d.kit_snaps(ts, 'ROTATE', {"step"}) and not d.kit_snaps(ts, 'ROTATE', {"grid"})
     assert d.kit_snaps(ts, 'RESIZE', set()) and not d.kit_snaps(ts, 'RESIZE', {"point"})
 

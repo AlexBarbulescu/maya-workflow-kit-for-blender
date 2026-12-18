@@ -6,7 +6,7 @@ emulated 3-button tumble. Run by ``maya_patches.apply`` in ``PATCHES`` order; sh
 """
 
 from .patch import make_event
-from .maya_patches_base import _PAINT_MODES, SLIDER_TOOL_KEYMAPS, VIEW3_SHADOWS, _add
+from .maya_patches_base import _PAINT_MODES, SLIDER_TOOL_KEYMAPS, UV_KM, VIEW3_SHADOWS, _add
 
 
 # --- 2. 4/5/6/7 display modes ---------------------------------------------
@@ -27,6 +27,12 @@ def patch_display(kd):
     # toggles object <-> last component mode.
     # allset.toggle_sel_mode = editmode_toggle + Maya's in-view message.
     _add(kd, "Object Non-modal", "allset.toggle_sel_mode", make_event("F8"))
+    # #730: F8 with the mouse over the UV Editor too ("Image": the UV Editor's own keymap works only in Edit Mode).
+    # First in both, so a key the user gives it in the Hotkey Editor wins over the UV Editor's own key there, like a
+    # Maya hotkey.
+    for km in (UV_KM, "Image"):
+        _add(kd, km, "allset.toggle_sel_mode", make_event("F8"), {"editor_only": True}, first=True,
+             shadows=(UV_KM, "Image"))
 
 
 # --- 4. Space reserved for the hotbox ---------------------------------------
@@ -62,6 +68,13 @@ def patch_camera(kd):
         kd.add(km, "CONFIRM", make_event(other, any=True))
         kd.add(km, "CONFIRM", make_event(other, "DOUBLE_CLICK", any=True))     # a quick second press
         kd.add(km, "CONFIRM", make_event(held, "RELEASE", any=True))
+    # Maya: Shift held at any time during an Alt+LMB tumble / Alt+MMB track keeps the rest of the drag on one axis
+    # (#737). A watcher in front of Blender's tumble / track starts the kit's one-axis drag on the Shift press, and
+    # Blender's ends on it here; letting go of Shift goes back to Blender's free tumble / track. The items are on only
+    # while that watcher runs (keymap.nav_shift_confirm): Shift leaves a navigation gizmo drag running.
+    for km in ("View3D Rotate Modal", "View3D Move Modal"):
+        for shift in ("LEFT_SHIFT", "RIGHT_SHIFT"):
+            kd.add(km, "CONFIRM", make_event(shift, any=True))
     # through a camera the chord dolly is Blender's zoom: it ends when either button is let go
     for button in ("LEFTMOUSE", "MIDDLEMOUSE"):
         kd.add("View3D Zoom Modal", "CONFIRM", make_event(button, "RELEASE", any=True))

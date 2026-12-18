@@ -59,6 +59,10 @@ def new_maya_scene(options=None):
         # sizes, shading, Outliner, icons final before the first frame, like a switch (else timers settle them
         # one after another over the first second)
         switch._prepare_layout(win, win.workspace, fresh=True)
+    from .operators import poly_display
+    poly_display.new_scene_display()       # Preferences > Display > Polygons (#731)
+    from .operators import key_batch3
+    key_batch3.new_scene_background()      # Preferences > Display > View > Background, Alt+B (#738)
     return res
 
 

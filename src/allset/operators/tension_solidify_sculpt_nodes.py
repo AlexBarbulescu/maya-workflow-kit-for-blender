@@ -156,15 +156,17 @@ def _new_group(name, inputs):
 
 
 def _maya_normal(b):
-    """Maya's vertex normal (tension_model.normals): normalised sum over the vertex's corners of
-    cross(P[f[k+h]] - p, P[f[k-h]] - p), h = max(1, m // 2 - 1) for an m-gon; a point field of the current geometry."""
+    """The tension vertex normal: normalised sum over the vertex's corners of cross(P[f[k+h]] - p, P[f[k-h]] - p)
+    (not normalised per corner), h = round(m / 3) for an m-gon, h = 1 for a pentagon; a point field of the current
+    geometry. Like Maya for triangles to hexagons and for 9-, 12- and 15-gons; Maya's other n-gons use a different
+    spread at each corner, round(m / 3) is the nearest single one."""
     corner = b.index()
     foc = b.node("GeometryNodeFaceOfCorner")
     b.link(corner, foc.inputs["Corner Index"])
     cof = b.node("GeometryNodeCornersOfFace")
     b.link(foc.outputs["Face Index"], cof.inputs["Face Index"])
     m = cof.outputs["Total"]
-    h = b.math('MAXIMUM', 1.0, b.math('SUBTRACT', b.math('FLOOR', b.math('DIVIDE', m, 2.0)), 1.0))
+    h = b.math('SUBTRACT', b.math('FLOOR', b.math('ADD', b.math('DIVIDE', m, 3.0), 0.5)), b.cmp(m, 5.0, 0.25))
     sides = []
     for sign in (1.0, -1.0):
         off = b.node("GeometryNodeOffsetCornerInFace")

@@ -363,6 +363,8 @@ def keyframe(ob, key, keytype='KEYFRAME'):
         return False
     if kind == "VIS" and is_bone(ob):
         return False
+    from ..operators import references
+    references.editable_action(ob.id_data)     # a referenced node animated in its file (#745)
     if kind == "BLEND":
         # a blendShape weight is keyed on the mesh's Key datablock (Graph Editor / Dope Sheet show it there)
         kb = blend_target(ob, key)

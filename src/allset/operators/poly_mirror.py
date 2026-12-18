@@ -139,7 +139,7 @@ def copy_matrix(p, axis, rot):
 
 
 def auto_threshold(border):
-    """Maya's Automatic merge threshold: the diagonal of the border vertices' bounding box / sqrt 2."""
+    """Automatic merge threshold: the diagonal of the border vertices' bounding box / sqrt 2."""
     if not border:
         return 0.0
     lo = Vector((min(v.co[i] for v in border) for i in range(3)))

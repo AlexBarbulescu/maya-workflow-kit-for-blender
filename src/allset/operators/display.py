@@ -298,10 +298,16 @@ class ALLSET_OT_component_mode(bpy.types.Operator):
                 self.report({'WARNING'}, f"{ob.name} is hidden: show it (Display > Show) to edit its components.")
                 return {'CANCELLED'}
             bpy.ops.object.mode_set(mode='EDIT')
-        # out of Maya UV mode (F12 / Alt+F12: UV Sync Selection off), its mesh selection back (issue #80)
-        from .uv_tools import leave_uv_mode
-        leave_uv_mode(context)
         ts = context.scene.tool_settings
+        # out of Maya UV mode (F12 / Alt+F12: UV Sync Selection off), its mesh selection back (issue #80)
+        from .uv_tools import in_uv_mode, leave_uv_mode
+        from . import uv_shell_select
+        from_uv = in_uv_mode(context.scene) or uv_shell_select.flag(context)    # UV or UV Shell (Alt+F12) mode
+        leave_uv_mode(context)
+        before = tuple(ts.mesh_select_mode)
+        from . import mode_selection
+        if not from_uv:
+            mode_selection.remember(context, before)     # #750: Maya keeps each component type's selection
         if self.type == "FACE" and ts.mesh_select_mode[1] and not ts.mesh_select_mode[2]:
             # Maya keeps picked edges while faces are picked next (Wedge's hinge); Blender drops them
             from . import wedge_hinge
@@ -311,8 +317,17 @@ class ALLSET_OT_component_mode(bpy.types.Operator):
             from . import wedge_hinge
             wedge_hinge.remember_faces(context)
         ts.mesh_select_mode = _SELECT_MODE[self.type]
+        old_kind, new_kind = mode_selection.single_kind(before), mode_selection.single_kind(ts.mesh_select_mode)
+        if not from_uv and old_kind and new_kind and old_kind != new_kind:
+            mode_selection.restore(context, new_kind)       # what was picked in that mode, nothing converted
         from .uv_tools import match_sticky
         match_sticky(ts)
+        # #749: a switch that changes no selection flag (e.g. to Vertex: the vertices of picked faces are picked
+        # already) gets no redraw from Blender; the views show the new mode at once, like Maya
+        for window in context.window_manager.windows:
+            for area in window.screen.areas:
+                if area.type in {'VIEW_3D', 'IMAGE_EDITOR'}:
+                    area.tag_redraw()
         return {'FINISHED'}
 
 

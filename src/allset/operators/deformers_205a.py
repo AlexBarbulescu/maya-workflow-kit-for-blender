@@ -15,7 +15,8 @@ not rest); a topology change (Delete Non-Deformer History of a bevel, ...) re-ta
   Repeat zone): partner table per vertex = edge neighbours (strength 1), face diagonals (Shear Strength), bend partners
   (Bend Strength) as hidden INT point attributes ``.allset_tension_p<k>`` = partner · 8 + flags (1 edge, 2 diagonal,
   4 bend, -1 none), computed from the topology in Python (operators can't build variable lists in Geometry Nodes).
-  Vertex normals = Maya's corner rule (cross(f[k+h] - p, f[k-h] - p), h = max(1, m // 2 - 1)), recomputed each pass.
+  Vertex normals = sum of the corners' cross(f[k+h] - p, f[k-h] - p) (tension_solidify_sculpt_nodes._maya_normal),
+  recomputed each pass. Bend partners: the kit's rule, close to Maya's (Maya's set also follows the vertex order).
 - **Solidify**: membership = the vertex group (points selected at creation) picks
   the solid region; Full on the whole mesh = a rigid transform of the rest region onto the input with translation =
   input centroid; Borders on the whole mesh = nothing moves; a region's border ring stays (falloff on) / moves too
@@ -60,8 +61,11 @@ TOPO_PROP = "allset_205a_topo"       # mesh: (verts, edges, loops) the partner t
 # --- topology tables / rest ---------------------------------------------------------------------------------------
 
 def partners(faces, n):
-    """[[(partner, flags)]] per vertex: edge neighbours (flag 1), then face diagonals (2) / bend partners (4) — the
-    sets of the tension model (diagonals, bend_partners)."""
+    """[[(partner, flags)]] per vertex: edge neighbours (flag 1), then face diagonals (2) / bend partners (4).
+
+    Face diagonals = the other points of the vertex's faces that are not edge neighbours (like Maya). Bend partners
+    (the kit's rule): across a neighbour j, the neighbours k of j whose edge j-k shares no face with edge i-j; in a
+    quad its corners 0 and 2; in a polygon of 5 or more corners, corners k and k + 2 for k < m - 2."""
     nb = [set() for _ in range(n)]
     edge_faces = {}
     for fi, f in enumerate(faces):
@@ -69,24 +73,22 @@ def partners(faces, n):
             a, c = f[k], f[(k + 1) % len(f)]
             nb[a].add(c)
             nb[c].add(a)
-            edge_faces.setdefault((min(a, c), max(a, c)), set()).add(fi)
+            edge_faces.setdefault(frozenset((a, c)), set()).add(fi)
     dg = [set() for _ in range(n)]
     for f in faces:
         for v in f:
-            for u in f:
-                if u != v and u not in nb[v]:
-                    dg[v].add(u)
+            dg[v].update(u for u in f if u != v and u not in nb[v])
     bp = [set() for _ in range(n)]
-    for f in faces:
-        for k in range(2, len(f) - 1):
-            bp[f[0]].add(f[k])
-            bp[f[k]].add(f[0])
     for i in range(n):
         for j in nb[i]:
-            fij = edge_faces[(min(i, j), max(i, j))]
-            for k in nb[j]:
-                if k != i and not (edge_faces[(min(j, k), max(j, k))] & fij):
-                    bp[i].add(k)
+            shared = edge_faces[frozenset((i, j))]
+            bp[i].update(k for k in nb[j] if k != i and not edge_faces[frozenset((j, k))] & shared)
+    for f in faces:
+        m = len(f)
+        pairs = [(f[0], f[2])] if m == 4 else [(f[k], f[k + 2]) for k in range(m - 2)] if m > 4 else []
+        for a, c in pairs:
+            bp[a].add(c)
+            bp[c].add(a)
     out = []
     for i in range(n):
         row = [(j, 1) for j in sorted(nb[i])]

@@ -272,6 +272,8 @@ def key_current(context, keytype='KEYFRAME'):
                         index = -1          # a scalar (a blendShape weight): its path is kept at 0
                 except ValueError:
                     pass
+                from . import references
+                references.editable_action(idb)     # a referenced node animated in its file (#745)
                 n += bool(idb.keyframe_insert(p.data_path, index=index, keytype=keytype))
         except (TypeError, RuntimeError):
             pass

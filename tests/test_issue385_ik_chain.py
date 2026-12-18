@@ -33,7 +33,6 @@ def _clean():
         bpy.ops.object.mode_set(mode='OBJECT')
     for ob in list(bpy.data.objects):
         bpy.data.objects.remove(ob)
-    ik_rp._solvers.clear()
 
 
 def _turn_maya_z(arm, name, deg):
@@ -81,7 +80,7 @@ def build(points, prefer=None):
     arm.data.bones.active = arm.data.bones[names[-1]]
     assert bpy.ops.allset.ik_handle() == {'FINISHED'}
     handle = bpy.context.active_object
-    assert handle.get(ik_rp.MULTI) == 1, "the kit solves the 3-bone RP chain"
+    assert ik_rp.MULTI not in handle.keys(), "Blender's IK solves the 3-bone RP chain"
     return cyl, arm, handle, names
 
 

@@ -211,17 +211,25 @@ class ALLSET_OT_manip_rotate(bpy.types.Operator):
         self._blender(context)
         return {'FINISHED'}
 
+    def _follow(self, event):
+        """Add the turn of the mouse from the previous event to this one."""
+        cur = (event.mouse_x, event.mouse_y)
+        d = sweep(self._prev, cur, self._center2d)
+        if d is not None:
+            self._turn += d * (PRECISION if self._precise else 1.0)
+            self._prev = cur
+
     def _modal(self, context, event):
         if event.type in manip_move.MOVES or event.type.startswith('TIMER'):
             if event.type in {'MOUSEMOVE', 'INBETWEEN_MOUSEMOVE'}:
-                cur = (event.mouse_x, event.mouse_y)
-                d = sweep(self._prev, cur, self._center2d)
-                if d is not None:
-                    self._turn += d * (PRECISION if self._precise else 1.0)
-                    self._prev = cur
-                self._update(context)
+                self._follow(event)
+                if event.type == 'MOUSEMOVE':
+                    # the in-between moves only add their turn: one preview for the newest mouse position (#741)
+                    self._update(context)
             return {'RUNNING_MODAL'}
         if event.type == self.button and event.value == 'RELEASE':
+            self._follow(event)
+            self._angle = self._value(context)
             manip_scale.restore(self._state)
             self._end(context)
             if abs(self._angle) < 1e-9:

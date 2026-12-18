@@ -9,7 +9,7 @@ import math
 
 from mathutils import Vector
 
-QUAD_SPLIT = 0.999                   # Maya splits a quad 0-2 only when d02^2 < 0.999 d13^2
+QUAD_SPLIT = 0.999                   # a quad splits along 0-2 only when d02^2 < QUAD_SPLIT * d13^2, else along 1-3
 
 
 # --- small vector maths (double precision) ------------------------------------------------------------

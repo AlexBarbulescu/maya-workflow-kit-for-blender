@@ -3,8 +3,10 @@
 The UV Editor's Move / Rotate / Scale handles and the middle drag snap the moment X (grid), V (UV points) or J (step)
 goes down during the drag and stop the moment it comes up, as often as the user likes, whichever came first, the
 press of the button or of the key; only the manipulator is drawn (no axis line) and the drag is one undo step. Each
-snapped move and turn is the one Blender's own UV snapping gives for the same mouse path (Blender's transform run
-with the same snap setting as a reference); a stepped scale is in whole tenths. Cases: a UV of a grid (UV Sync), the U arrow, the centre square, the middle drag,
+snapped turn and point-snapped move is the one Blender's own UV snapping gives for the same mouse path (Blender's
+transform run with the same snap setting as a reference); X puts the manipulator on the UV grid every 0.05 nearest
+where the unsnapped drag (the reference without snapping) takes it, like Maya (#740); a stepped scale is in whole
+tenths. Cases: a UV of a grid (UV Sync), the U arrow, the centre square, the middle drag,
 the ring and the U box; X / V / J on, off, on again; a key held before the press and let go during the drag; the grid
 snap hold on another key (Hotkey Editor); UV Sync off with shared-location sticky selection; a whole UV shell; a
 non-square image; the UV Editor in object mode."""
@@ -126,6 +128,9 @@ def snap(elements):
 def grid_step():
     _w, a, r = uv_window()
     return drag_mod().grid_step(a.spaces.active, r)
+
+
+X_STEP = 0.05        # X: the manipulator on the UV grid (the 0.1 lines and the halves between them)
 
 
 def on_step(x, step, origin=0.0):
@@ -334,11 +339,27 @@ def same(a, b, tol=1e-5):
     return all(abs(x - y) < tol for p, q in zip(a, b) for x, y in zip(p, q))
 
 
+def grid_end(box, handle):
+    """Where X leaves the UVs: the unsnapped drag (``box["ref"]``, Blender's transform without snapping) moved on so
+    that the manipulator (the moved UVs' bounding box centre, the view's pivot) is on the nearest 0.05 grid point;
+    an arrow keeps the other axis."""
+    start, ref = box["start"], box["ref"]
+    moved = [i for i, (a, b) in enumerate(zip(start, ref)) if abs(a[0] - b[0]) > 1e-7 or abs(a[1] - b[1]) > 1e-7]
+    us, vs = [ref[i][0] for i in moved], [ref[i][1] for i in moved]
+    cu, cv = (min(us) + max(us)) / 2.0, (min(vs) + max(vs)) / 2.0
+    du = round(cu / X_STEP) * X_STEP - cu if handle != 'V' else 0.0
+    dv = round(cv / X_STEP) * X_STEP - cv if handle != 'U' else 0.0
+    out = list(ref)
+    for i in moved:
+        out[i] = (ref[i][0] + du, ref[i][1] + dv)
+    return out, len(moved)
+
+
 # --- Move: the U arrow, X on / off / on ----------------------------------------------------------------------------
 
 def u_x_look(i, box):
     u, v = vuv()
-    st = grid_step()
+    st = (X_STEP, X_STEP)
     v0 = VV0
     if i == 2:
         check(f"u_x_on_off_on @2: no key yet, the UV follows the mouse off the grid ({u:.4f})", not on_step(u, st[0]))
@@ -351,8 +372,9 @@ def u_x_look(i, box):
 
 
 def u_x_after(box):
-    check("u_x_on_off_on: ends on the grid point Blender's own grid snap gives",
-          same(box["end"], box["ref"]))
+    want, n = grid_end(box, 'U')
+    check(f"u_x_on_off_on: ends with the manipulator on the 0.05 grid nearest the unsnapped drag ({n} UVs)",
+          n > 0 and same(box["end"], want))
     # one undo step takes the whole drag back
     w, a, r = uv_window()
     with bpy.context.temp_override(window=w, area=a, region=r):
@@ -367,13 +389,13 @@ def right(p, dx=170, dy=0):
 X_ON_OFF_ON = {3: [('X', 'PRESS')], 5: [('X', 'RELEASE')], 7: [('X', 'PRESS')]}
 # warm-up: the first manipulator drag of a simulated session keeps only part of its move
 drag_case("warm", 'U', right)
-drag_case("u_x_on_off_on", 'U', right, keys=X_ON_OFF_ON, reference={'GRID'}, look=u_x_look, after=u_x_after)
+drag_case("u_x_on_off_on", 'U', right, keys=X_ON_OFF_ON, reference=set(), look=u_x_look, after=u_x_after)
 
 
 # X held before the press and let go during the drag: the snapping stops at once
 def before_look(i, box):
     u, _v = vuv()
-    st = grid_step()
+    st = (X_STEP, X_STEP)
     if i == 3:
         check(f"u_x_before_off @3: X held since before the press, on the grid ({u:.4f})", on_step(u, st[0]))
     if i in (5, 8):
@@ -433,13 +455,14 @@ drag_case("c_v_on_off_on", 'C', to_neighbour, keys=V_ON_OFF_ON, reference={'VERT
 
 def mmb_after(box):
     u, v = vuv()
-    st = grid_step()
-    check(f"mmb_x_during: both U and V on the grid ({u:.4f}, {v:.4f})", on_step(u, st[0]) and on_step(v, st[1]))
-    check("mmb_x_during: where Blender's own grid snap puts it", same(box["end"], box["ref"]))
+    check(f"mmb_x_during: both U and V on the 0.05 grid ({u:.4f}, {v:.4f})", on_step(u, X_STEP) and on_step(v, X_STEP))
+    want, n = grid_end(box, None)
+    check(f"mmb_x_during: the manipulator on the 0.05 grid nearest the unsnapped drag ({n} UVs)",
+          n > 0 and same(box["end"], want))
 
 
 drag_case("mmb_x_during", None, lambda p: (p[0] + 140, p[1] + 100), keys={3: [('X', 'PRESS')]},
-          button='MIDDLEMOUSE', reference={'GRID'}, after=mmb_after)
+          button='MIDDLEMOUSE', reference=set(), after=mmb_after)
 
 
 # --- the grid snap hold on another key (Hotkey Editor) -------------------------------------------------------------
@@ -455,7 +478,7 @@ def rebind(key):
 
 def rebound_look(i, box):
     u, _v = vuv()
-    st = grid_step()
+    st = (X_STEP, X_STEP)
     if i in (4, 8):
         check(f"u_rebound @{i}: the rebound key held, on the grid ({u:.4f})", on_step(u, st[0]))
     if i == 6:
@@ -487,15 +510,17 @@ def pick_sticky():
 
 def sticky_after(box):
     uvs = vert_uvs(C["vert"])
-    st = grid_step()
+    st = (X_STEP, X_STEP)
     check(f"sticky_x_during: every UV of the point moved together ({uvs})",
           len(uvs) > 1 and all(abs(p[0] - uvs[0][0]) < 1e-6 and abs(p[1] - uvs[0][1]) < 1e-6 for p in uvs))
     check(f"sticky_x_during: on the grid along U ({uvs[0][0]:.4f})", on_step(uvs[0][0], st[0]))
-    check("sticky_x_during: where Blender's own grid snap puts them", same(box["end"], box["ref"]))
+    want, n = grid_end(box, 'U')
+    check(f"sticky_x_during: the manipulator on the 0.05 grid nearest the unsnapped drag ({n} UVs)",
+          n > 0 and same(box["end"], want))
 
 
 drag_case("sticky_x_during", 'U', right, keys={3: [('X', 'PRESS')]}, select=pick_sticky, sync=False,
-          reference={'GRID'}, after=sticky_after)
+          reference=set(), after=sticky_after)
 
 
 # --- a whole UV shell (the UV Shell mask): X during the U arrow drag ------------------------------------------------
@@ -509,11 +534,13 @@ def shell_after(box):
     moved = [i for i, (a, b) in enumerate(zip(box["start"], box["end"])) if abs(a[0] - b[0]) > 1e-6]
     check(f"shell_x_during: the whole shell moved ({len(moved)} of {len(box['end'])} UVs)",
           len(moved) == len(box["end"]))
-    check("shell_x_during: where Blender's own grid snap puts it", same(box["end"], box["ref"]))
+    want, n = grid_end(box, 'U')
+    check(f"shell_x_during: the manipulator on the 0.05 grid nearest the unsnapped drag ({n} UVs)",
+          n > 0 and same(box["end"], want))
 
 
 drag_case("shell_x_during", 'U', right, keys={3: [('X', 'PRESS')]}, select=pick_shell, sync=False,
-          reference={'GRID'}, after=shell_after)
+          reference=set(), after=shell_after)
 
 
 # --- Rotate: the ring, J during the drag ---------------------------------------------------------------------------
@@ -584,11 +611,13 @@ def s_wide_image():
 
 
 def wide_after(box):
-    check("wide_x_during: on a 2:1 image, where Blender's own grid snap puts it", same(box["end"], box["ref"]))
+    want, n = grid_end(box, None)
+    check(f"wide_x_during: on a 2:1 image, the manipulator on the 0.05 grid nearest the unsnapped drag ({n} UVs)",
+          n > 0 and same(box["end"], want))
 
 
 drag_case("wide_x_during", 'C', lambda p: (p[0] + 150, p[1] + 70), keys={3: [('X', 'PRESS')]},
-          reference={'GRID'}, after=wide_after)
+          reference=set(), after=wide_after)
 
 
 def wide_rot_after(box):

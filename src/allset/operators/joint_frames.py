@@ -81,7 +81,7 @@ def orient_new(ob, names, secondary="Y", world="Y", sign="+", aos=True, to_world
     sao = None if secondary == "NONE" else world.lower() + ("up" if sign == "+" else "down")
     done = {}
     with _InEditMode(ob) as ebs:
-        n = orient_bones(ob, ebs, [nm for nm in names if nm in ebs], oj, sao, aos, result=done)
+        n = orient_bones(ob, ebs, [nm for nm in names if nm in ebs], oj, sao, aos, result=done, fresh=True)
         set_radius(ebs, [nm for nm in names if nm in ebs])
     fix_frames(ob, done)
     return n
@@ -133,10 +133,11 @@ def fix_frames(ob, frames):
             bone[MAYA_FRAME] = quat_between(base, frame)
 
 
-def orient_bones(ob, ebs, names, oj="xyz", sao="yup", aos=True, skipped=None, result=None):
+def orient_bones(ob, ebs, names, oj="xyz", sao="yup", aos=True, skipped=None, result=None, fresh=False):
     """Write Maya orientJoint frames (operators/joint_orient.py) onto edit bones ``names``: the roll puts the bone's Z
     on Maya Y, and a frame the bone can't take (primary axis not X, an end joint) goes into ``MAYA_FRAME``. Rotated
-    joints are skipped (``skipped`` gets (name, reason)). Returns the number oriented."""
+    joints are skipped (``skipped`` gets (name, reason)). ``fresh``: ``names`` are new joints, which start lined up
+    with the world like a new Maya joint. Returns the number oriented."""
     from . import joint_orient
     # Skin-bound joints are oriented too, without a warning. Maya then moves the skinned mesh (bindPreMatrix
     # kept); Blender's skin follows the new rest, so the kit's mesh stays (a kit difference).
@@ -156,6 +157,9 @@ def orient_bones(ob, ebs, names, oj="xyz", sao="yup", aos=True, skipped=None, re
     old = {k: v.copy() for k, v in frames.items()}
     origin = ob.matrix_world.inverted() @ Vector((0.0, 0.0, 0.0))
     world = armature_world(ob)
+    if fresh:
+        for nm in todo:
+            frames[nm] = world.copy()
     out = joint_orient.orient_frames(todo, pos, parent_of, first, frames, world, oj, sao, aos, origin)
     for nm, f in out.items():
         set_bone_frame(ebs[nm], f)

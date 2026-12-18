@@ -77,6 +77,14 @@ def test_rules_pure():
     assert mt.solve([0, 10, 20], [0, 5, 0], kinds) == [(0.0, 0.0)] * 3              # extreme
     _near(mt.solve([0, 10, 20], [0, 1, 2], kinds), [0, 0.1, 0])
     assert mt.solve([0, 1, 20], [0, 9, 10], kinds)[1] == (0.0, 0.0)                  # would overshoot 10
+    # a Plateau key reads the neighbour's own slope: a Spline neighbour that overshoots makes it flat
+    T, V = [0, 10, 20, 30], [0, 4, 5, 20]
+    assert mt.solve(T, V, [("PLATEAU",) * 2] * 4)[1] == (0.25, 0.25)
+    assert mt.solve(T, V, [("PLATEAU",) * 2, ("PLATEAU",) * 2, ("SPLINE",) * 2, ("PLATEAU",) * 2])[1] == (0.0, 0.0)
+    # Auto: the spline slope, held to three times the shallower secant; flat at ends and turns
+    _near([(m, m) for m in mt.slopes([0, 10, 20], [0, 1, 10])], [0, 0.3, 0])
+    _near([(m, m) for m in mt.slopes([0, 10, 20], [0, 4, 10])], [0, 0.5, 0])
+    assert mt.slopes([0, 10, 20], [0, 0, 10]) == [0.0, 0.0, 0.0]
 
 
 def test_spline_curve():
@@ -109,6 +117,21 @@ def test_clamped_curve_and_units():
         assert abs(_slopes(fc)[1][0]) < 1e-9, _slopes(fc)                         # 0.04 Maya units apart
     finally:
         us.length_unit, us.scale_length = 'METERS', 1.0
+        mt.forget()
+
+
+def test_clamped_rotation_compares_radians():
+    # a rotation curve is stored in radians: a neighbour 2 degrees away (0.035) is close, 4 degrees (0.07) is not
+    import math
+    for deg, flat in ((2.0, True), (4.0, False)):
+        ob = _fresh()
+        d = math.radians(deg)
+        fc = _curve(ob, [(0, 0), (10, d), (20, math.radians(30))], path="rotation_euler")
+        _set(fc, "CLAMPED")
+        m = _slopes(fc)[1][0]
+        assert (abs(m) < 1e-9) == flat, (deg, m)
+        if not flat:
+            assert abs(m - math.radians(30) / 20) < 1e-6, m
         mt.forget()
 
 

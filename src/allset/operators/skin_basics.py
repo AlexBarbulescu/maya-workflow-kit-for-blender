@@ -147,21 +147,22 @@ def set_max_influences(mesh, n):
 
 
 def enforce_max_matrix(w, locked, n):
-    """Maya maintainMaxInfluences: while a vertex has more than ``n`` weighted
-    influences, the smallest goes to 0 — unlocked ones first, locked ones last; the freed weight is redistributed to the
-    remaining unlocked ones (normalisation)."""
+    """Maya maintainMaxInfluences on whole rows: a vertex with more than ``n`` weighted influences loses the extra
+    ones - unlocked before locked, smaller weight first, the earlier influence first on equal weights. The unlocked
+    ones left share 1 - the locked sum in their old proportion; with none left, what is missing goes to the first
+    influence (like Maya)."""
     w = np.array(w, dtype=np.float64)
     locked = np.asarray(locked, dtype=bool)
     for i in np.flatnonzero((w > 0.0).sum(axis=1) > n):
         row = w[i]
-        order = sorted(np.flatnonzero(row > 0.0), key=lambda j: (bool(locked[j]), row[j]))
-        for j in order[:len(order) - n]:
-            row[j] = 0.0
+        used = np.flatnonzero(row > 0.0)
+        drop = sorted(used, key=lambda j: (bool(locked[j]), row[j], j))[:len(used) - n]
+        row[drop] = 0.0
         free = ~locked & (row > 0.0)
-        rest = 1.0 - row[locked].sum()
-        total = row[free].sum()
-        if total > 0.0:
-            row[free] *= rest / total
+        if free.any():
+            row[free] *= (1.0 - row[locked].sum()) / row[free].sum()
+        elif len(row):
+            row[0] += 1.0 - row.sum()
     return w
 
 

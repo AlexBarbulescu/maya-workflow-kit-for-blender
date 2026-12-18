@@ -652,10 +652,13 @@ class ALLSET_OT_manip_move(bpy.types.Operator):
 
     def _modal(self, context, event):
         if event.type in MOVES or event.type.startswith('TIMER'):
-            if event.type != 'NOTHING' and not event.type.startswith('TIMER'):
+            if event.type == 'MOUSEMOVE':
+                # in-between moves (queued while a preview ran) are skipped: one preview for the newest mouse
+                # position, so a slow preview in a heavy scene does not pile up behind the mouse (#741)
                 self._update(context, event)
             return {'RUNNING_MODAL'}
         if event.type == self.button and event.value == 'RELEASE':
+            self._update(context, event)        # the mouse where the button is let go
             manip_scale.restore(self._state)
             self._end(context)
             if self._delta.length < 1e-12:

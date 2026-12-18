@@ -178,14 +178,12 @@ def add_blend_variables(drv, handle):
 
 
 def ensure_hold(arm, pb, con):
-    """Give the handle its ``HOLD`` switch and put it into the chain's IK influence driver (the kit's Maya RP solve
-    of a 3+ bone chain adds it to its own drivers). Returns the handle."""
+    """Give the handle its ``HOLD`` switch and put it into the chain's IK influence driver. Returns the handle."""
     handle = con.target
     if HOLD not in handle.keys():
         handle[HOLD] = 0.0
     from . import ik_rp
-    if handle.get(ik_rp.MULTI):
-        ik_rp.solve_multi(handle)               # its drivers carry the switch from now on
+    if ik_rp.release_multi(handle):             # an older scene's 3+ bone pieces: its driver now carries the switch
         return handle
     path = con.path_from_id("influence")
     ad = arm.animation_data

@@ -120,11 +120,28 @@ def apply_background(state, color=None):
 
 
 def cycle_background(shading):
-    """Next Maya background (Alt+B) read from ``shading`` (the view under the mouse), applied to every view."""
+    """Next Maya background (Alt+B) read from ``shading`` (the view under the mouse), applied to every view. Like
+    Maya, the background stays for the next scenes: it is kept in the add-on preferences (#738)."""
     state = next_state(background_state(shading))
     apply_background(state)
     set_shading(shading, state)      # also when ``shading`` isn't a view (the scene's display shading in tests)
+    from .. import preferences
+    try:
+        preferences.get().viewport_background = state
+    except KeyError:
+        pass
     return state
+
+
+def new_scene_background(context=None):
+    """A new Maya scene's background from the Preferences (Display > View > Background, also set by Alt+B)."""
+    from .. import preferences
+    try:
+        state = preferences.get(context or bpy.context).viewport_background
+    except KeyError:
+        return
+    if state != "GREY":              # grey: the scene's own start background stays as it is
+        apply_background(state)
 
 
 def reset_background():

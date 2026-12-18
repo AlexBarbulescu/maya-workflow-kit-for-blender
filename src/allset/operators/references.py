@@ -32,6 +32,7 @@ NODE = "allset_reference_node"      # Maya's reference node name: propRN, propRN
 ORDER = "allset_reference_order"    # creation order (the Reference Editor lists references like Maya)
 REPLACED = "allset_reference_replaced"   # Recently Replaced Files (newest first)
 LOCKED = "allset_reference_locked"
+ADDED = "allset_reference_added"    # attributes added to the referenced nodes (JSON), kept with the scene
 OFFLINE_EXT = ".json"
 
 
@@ -146,10 +147,35 @@ def reload(ref):
     lib = library(ref)
     if lib is None:
         raise RuntimeError(f"{node_name(ref)} has no linked library")
-    lib.reload()
     from . import project
-    project.relink(ref)
+    # Blender reads the file again for every reference of it: each shows the source's new contents
+    others = [r for r in bpy.data.collections if r.library is None and r.get(REF) and r != ref and library(r) == lib]
+    for r in (ref, *others):
+        keep_added(r)
+    project.sync_and_relink([ref, *others], reload=True)
+    for r in (ref, *others):
+        restore_added(r)
     return lib.filepath
+
+
+def editable_action(anim_id):
+    """Before a key is set on a referenced node whose animation comes from the referenced file (a linked action,
+    which Blender can't key): the node gets its own copy of that animation, the source's keys kept, so the key goes
+    in (Maya keys referenced nodes, joints too). True when a copy was made."""
+    anim_id = getattr(anim_id, "id_data", anim_id)
+    ad = getattr(anim_id, "animation_data", None)
+    act = ad.action if ad is not None else None
+    if act is None or anim_id.library is not None or (act.library is None and act.override_library is None):
+        return False
+    slot = ad.action_slot
+    ident = slot.identifier if slot is not None else ""
+    local = act.copy()
+    if local.library is not None:
+        return False
+    ad.action = local
+    if ident and ident in local.slots:
+        ad.action_slot = local.slots[ident]
+    return True
 
 
 def _source_name(idb):
@@ -198,6 +224,119 @@ def edits(ref):
             if value is not None:
                 out.append((_source_name(idb), type(idb).__name__, path, value))
     return out
+
+
+def edit_lines(ref):
+    """The List Reference Edits lines (Maya lists setAttr, parent, material connections and keys): the plain values
+    of ``edits`` plus the edits that point at another node (parent, material) and the keys (an animation of the
+    node's own), each "node.attribute = value"."""
+    lines = [f"{n}.{p} = {v}" for n, _t, p, v in edits(ref)]
+    for idb in ids(ref):
+        ov = idb.override_library
+        if ov is None or idb.library is not None:
+            continue
+        for prop in ov.properties:
+            path = prop.rna_path
+            try:
+                value = idb.path_resolve(path)
+            except (ValueError, AttributeError):
+                continue
+            name = _source_name(idb)
+            if path == "animation_data":
+                act = value.action if value is not None else None
+                if act is not None and act.library is None:
+                    lines.append(f"{name} keys: {act.name}")
+            elif isinstance(value, bpy.types.ID) or (value is None and path in ("parent",)):
+                lines.append(f"{name}.{path} = {value.name if value is not None else 'None'}")
+    return lines
+
+
+# --- added attributes (Maya addAttr reference edits) ------------------------------------------------------------------
+# Blender drops a custom property added to a library override when the file is saved; the kit keeps the attributes
+# added to referenced objects and pose bones on the reference's collection and adds them back when the file is opened.
+
+def _owners(ob):
+    """(key, holder) of an override object and its pose bones."""
+    yield "", ob
+    if ob.pose is not None:
+        for pb in ob.pose.bones:
+            yield pb.name, pb
+
+
+def _plain_value(value):
+    if isinstance(value, (bool, int, float, str)):
+        return value
+    try:
+        items = list(value)
+    except TypeError:
+        return None
+    return items if items and all(isinstance(v, (bool, int, float)) for v in items) else None
+
+
+def _source_keys(ob, bone):
+    src = ob.override_library.reference if ob.override_library is not None else None
+    if src is None:
+        return set()
+    if bone:
+        pb = src.pose.bones.get(bone) if src.pose is not None else None
+        return set(pb.keys()) if pb is not None else set()
+    return set(src.keys())
+
+
+def keep_added(ref):
+    """Store the attributes added to the reference's objects / pose bones (not the source's, not the kit's own)."""
+    out = {}
+    for ob in [*ref.all_objects]:
+        if ob.library is not None or ob.override_library is None:
+            continue
+        for bone, holder in _owners(ob):
+            known = _source_keys(ob, bone)
+            for key in holder.keys():
+                if key in known or key.startswith(("allset", "_")):
+                    continue
+                value = _plain_value(holder[key])
+                if value is None:
+                    continue
+                try:
+                    ui = {k: v for k, v in holder.id_properties_ui(key).as_dict().items()
+                          if isinstance(v, (bool, int, float, str, list))}
+                except TypeError:
+                    ui = {}
+                out.setdefault(_source_name(ob), {}).setdefault(bone, {})[key] = [value, ui]
+    if out:
+        ref[ADDED] = json.dumps(out)
+    elif ADDED in ref:
+        del ref[ADDED]
+    return out
+
+
+def restore_added(ref):
+    """Add the kept attributes back (values and limits) where they are missing; count restored."""
+    try:
+        data = json.loads(ref.get(ADDED) or "{}")
+    except ValueError:
+        return 0
+    by_name = {_source_name(o): o for o in ref.all_objects if o.library is None and o.override_library is not None}
+    done = 0
+    for name, bones in data.items():
+        ob = by_name.get(name)
+        if ob is None:
+            continue
+        for bone, attrs in bones.items():
+            holder = ob if not bone else (ob.pose.bones.get(bone) if ob.pose is not None else None)
+            if holder is None:
+                continue
+            for key, (value, ui) in attrs.items():
+                if key in holder.keys():
+                    continue
+                holder[key] = value
+                if ui:
+                    try:
+                        holder.id_properties_ui(key).update(**ui)
+                    except (TypeError, ValueError):
+                        pass
+                done += 1
+    return done
 
 
 _INDEX = re.compile(r"^(.*)\[(\d+)\]$")
@@ -495,9 +634,8 @@ class ALLSET_OT_reference_cmd(bpy.types.Operator):
                     context.view_layer.objects.active = obs[-1]
                 results.result(self, f"Selected {len(obs)} object(s) of {rn}")
             elif a == "LIST":
-                rows = edits(ref)
-                _LAST_LIST[:] = [f"{n}.{p} = {v}" for n, _t, p, v in rows]
-                results.result(self, f"{rn}: {len(rows)} edit(s)")
+                _LAST_LIST[:] = edit_lines(ref)
+                results.result(self, f"{rn}: {len(_LAST_LIST)} edit(s)")
                 if context.window_manager.windows and not bpy.app.background:
                     context.window_manager.popup_menu(_draw_list, title=f"Reference Edits: {rn}", icon='LINKED')
         except (RuntimeError, OSError, ValueError) as exc:

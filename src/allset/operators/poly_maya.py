@@ -2,7 +2,8 @@
 """Maya Edit Mesh / Mesh Tools commands with Maya's results
 (Connect / Merge / Smooth / Symmetrize too).
 Circularize, Connect, Make Hole; Connect, Merge, Smooth, Symmetrize. Pure bmesh.
-Code: poly_connect (Connect), poly_smooth (Smooth, polySmoothFace), poly_symmetrize (Symmetrize), poly_average
+Code: poly_connect (Connect), poly_smooth (Smooth, polySmoothFace), poly_remesh (Remesh, polyRemesh), poly_symmetrize
+(Symmetrize), poly_average
 (Average Vertices, polyAverageVertex); this module keeps
 Circularize, Make Hole, Merge, the classes tuple and re-exports.
 """
@@ -16,6 +17,7 @@ from .. import results
 # the split-out commands, also read through this module by other operators and the tests
 from .poly_connect import CONNECT_WARNING, ALLSET_OT_connect, connect, connect_items  # noqa: F401
 from .poly_smooth import SMOOTH, ALLSET_OT_smooth, ALLSET_OT_smooth_edit, smooth, smooth_targets  # noqa: F401
+from .poly_remesh import REMESH, ALLSET_OT_remesh, ALLSET_OT_remesh_edit, remesh  # noqa: F401
 from .poly_average import AVERAGE, ALLSET_OT_average_vertices, ALLSET_OT_average_vertices_edit, average  # noqa: F401
 from .poly_symmetrize import (SYMMETRIZE_NO_COMPONENTS, SYMMETRIZE_PROMPT, ALLSET_OT_symmetrize,  # noqa: F401
                               mirror_plane, pick_edge, symmetrize, topo_mirror)
@@ -110,20 +112,19 @@ def _newell(pts):
     return n
 
 
-def _index_order_normal(verts):
-    """Maya's circle normal for an edge loop: the vertices in index order (not loop order, no wrap-around); each
-    neighbouring pair adds cross(a - c, b - c) about the centroid ``c``, except a term pointing 90 degrees or more
-    away from the sum so far."""
+def _fit_normal(verts, ref=None):
+    """The normal of the plane that best fits ``verts`` (least squares about their centroid), turned to the side of
+    ``ref`` when given."""
+    import numpy as np
     from mathutils import Vector
-    vs = sorted(verts, key=lambda v: v.index)
-    c = sum((v.co for v in vs), Vector()) / len(vs)
-    n = Vector()
-    for a, b in zip(vs, vs[1:]):
-        t = (a.co - c).cross(b.co - c)
-        if n.length == 0.0 or n.dot(t) > 0.0:
-            n += t
+    pts = np.array([tuple(v.co) for v in verts], float)
+    if len(pts) < 3:
+        return None
+    w, vec = np.linalg.eigh(np.cov((pts - pts.mean(axis=0)).T))
+    n = Vector(vec[:, 0]).normalized()
+    if ref is not None and n.dot(ref) < 0:
+        n = -n
     return n
-
 
 def _faces_normal(verts):
     """The summed area normal of every face touching ``verts`` (Normal Orientation Face Average)."""
@@ -255,21 +256,19 @@ def circularize_region(faces, loop, radial_offset=0.0, twist=0.0, even=True, ref
 
 
 def _relax_inner(inner, passes=2, relax=1.0):
-    """Relax the inner vertices of a circularized block in ``passes`` rounds toward the mean of their edge
-    neighbours, together with their neighbours' pull (border vertices and vertices outside the block don't pull).
-    Relax Interior ``relax`` (1 by default) sets how far they go: 0 leaves them where they are."""
-    from mathutils import Vector
-    if not inner:
+    """Relax the inner vertices of a circularized block: ``passes`` rounds, each moving every inner vertex ``relax``
+    of the way to the mean of its edge neighbours as they were at the start of the round (so the result does not
+    depend on the vertex order and a symmetric block stays symmetric). Relax 0 leaves them where they are."""
+    if not inner or relax <= 0:
         return
-    keep = 1.0 - relax
-    start = {v: v.co.copy() for v in inner}
-    for _pass in range(passes):
-        mean = {v: sum((e.other_vert(v).co for e in v.link_edges), Vector()) / len(v.link_edges) for v in inner}
-        pull = {v: mean[v] - start[v] * relax - v.co * keep for v in inner}
+    for _ in range(passes):
+        goal = {}
         for v in inner:
-            near = [pull[o] for o in (e.other_vert(v) for e in v.link_edges) if o in pull]
-            v.co = mean[v] - pull[v] * keep + sum(near, Vector()) * (relax / len(v.link_edges))
-
+            nb = [e.other_vert(v).co for e in v.link_edges]
+            if nb:
+                goal[v] = v.co.lerp(sum(nb, nb[0] * 0) / len(nb), relax)
+        for v, co in goal.items():
+            v.co = co
 
 def circularize_loops(bm, mode, normal_offset=0.0, radial_offset=0.0, twist=0.0, even=True, divisions=0, relax=1.0,
                       orientation=0, alignment=0):
@@ -280,7 +279,7 @@ def circularize_loops(bm, mode, normal_offset=0.0, radial_offset=0.0, twist=0.0,
     ``normal_offset`` then moves the loop and the selected faces' inner vertices along the normal. A block of faces
     with one border loop goes through ``circularize_region``.
     Normal Orientation ``orientation``: 1 Face Average = the summed area normal of every face touching the moved
-    vertices; 2 Edge Loop = the moved vertices in index order (``_index_order_normal``); 0 Automatic = Edge Loop on
+    vertices; 2 Edge Loop = the plane that best fits the moved vertices (``_fit_normal``); 0 Automatic = Edge Loop on
     an edge selection, Face Average on faces and vertices.
     Alignment ``alignment``: 1 Surface (per-vertex) / 2 Surface (average) then put every moved vertex back onto the
     mesh as it was, along its own vertex normal / along the circle's normal; Normal Offset has no effect then.
@@ -332,7 +331,7 @@ def circularize_loops(bm, mode, normal_offset=0.0, radial_offset=0.0, twist=0.0,
                 continue
             ref = sum((f.normal for f in region), Vector())
             region_verts = {v for f in region for v in f.verts}
-            plane = _index_order_normal(region_verts) if edge_rule else None
+            plane = _fit_normal(mine[0], ref) if edge_rule else None
             normal = circularize_region(region, mine[0], radial_offset, twist, even, ref, relax, plane)
             done += 1
             if normal is not None:
@@ -349,7 +348,7 @@ def circularize_loops(bm, mode, normal_offset=0.0, radial_offset=0.0, twist=0.0,
                     ref += f.normal
         plane = None
         if edge_rule:
-            plane = _index_order_normal(loop)
+            plane = _fit_normal(loop, ref)
         elif mode == 'VERT' or orientation == 1:
             plane = _faces_normal(loop)
         normal = circularize_loop(loop, radial_offset, twist, even, ref, plane, keep_lowest=mode in ('EDGE', 'VERT'))
@@ -571,4 +570,5 @@ class ALLSET_OT_merge(bpy.types.Operator):
 
 
 classes = (ALLSET_OT_circularize, ALLSET_OT_connect, ALLSET_OT_make_hole, ALLSET_OT_merge, ALLSET_OT_smooth,
-           ALLSET_OT_smooth_edit, ALLSET_OT_symmetrize, ALLSET_OT_average_vertices, ALLSET_OT_average_vertices_edit)
+           ALLSET_OT_smooth_edit, ALLSET_OT_remesh, ALLSET_OT_remesh_edit, ALLSET_OT_symmetrize,
+           ALLSET_OT_average_vertices, ALLSET_OT_average_vertices_edit)

@@ -262,6 +262,7 @@ def key_changed(ob, frame, keyed=None):
                     keyed.append((path, index, value))
         return count
     count = 0
+    from . import references
     for fc, value in changed_curves(ob, frame):
         group = fc.group.name if fc.group is not None else ""
         path, index = fc.data_path, fc.array_index
@@ -269,6 +270,7 @@ def key_changed(ob, frame, keyed=None):
             continue
         # a single value (a deformer's Curvature, Visibility) has a curve at index 0 but is keyed without an index
         single = isinstance(ob.path_resolve(path), (int, float, bool))
+        references.editable_action(ob)     # a referenced node animated in its file (#745)
         try:
             ob.keyframe_insert(path, index=-1 if single else index, frame=frame, group=group)
             from . import graph_key_menu      # default tangents, like Maya

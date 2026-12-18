@@ -8,6 +8,7 @@ import bpy
 import kit
 
 ki = import_module(kit.MODULE + ".operators.key_insert")
+mt = import_module(kit.MODULE + ".operators.maya_tangents")
 patches = import_module(kit.MODULE + ".keymap.maya_patches")
 cb = import_module(kit.MODULE + ".ui.channel_box")
 
@@ -71,10 +72,21 @@ def test_plain_blender_insert_misses_free_handles():
     assert not _same(before, _samples(fc), tol=1e-2)
 
 
-def test_auto_segments_stay_auto():
+def test_auto_segment_insert_gets_fixed_tangents():
+    """Like Maya: the new key and its two neighbours get Fixed tangents, the other keys stay Auto, and the kit's
+    Maya tangent pass afterwards leaves the shape as it was."""
     _ob, fc = _animated()
+    mt.apply(fc)
+    mt.watch_action(fc)
+    before = _samples(fc)
     assert ki.insert_keep_shape(fc, 14)
-    assert all(kp.handle_left_type == 'AUTO_CLAMPED' for kp in fc.keyframe_points)
+    types = {round(kp.co.x): (kp.handle_left_type, kp.handle_right_type) for kp in fc.keyframe_points}
+    assert all(types[f] == ('ALIGNED', 'ALIGNED') for f in (10, 14, 20)), types
+    assert all(types[f] == ('AUTO_CLAMPED', 'AUTO_CLAMPED') for f in (1, 30)), types
+    mt.watch()
+    fc.update()
+    mt.apply(fc)
+    assert _same(before, _samples(fc))
 
 
 def test_free_overshoot_handles_and_vector_kept():

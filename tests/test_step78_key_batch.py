@@ -32,7 +32,7 @@ def test_keymap_items():
             it = _items(km, "Q", **mods)
             assert [k.idname for k in it] == ["allset.tap_hold"], (km, mods, it)
             assert it[0].properties.binding == binding
-    for key, ccw in (("LEFT_ARROW", True), ("RIGHT_ARROW", False)):
+    for key, ccw in (("LEFT_ARROW", False), ("RIGHT_ARROW", True)):     # Backward / Forward (Forward = ccw)
         it = _items("Mesh", key, ctrl=True, alt=True)
         assert [k.idname for k in it] == ["mesh.edge_rotate"] and it[0].properties.use_ccw == ccw, key
     assert [k.idname for k in _items("3D View", "G", shift=True)] == ["allset.repeat_at_mouse"]

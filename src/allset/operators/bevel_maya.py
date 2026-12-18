@@ -128,7 +128,7 @@ def bevel_edges(bm, edges, fraction=0.5, offset_as_fraction=True, offset=0.2, se
     if elay is not None:
         for i, e in enumerate(edges):
             e[elay] = i + 1      # bevel copies it onto the two outer edges of the edge's strip
-    parallel = bevel_parallel.record(edges, flay, ids) if force_parallel else None
+    parallel = bevel_parallel.record(edges, flay) if force_parallel else None
     verts = {v for e in edges for v in e.verts}
     # old positions of the bevelled vertices with the number of bevelled edges there
     hubs = [(v.co.copy(), sum(1 for e in v.link_edges if e in edges)) for v in verts]
@@ -233,7 +233,7 @@ def bevel_edges(bm, edges, fraction=0.5, offset_as_fraction=True, offset=0.2, se
             hit.co = origin + unit_dir * slide
     if parallel is not None:
         strip = {f for f in ret["faces"] if f.is_valid}
-        bevel_parallel.apply(bm, elay, flay, strip, *parallel, chamfer=chamfer,
+        bevel_parallel.apply(bm, elay, flay, strip, parallel,
                              square_chains=_square_halves(bm, elay, strip, bseg) if not chamfer else None,
                              made=made, meet=max(0.0, merge_vertex_tolerance) * unit * 1.001 if merge_vertices else 0.0)
     if chamfer and bseg > 1:

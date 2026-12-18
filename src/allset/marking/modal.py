@@ -175,10 +175,11 @@ def _label(action, path):
 def _run_action(context, action, option, path):
     if _is_item(action):
         # The main-menu item itself (allset.menu_item: component / object mode rules, Maya warnings); its option box
-        # is the menu's (option window / dialog for that path).
+        # is the menu's (option window / dialog for that path). A plain run never opens the option box: the Shift /
+        # Ctrl still held from opening a Shift+RMB / Ctrl+RMB marking menu is not a Shift / Ctrl+click (#742).
         if option and action[1] in menu_map.MAP:
             return run_action(context, menu_map.MAP[action[1]], option=True, path=action[1])
-        return bpy.ops.allset.menu_item(item=action[1])
+        return bpy.ops.allset.menu_item(item=action[1], hotkey=True)
     from ..operators import option_windows
     window = option_windows.find_path(path) if path else option_windows.find(action)
     if window is not None:

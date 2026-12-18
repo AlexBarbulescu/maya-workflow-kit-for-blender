@@ -299,14 +299,15 @@ def _weld_uvs(group, co, uv, preserve_uvs):
 
 
 def weld_vertices(bm, sources, target, merge_to='TARGET', preserve_uvs=False):
-    """Merge ``sources`` into ``target`` (bmesh): at the target, or (``CENTER``) at their average. Returns the
-    remaining vertex (``target``) or None."""
+    """Merge ``sources`` into ``target`` (bmesh): at the target, or (``CENTER``) half-way between the target and the
+    first source (the dragged one; the other selected vertices go there too, like Maya). Returns the remaining
+    vertex (``target``) or None."""
     sources = [v for v in dict.fromkeys(sources) if v is not target and v.is_valid]
     if not sources or not target.is_valid:
         return None
     group = [target, *sources]    # pointmerge keeps the first vertex
     if merge_to == 'CENTER':
-        co = sum((v.co for v in group), Vector()) / len(group)
+        co = (target.co + sources[0].co) / 2
     else:
         co = target.co.copy()
     for uv in bm.loops.layers.uv.values():
@@ -340,7 +341,8 @@ def weld_edges(bm, source, target, merge_to='TARGET', preserve_uvs=False):
 
 
 def weld(bm, kind, source_index, target_index, merge_to='TARGET', preserve_uvs=False):
-    """Target Weld on ``bm`` by element indices. A selected source vertex brings every selected vertex."""
+    """Target Weld on ``bm`` by element indices. Like Maya, every selected vertex goes with the dragged one (selected
+    or not), and nothing is selected afterwards."""
     seq = bm.verts if kind == 'VERT' else bm.edges
     seq.ensure_lookup_table()
     n = len(seq)
@@ -348,22 +350,21 @@ def weld(bm, kind, source_index, target_index, merge_to='TARGET', preserve_uvs=F
         return []
     src, dst = seq[source_index], seq[target_index]
     if kind == 'VERT':
-        sources = [src]
-        if src.select:
-            sources += [v for v in bm.verts if v.select and v is not dst]
+        sources = [src] + [v for v in bm.verts if v.select and v is not dst]
         kept = weld_vertices(bm, sources, dst, merge_to, preserve_uvs)
         kept = [kept] if kept else []
     else:
         kept = weld_edges(bm, src, dst, merge_to, preserve_uvs)
-    for v in kept:
-        v.select_set(True)
-    bm.select_flush_mode()
+    if kept:
+        for seq in (bm.verts, bm.edges, bm.faces):
+            for x in seq:
+                x.select = False
     return kept
 
 
 class ALLSET_OT_target_weld(bpy.types.Operator):
     """Drag a vertex or edge onto the target to merge them (Maya Target Weld); a middle-button drag merges them
-    half-way. A selected vertex takes every selected vertex with it"""
+    half-way. The selected vertices go with the dragged one"""
     bl_idname = "allset.target_weld"
     bl_label = "Target Weld"
     bl_options = {'UNDO'}

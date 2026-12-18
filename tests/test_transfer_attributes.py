@@ -235,7 +235,7 @@ def test_color_borders_preserve_and_ignore():
             assert not split, per       # one color per point
 
 
-def test_component_reads_through_uvs():
+def test_uv_space_reads_through_uvs():
     _clear()
     src = _grid("src", 1.0, 0.0)
     for v in src.data.vertices:
@@ -246,18 +246,99 @@ def test_component_reads_through_uvs():
     dst.location.y = 4.0
     _select([src], dst)
     assert bpy.ops.allset.transfer_attributes(positions='ON', uv_sets='OFF', color_sets='OFF',
-                                              sample_space='COMPONENT') == {'FINISHED'}
+                                              sample_space='UV') == {'FINISHED'}
     for v, rest in zip(_ev(dst).data.vertices, dst.data.vertices):   # the source point at the same UV
         assert abs(v.co.x + rest.co.x) < 1e-4 and abs(v.co.z - v.co.x) < 1e-4, (v.co, rest.co)
     src.data.uv_layers.remove(src.data.uv_layers[0])
     dst.modifiers.clear()
     _select([src], dst)
     try:
-        bpy.ops.allset.transfer_attributes(positions='ON', sample_space='COMPONENT')
+        bpy.ops.allset.transfer_attributes(positions='ON', sample_space='UV')
     except RuntimeError as ex:
         assert "has no UVs" in str(ex), ex
     else:
-        raise AssertionError("Component ran without UVs")
+        raise AssertionError("UV sample space ran without UVs")
+
+
+
+def _cube_and_copy(mirrored):
+    """A cube and a copy of it (``mirrored``: scale X -1 applied, so its faces run the other way round) with the
+    same point numbers; the copy's UVs all at 0, 0."""
+    _clear()
+    bpy.ops.mesh.primitive_cube_add(size=2.0)
+    src = bpy.context.active_object
+    src.name = "src"
+    dst = src.copy()
+    dst.data = src.data.copy()
+    dst.name = "dst"
+    bpy.context.collection.objects.link(dst)
+    dst.location.x = 4.0
+    if mirrored:
+        dst.scale.x = -1.0
+        _select([], dst)
+        bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    for d in dst.data.uv_layers.active.data:
+        d.uv = (0.0, 0.0)
+    return src, dst
+
+
+def _face_vertex_uvs(me):
+    """(face's vertex set, vertex) -> UV."""
+    uv = me.uv_layers.active.data
+    return {(frozenset(p.vertices), me.loops[li].vertex_index): tuple(uv[li].uv)
+            for p in me.polygons for li in p.loop_indices}
+
+
+def test_component_uvs_by_face_and_vertex():
+    """Component: every corner takes the source UV at the same vertex of the same face, on a plain copy and on a
+    mirrored one (faces the other way round); the UVs stay live."""
+    for mirrored in (False, True):
+        src, dst = _cube_and_copy(mirrored)
+        if mirrored:
+            turned = [list(p.vertices) != list(q.vertices) for p, q in zip(src.data.polygons, dst.data.polygons)]
+            assert all(turned), turned
+        _select([src], dst)
+        assert bpy.ops.allset.transfer_attributes(uv_sets='ALL', color_sets='OFF',
+                                                  sample_space='COMPONENT') == {'FINISHED'}
+        want = _face_vertex_uvs(src.data)
+        me = _ev(dst).data
+        got = _face_vertex_uvs(me)
+        assert got.keys() == want.keys()
+        wrong = [k for k in want if max(abs(a - b) for a, b in zip(got[k], want[k])) > 1e-6]
+        assert not wrong, (mirrored, len(wrong))
+        assert not any(a.name.startswith("allset_transfer_corner") for a in me.attributes)
+        for d in src.data.uv_layers.active.data:       # live: the source's UVs move, the copy's follow
+            d.uv.x += 0.25
+        src.data.update()
+        got = _face_vertex_uvs(_ev(dst).data)
+        assert all(abs(got[k][0] - want[k][0] - 0.25) < 1e-6 for k in want), mirrored
+    # Topology pairs corners by number: on the mirrored copy some corners take another vertex's UV
+    src, dst = _cube_and_copy(True)
+    _select([src], dst)
+    bpy.ops.allset.transfer_attributes(uv_sets='ALL', color_sets='OFF', sample_space='TOPOLOGY')
+    want, got = _face_vertex_uvs(src.data), _face_vertex_uvs(_ev(dst).data)
+    assert any(max(abs(a - b) for a, b in zip(got[k], want[k])) > 1e-6 for k in want)
+
+
+def test_component_points_normals_and_colors_by_number():
+    src, dst = _cube_and_copy(True)
+    for v in src.data.vertices:
+        v.co.z += v.index * 0.1
+    col = src.data.color_attributes.new("Col", 'FLOAT_COLOR', 'POINT')
+    for i, c in enumerate(col.data):
+        c.color = (i / 8.0, 0.0, 0.0, 1.0)
+    _select([src], dst)
+    assert bpy.ops.allset.transfer_attributes(positions='ON', normals='ON', uv_sets='OFF', color_sets='ALL',
+                                              sample_space='COMPONENT') == {'FINISHED'}
+    me = _ev(dst).data
+    for v, s in zip(me.vertices, src.data.vertices):
+        assert (v.co - s.co).length < 1e-5, (v.index, v.co, s.co)
+    got = me.color_attributes["Col"]
+    for loop in me.loops:
+        c = got.data[loop.vertex_index if got.domain == 'POINT' else loop.index].color
+        assert abs(c[0] - loop.vertex_index / 8.0) < 1e-5, (loop.vertex_index, tuple(c))
+    for loop, n in zip(me.loops, me.corner_normals):
+        assert Vector(n.vector).angle(src.data.vertices[loop.vertex_index].normal) < 1e-3, loop.vertex_index
 
 
 def test_topology_positions_by_number():
