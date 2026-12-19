@@ -404,6 +404,11 @@ class ALLSET_OT_shelf_button(bpy.types.Operator):
             required_mode=action.get("required_mode", action.get("mode", "AUTO")),
             object_type=action.get("object_type", "AUTO"),
         )
+        # tnt: a mesh component tool clicked in Object Mode enters component mode first, like Maya (Split Polygon)
+        obj = context.active_object
+        if (required_mode == "EDIT_MESH" and context.mode == "OBJECT"
+                and obj is not None and obj.type == 'MESH'):
+            bpy.ops.object.mode_set(mode='EDIT')
         ok, warning = _validate_shelf_context(context, required_mode, object_type)
         if not ok:
             self.report({'WARNING'}, warning)
